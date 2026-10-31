@@ -49,6 +49,13 @@ describe('readTranscript', () => {
     expect(steps.map((s) => s.text || s.tool.name)).toEqual(['Looking now', 'ws_search'])
   })
 
+  it('keeps the latest words as a step while the task is still going', () => {
+    const messages = [call('ws_search'), result('ok'), { role: 'assistant', text: 'Found two' }]
+    const { steps, answer } = readTranscript(messages, true)
+    expect(answer).toBe('')
+    expect(steps.at(-1).text).toBe('Found two')
+  })
+
   it('has no answer while a tool is the last thing that happened', () => {
     expect(readTranscript([call('ws_search')]).answer).toBe('')
   })

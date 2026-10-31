@@ -32,6 +32,9 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const oneLine = (value) => String(value).replace(/\s+/g, ' ').trim()
 const clip = (text, chars) => (text.length > chars ? `${text.slice(0, chars - 1)}…` : text)
 
+// The task a `start_async_task` result started, the rule in launch_index.py.
+export const taskIdIn = (body) => /task_id:\s*(\S+)/.exec(String(body ?? ''))?.[1] || null
+
 // ---- what it acted on ---------------------------------------------------
 
 // Tried in order when a tool has no argument of its own in the table.

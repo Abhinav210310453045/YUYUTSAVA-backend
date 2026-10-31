@@ -3,6 +3,7 @@ import {
   hasWord,
   isHousekeeping,
   isMcp,
+  taskIdIn,
   toolFailed,
   toolInput,
   toolOutcome,
@@ -70,6 +71,14 @@ describe('toolWord', () => {
     expect(toolWord('send_email')).toBe('send_email')
     expect(hasWord('send_email')).toBe(false)
     expect(toolWord()).toBe('')
+  })
+})
+
+describe('taskIdIn', () => {
+  it('reads the task a start_async_task result names', () => {
+    expect(taskIdIn('Launched async subagent. task_id: 01a2-b3')).toBe('01a2-b3')
+    expect(taskIdIn('nothing here')).toBeNull()
+    expect(taskIdIn(undefined)).toBeNull()
   })
 })
 

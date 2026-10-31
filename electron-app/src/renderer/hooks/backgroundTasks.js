@@ -18,6 +18,16 @@ const GROUPS = {
 export const taskGroup = (status) => GROUPS[status] || 'running'
 export const isLive = (task) => ['needs', 'running'].includes(taskGroup(task.status))
 
+const STATUS_WORDS = {
+  needs: 'Needs your answer',
+  running: 'Running',
+  done: 'Finished',
+  failed: 'Could not finish',
+}
+
+export const taskStatusWord = (task) =>
+  task.status === 'cancelled' ? 'Stopped' : STATUS_WORDS[taskGroup(task.status)]
+
 export const TASK_GROUPS = [
   ['needs', 'Needs you'],
   ['running', 'Running'],

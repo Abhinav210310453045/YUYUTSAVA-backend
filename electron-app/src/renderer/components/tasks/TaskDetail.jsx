@@ -1,17 +1,9 @@
 import React, { useState } from 'react'
 import { cancelBackgroundTask, respondAsk } from '../../api/client'
-import { duration, isLive, taskGroup, taskTitle } from '../../hooks/backgroundTasks'
+import { duration, isLive, taskGroup, taskStatusWord, taskTitle } from '../../hooks/backgroundTasks'
 import AskCard from '../asks/AskCard'
-import ToolBlock from '../chat/ToolBlock'
 import { Alert, Tile } from '../ui'
-import { useTaskTranscript } from './useTaskTranscript'
-
-const STATUS = {
-  needs: 'Needs your answer',
-  running: 'Running',
-  done: 'Finished',
-  failed: 'Could not finish',
-}
+import TaskActivity from './TaskActivity'
 
 // A chat is titled by its first message, which can run to a whole sentence.
 const shortTitle = (title) => (title.length > 40 ? `${title.slice(0, 38).trimEnd()}…` : title)
@@ -19,13 +11,10 @@ const shortTitle = (title) => (title.length > 40 ? `${title.slice(0, 38).trimEnd
 export default function TaskDetail({ task, chatTitle, ask, onOpenChat, onRetry, now }) {
   const live = isLive(task)
   const group = taskGroup(task.status)
-  const transcript = useTaskTranscript(task.task_id, live)
-  const steps = transcript?.steps
-  const answer = transcript?.answer || task.summary
   const [problem, setProblem] = useState('')
   const ended = task.completed_at || now
   const meta = [
-    task.status === 'cancelled' ? 'Stopped' : STATUS[group],
+    taskStatusWord(task),
     group !== 'needs' && task.started_at && duration(ended - task.started_at),
     chatTitle && `from ${shortTitle(chatTitle)}`,
   ]
@@ -69,21 +58,12 @@ export default function TaskDetail({ task, chatTitle, ask, onOpenChat, onRetry, 
           <Alert title="This task could not finish.">{task.error || task.summary}</Alert>
         </div>
       )}
-      {group === 'done' && answer && task.status !== 'cancelled' && (
-        <div className="tasks__result">{answer}</div>
-      )}
-      {!transcript && <p className="tasks__empty">Loading its steps</p>}
-      {steps?.length > 0 && (
-        <div className="tasks__steps">
-          {steps.map((step, i) =>
-            step.tool ? (
-              <ToolBlock key={i} tool={step.tool} live={live} />
-            ) : (
-              <p key={i}>{step.text}</p>
-            ),
-          )}
-        </div>
-      )}
+      <TaskActivity
+        taskId={task.task_id}
+        live={live}
+        summary={task.summary}
+        showAnswer={group === 'done' && task.status !== 'cancelled'}
+      />
     </>
   )
 }

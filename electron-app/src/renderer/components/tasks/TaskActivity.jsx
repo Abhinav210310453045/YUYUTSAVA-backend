@@ -1,0 +1,36 @@
+import React from 'react'
+import Markdown from '../chat/Markdown'
+import ToolBlock from '../chat/ToolBlock'
+import Working from '../chat/Working'
+import { useTaskTranscript } from './useTaskTranscript'
+
+// What a background task has said and done, as it happens: its result once it has
+// one, then its own words and its tools in the order they came.
+export default function TaskActivity({ taskId, live, summary = '', showAnswer = true }) {
+  const transcript = useTaskTranscript(taskId, live)
+  if (!transcript) return <p className="tasks__empty">Loading its steps</p>
+  const { steps, answer } = transcript
+  const result = showAnswer ? answer || summary : ''
+  return (
+    <div className="task-activity">
+      {result && (
+        <div className="tasks__result">
+          <Markdown>{result}</Markdown>
+        </div>
+      )}
+      {steps.map((step, i) =>
+        step.tool ? (
+          <ToolBlock key={i} tool={step.tool} live={live} />
+        ) : (
+          <div className="tasks__said" key={i}>
+            <Markdown>{step.text}</Markdown>
+          </div>
+        ),
+      )}
+      {live && <Working />}
+      {!live && !result && steps.length === 0 && (
+        <p className="tasks__empty">Its steps are no longer available.</p>
+      )}
+    </div>
+  )
+}

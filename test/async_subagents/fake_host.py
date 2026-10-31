@@ -33,10 +33,17 @@ class FakeThreads:
         return {
             "thread_id": thread_id,
             "status": state["status"],
-            "values": {"messages": list(self._h.messages)},
+            # The real host only copies values onto the thread when a run ends.
+            "values": {"messages": [] if self._h.run_is_live() else list(self._h.messages)},
             "interrupts": state["interrupts"],
             "metadata": {},
         }
+
+    async def get_state(self, thread_id: str) -> dict:
+        self._h.calls.append(("threads.get_state", thread_id))
+        if self._h.fail_on == "threads.get_state":
+            raise RuntimeError("get_state exploded")
+        return {"values": {"messages": list(self._h.messages)}}
 
     async def update_state(self, thread_id: str, values: Any) -> None:
         self._h.calls.append(("threads.update_state", thread_id))
@@ -117,6 +124,9 @@ class FakeHost:
         self.resumed: list[dict] = []
         self.cancelled: list[str] = []
         self.patched: list[Any] = []
+
+    def run_is_live(self) -> bool:
+        return self.run_status in ("pending", "running")
 
     def interrupt_with(self, *values: Any, ids: tuple[str, ...] = ()) -> None:
         """Park the thread on one or more interrupts."""

@@ -6,6 +6,7 @@ import {
   isLive,
   taskGroup,
   taskLine,
+  taskStatusWord,
   taskTitle,
   whenLabel,
 } from './backgroundTasks'
@@ -15,6 +16,16 @@ const begin = () =>
   applyTaskEvent(undefined, 'async_task_started', started({ instruction_preview: 'Do it' }), {
     session_id: 'T-chat',
   })
+
+describe('taskStatusWord', () => {
+  it('says how a task stands', () => {
+    expect(taskStatusWord({ status: 'running' })).toBe('Running')
+    expect(taskStatusWord({ status: 'awaiting_user' })).toBe('Needs your answer')
+    expect(taskStatusWord({ status: 'success' })).toBe('Finished')
+    expect(taskStatusWord({ status: 'cancelled' })).toBe('Stopped')
+    expect(taskStatusWord({ status: 'timeout' })).toBe('Could not finish')
+  })
+})
 
 describe('applyTaskEvent', () => {
   it('knows a new task and the chat that started it', () => {

@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { CaretRight } from '@phosphor-icons/react'
 import { foldRun } from '../../conversations/turns'
+import BackgroundBlock from '../tasks/BackgroundBlock'
 import ToolBlock from './ToolBlock'
 
 // Tools the agent used one after another. A long run keeps its latest on show,
@@ -17,9 +18,10 @@ export default function ToolRun({ tools, live, onOpenTasks }) {
           {count} earlier {count === 1 ? 'step' : 'steps'}
         </button>
       )}
-      {(all ? tools : recent).map((tool) => (
-        <ToolBlock key={tool.key} tool={tool} live={live} onOpenTasks={onOpenTasks} />
-      ))}
+      {(all ? tools : recent).map((tool) => {
+        const Block = tool.name === 'start_async_task' ? BackgroundBlock : ToolBlock
+        return <Block key={tool.key} tool={tool} live={live} onOpenTasks={onOpenTasks} />
+      })}
     </div>
   )
 }

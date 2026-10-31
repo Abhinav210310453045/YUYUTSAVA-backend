@@ -14,8 +14,9 @@ function argsOf(raw) {
 }
 
 // A task's transcript as its steps, each tool shaped for the same block the chat
-// draws. Its answer is its last words, whole: the daemon's `summary` is cut short.
-export function readTranscript(messages = []) {
+// draws. Once it has ended its answer is its last words, whole: the daemon's
+// `summary` is cut short. Until then they are just the latest thing it said.
+export function readTranscript(messages = [], live = false) {
   const steps = []
   let current = null
   messages.forEach((m, i) => {
@@ -31,7 +32,7 @@ export function readTranscript(messages = []) {
     }
   })
   const last = messages[messages.length - 1]
-  const answered = last?.role === 'assistant' && last.text
+  const answered = !live && last?.role === 'assistant' && last.text
   return answered ? { steps: steps.slice(0, -1), answer: last.text } : { steps, answer: '' }
 }
 
@@ -39,13 +40,15 @@ export function readTranscript(messages = []) {
 export function useTaskTranscript(taskId, live) {
   const [transcript, setTranscript] = useState(null)
 
+  // Not in the effect below, which runs again when the task ends and would blink.
+  useEffect(() => setTranscript(null), [taskId])
+
   useEffect(() => {
     if (!taskId) return undefined
     let stale = false
-    setTranscript(null)
     const pull = () =>
       getTaskLogs(taskId)
-        .then((res) => !stale && setTranscript(readTranscript(res.messages)))
+        .then((res) => !stale && setTranscript(readTranscript(res.messages, live)))
         .catch(() => !stale && setTranscript((t) => t || { steps: [], answer: '' }))
     pull()
     const timer = live ? setInterval(pull, POLL_MS) : null

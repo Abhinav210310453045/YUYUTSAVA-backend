@@ -177,6 +177,17 @@ class TaskPoller:
             logger.debug("reading metadata of thread %s failed", thread_id, exc_info=True)
         return None
 
+    async def _live_values(self, thread_id: str) -> Any:
+        """A sub-thread's messages as they stand now.
+
+        Read from the state, which moves with every step. ``threads.get`` carries
+        ``values`` too, but the host only fills them in when a run ends, so a
+        running task looked empty until it had finished.
+        """
+        assert self._ctx.client is not None
+        state = await self._ctx.client.threads.get_state(thread_id=thread_id)
+        return state.get("values") if isinstance(state, dict) else getattr(state, "values", None)
+
     async def emit_progress(self, task: MirroredTask) -> None:
         """Stream any new subagent steps as ``AsyncTaskProgressPayload`` events.
 
@@ -189,13 +200,10 @@ class TaskPoller:
         if not task.sub_thread_id:
             return
         try:
-            thread = await self._ctx.client.threads.get(thread_id=task.sub_thread_id)
+            values = await self._live_values(task.sub_thread_id)
         except Exception:
-            logger.debug("threads.get for progress failed for %s", task.task_id, exc_info=True)
+            logger.debug("reading progress failed for %s", task.task_id, exc_info=True)
             return
-        values = (
-            thread.get("values") if isinstance(thread, dict) else getattr(thread, "values", None)
-        )
         seen = self._ctx.progress_seen.get(task.task_id, 0)
         steps, total = parsing.new_progress_steps(values, seen)
         if total == seen:
@@ -226,13 +234,10 @@ class TaskPoller:
         if task is None or not task.sub_thread_id:
             return None
         try:
-            thread = await self._ctx.client.threads.get(thread_id=task.sub_thread_id)
+            values = await self._live_values(task.sub_thread_id)
         except Exception:
-            logger.debug("get_task_transcript threads.get failed for %s", task_id, exc_info=True)
+            logger.debug("reading the transcript failed for %s", task_id, exc_info=True)
             return []
-        values = (
-            thread.get("values") if isinstance(thread, dict) else getattr(thread, "values", None)
-        )
         return parsing.transcript_rows(values)
 
     async def classify(self, task: MirroredTask) -> Verdict | None:

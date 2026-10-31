@@ -126,7 +126,16 @@ export default function BottomDock({ layout, connected, events, logs }) {
       <div className="dock__strip">
         <i className={`dock__dot${connected ? '' : ' dock__dot--off'}`} />
         <span className="dock__state">{connected ? 'Connected' : 'Reconnecting'}</span>
-        {latest && <span className="dock__now">{latest}</span>}
+        {latest && (
+          <button
+            type="button"
+            className="dock__now"
+            title="See all activity"
+            onClick={() => showDockTab('activity')}
+          >
+            {latest}
+          </button>
+        )}
         <div className="dock__tabs">
           {TABS.map((tab) => (
             <button

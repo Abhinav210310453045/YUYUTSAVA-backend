@@ -253,6 +253,7 @@ class SelfHealing(WatcherCase):
         is only reachable from here — and a persistently failing thread must
         not be patched on every cycle."""
         task = await self.ingest()
+        self.host.run_status = "error"
         self.host.messages = list(self.ORPHANED)
         thread = await self.host.threads.get("th-1")
         await self.watcher._terminal.heal_orphaned_tool_calls(task, thread)
@@ -286,6 +287,24 @@ class Progress(WatcherCase):
         self.host.messages = [*self.host.messages, {"role": "assistant", "content": "and again"}]
         await self.poll()
         self.assertGreater(self.payloads().count("AsyncTaskProgressPayload"), before)
+
+    async def test_a_running_task_shows_its_steps_as_it_goes(self) -> None:
+        """The host leaves a thread's ``values`` empty until the run ends.
+
+        Read from there, a task looked idle for its whole life and then produced
+        every step at once, so the Tasks popup could only ever show a summary.
+        """
+        await self.ingest()
+        self.assertEqual(self.host.run_status, "running")
+        self.host.messages = [
+            {"role": "assistant", "content": "", "tool_calls": [{"name": "tr_ls", "args": {}}]},
+            {"role": "tool", "name": "tr_ls", "content": "two files"},
+        ]
+        task_id = self.mirror.list_all()[0].task_id
+        rows = await self.watcher.get_task_transcript(task_id)
+        self.assertEqual([r["role"] for r in rows], ["tool_call", "tool_result"])
+        await self.poll()
+        self.assertGreater(self.payloads().count("AsyncTaskProgressPayload"), 0)
 
 
 if __name__ == "__main__":

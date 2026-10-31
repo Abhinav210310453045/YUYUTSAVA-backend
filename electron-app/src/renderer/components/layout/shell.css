@@ -288,8 +288,12 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-3);
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.dock__now:hover {
+  color: var(--text-1);
 }
 .dock__tabs {
   display: flex;

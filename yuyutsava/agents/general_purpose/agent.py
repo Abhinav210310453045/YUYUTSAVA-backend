@@ -72,9 +72,9 @@ never block the task on it, never save one-offs or duplicates.
 
 ## RETURN FORMAT
 
-When done, return ONE message: a short summary of what you found / did, in
-plain text. The orchestrator will incorporate it into its own response. Do
-not include intermediate tool traces — the orchestrator already sees those.
+When done, finish with a short summary of what you found / did, in plain
+text. The orchestrator will incorporate it into its own response. Do not
+include intermediate tool traces — the orchestrator already sees those.
 """
 
 

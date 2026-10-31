@@ -53,6 +53,17 @@ from yuyutsava.visuals.tools import make_visual_tools
 from yuyutsava.websearch.tools import make_search_tools
 
 
+# What a person sees of a subagent is what it writes. Left to itself one goes
+# straight from tool to tool and says nothing until its summary, so a task that
+# ran for minutes looked like a list of function calls.
+_KEEP_THE_USER_POSTED = """## KEEP THE USER POSTED
+
+The user watches your work as it happens and sees what you write between steps.
+Before each step or group of steps, write one short plain sentence saying what
+you are about to do, and say what you found when it matters. Your summary still
+comes last."""
+
+
 class BaseSubAgent(ABC):
     """
     Abstract base for all YUYUTSAVA LLM sub-agents.
@@ -158,7 +169,10 @@ class BaseSubAgent(ABC):
         """``system_prompt`` with the workspace-context block + host passport appended."""
 
         base = self.system_prompt.rstrip()
-        return f"{base}\n\n{self.workspace_context_block()}\n\n{host_profile().prompt_block()}"
+        return (
+            f"{base}\n\n{_KEEP_THE_USER_POSTED}\n\n"
+            f"{self.workspace_context_block()}\n\n{host_profile().prompt_block()}"
+        )
 
     def task_runner_tools(self) -> list[BaseTool]:
         """Return the tr_* tools bound to this agent's TaskRunnerAgent.

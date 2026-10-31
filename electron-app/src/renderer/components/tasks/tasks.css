@@ -111,20 +111,18 @@
   padding: 14px 16px;
   border-radius: 13px;
   background: var(--surface-1);
-  white-space: pre-wrap;
   word-break: break-word;
 }
-.tasks__steps {
+.task-activity {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
 }
-.tasks__steps > p {
+.tasks__said {
   margin: 6px 0;
-  color: var(--text-2);
+  line-height: 1.55;
 }
 .tasks__empty {
   padding: 30px 12px;

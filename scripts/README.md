@@ -15,6 +15,7 @@ Measurement and one-off tools exit 0 unless they crash.
 |---|---|---|---|
 | `check_lint_ratchet.py` | Ratcheted lint counts equal `lint_ratchet.json`, and every `noqa: BLE001` states a reason. `--update` records a clean-up and refuses an increase | Every commit (CI runs it) | uv (ruff pinned in `pyproject.toml`) |
 | `verify_imports.py` | Every `yuyutsava` module imports on its own, in a fresh interpreter. `--save` and `--compare` keep a timing baseline | After moving an import, splitting or moving a module, or editing an `__init__.py` | — |
+| `verify_background_steps.py` | Watches the next background task on a running daemon and reports whether its steps came through live or only at the end. Calls no model. |
 | `verify_framework_contract.py` | The deepagents/LangGraph couplings that fail silently on upgrade still hold. Runs `test/framework_contract/` and `test/policy/test_filesystem_prompt_override.py` | After any dependency change: `uv sync`, `uv lock --upgrade`, a bumped pin | — |
 | `verify_loop_affinity.py` | One chat model and one pool per event loop, across two real loops in two threads | After touching `aio/`, the Postgres pool, the embedder or MCP marshalling | — |
 | `verify_diagrams.py` | Every Mermaid block in the docs renders | After editing a diagram | A Kroki server (default `http://127.0.0.1:8000`) |
