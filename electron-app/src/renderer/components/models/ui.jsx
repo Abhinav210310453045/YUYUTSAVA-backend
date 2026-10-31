@@ -2,7 +2,7 @@ import React from 'react'
 import { Tile } from '../ui'
 
 // Small pieces the models screens share (setup wizard, Settings → Models, the
-// composer's model chip), drawn from the theme's variables so every theme fits.
+// composer's model tile), drawn from the theme's variables so every pair fits.
 
 export function Button({ children, onClick, disabled, primary, title, small }) {
   return (
@@ -27,18 +27,8 @@ export function TextInput({ value, onChange, placeholder, secret, autoFocus, sty
       placeholder={placeholder}
       onChange={(e) => onChange(e.target.value)}
       spellCheck={false}
-      style={{
-        width: '100%',
-        padding: '7px 10px',
-        borderRadius: 'var(--radius-btn)',
-        border: '1px solid var(--border-card)',
-        background: 'var(--bg-elevated)',
-        color: 'var(--text-primary)',
-        fontFamily: 'var(--mono)',
-        fontSize: 12,
-        boxSizing: 'border-box',
-        ...style,
-      }}
+      className="ui-input"
+      style={{ width: '100%', ...style }}
     />
   )
 }
@@ -46,9 +36,9 @@ export function TextInput({ value, onChange, placeholder, secret, autoFocus, sty
 export function Labelled({ label, hint, children }) {
   return (
     <label style={{ display: 'block', marginBottom: 12 }}>
-      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+      <div style={{ fontWeight: 550, marginBottom: 5 }}>
         {label}
-        {hint && <span style={{ color: 'var(--text-dim)', marginLeft: 6 }}>{hint}</span>}
+        {hint && <span style={{ color: 'var(--text-3)', marginLeft: 6 }}>{hint}</span>}
       </div>
       {children}
     </label>
@@ -57,20 +47,17 @@ export function Labelled({ label, hint, children }) {
 
 // One cell, as the CLI draws them: ready, needs a quota or access, not served here, unknown.
 const MARKS = {
-  available: ['✓', 'var(--neon-green)', 'ready'],
-  needs_quota: ['⊘', 'var(--neon-amber)', 'needs a quota increase'],
-  needs_access: ['⊘', 'var(--neon-amber)', 'needs access'],
-  not_in_region: ['⌖', 'var(--neon-amber)', 'not served in this region'],
-  unknown: ['?', 'var(--text-dim)', 'unknown'],
+  available: ['✓', 'var(--text-1)', 'ready'],
+  needs_quota: ['⊘', 'var(--text-2)', 'needs a quota increase'],
+  needs_access: ['⊘', 'var(--text-2)', 'needs access'],
+  not_in_region: ['⌖', 'var(--text-2)', 'not served in this region'],
+  unknown: ['?', 'var(--text-3)', 'unknown'],
 }
 
 export function Availability({ value }) {
   const [mark, colour, label] = MARKS[value] || MARKS.unknown
   return (
-    <span
-      title={label}
-      style={{ color: colour, fontFamily: 'var(--font-mono)', width: 14, display: 'inline-block' }}
-    >
+    <span title={label} style={{ color: colour, width: 14, display: 'inline-block' }}>
       {mark}
     </span>
   )
@@ -94,9 +81,8 @@ export function Panel({ children, style }) {
   return (
     <div
       style={{
-        border: '1px solid var(--border-card)',
-        borderRadius: 'var(--radius-card)',
-        background: 'var(--bg-card)',
+        borderRadius: 11,
+        background: 'var(--surface-1)',
         padding: '12px 14px',
         marginBottom: 10,
         ...style,
@@ -109,10 +95,12 @@ export function Panel({ children, style }) {
 
 export function Problem({ children }) {
   return (
-    <div style={{ color: 'var(--neon-red)', fontSize: 12, whiteSpace: 'pre-wrap' }}>{children}</div>
+    <div style={{ color: 'var(--danger)', fontWeight: 600, whiteSpace: 'pre-wrap' }}>
+      {children}
+    </div>
   )
 }
 
 export function Muted({ children, style }) {
-  return <div style={{ color: 'var(--text-muted)', fontSize: 12, ...style }}>{children}</div>
+  return <div style={{ color: 'var(--text-3)', ...style }}>{children}</div>
 }

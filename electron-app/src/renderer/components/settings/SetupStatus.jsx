@@ -6,6 +6,7 @@ import {
   startSetupService,
   startDockerEngine,
 } from '../../api/setup'
+import { Alert, Field, Setting, Tile } from '../ui'
 
 // Does this part of the setup actually work, and can it be made to?
 //
@@ -20,44 +21,31 @@ import {
 // never a stack trace. It is the same catalog, the same probes and the same
 // compose commands `yuyutsava setup` uses in a terminal.
 
-const MONO = 'var(--font-mono)'
+const sentence = (text = '') => text.charAt(0).toUpperCase() + text.slice(1)
 
 function Result({ check }) {
   if (!check) return null
-  const ok = check.ok
+  if (check.ok) {
+    return (
+      <p className="settings__note">
+        {sentence(check.name)} is working{check.note ? `: ${check.note}` : '.'}
+      </p>
+    )
+  }
   return (
-    <div style={{ fontSize: 11, marginTop: 6, lineHeight: 1.5 }}>
-      <div style={{ color: ok ? 'var(--neon-green)' : 'var(--text-primary)' }}>
-        {ok ? '✓' : '✗'} {check.name}
-        {ok && check.note ? ` — ${check.note}` : ''}
-        {!ok && check.problem ? `: ${check.problem}` : ''}
-      </div>
-      {!ok && check.fix && (
-        <div style={{ color: 'var(--text-muted)', marginTop: 2 }}>{check.fix}</div>
-      )}
-    </div>
+    <Alert
+      title={`${sentence(check.name)} is not working${check.problem ? `: ${check.problem}` : '.'}`}
+    >
+      {check.fix}
+    </Alert>
   )
 }
 
 function Button({ onClick, busy, children, title }) {
   return (
-    <button
-      onClick={onClick}
-      disabled={busy}
-      title={title}
-      style={{
-        padding: '5px 11px',
-        fontSize: 11,
-        fontFamily: MONO,
-        borderRadius: 'var(--radius-card)',
-        border: '1px solid var(--border-card)',
-        background: 'var(--bg-elevated)',
-        color: busy ? 'var(--text-muted)' : 'var(--text-primary)',
-        cursor: busy ? 'default' : 'pointer',
-      }}
-    >
-      {busy ? '…' : children}
-    </button>
+    <Tile size="s" onClick={onClick} disabled={busy} title={title}>
+      {busy ? 'Working' : children}
+    </Tile>
   )
 }
 
@@ -94,54 +82,33 @@ function Service({ service, onStarted }) {
   }
 
   return (
-    <div
-      style={{
-        padding: '10px 0',
-        borderTop: '1px solid var(--border-subtle)',
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span style={{ fontSize: 12, fontFamily: MONO, color: 'var(--text-primary)' }}>
-          {service.name}
-        </span>
-        <span style={{ flex: 1 }} />
-        <Button onClick={probe} busy={busy === 'check'}>
-          Check
-        </Button>
-        <Button onClick={() => setConfirming(true)} busy={busy === 'start'}>
-          Start
-        </Button>
-      </div>
-      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3, lineHeight: 1.5 }}>
-        {service.purpose}
-      </div>
-      {service.needed_by?.length > 0 && (
-        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-          Needed by {service.needed_by.join(', ')}
+    <>
+      <Field
+        label={sentence(service.name)}
+        hint={`${sentence(service.purpose)}.`}
+        title={service.needed_by?.join(', ')}
+      >
+        <div className="settings__acts">
+          <Button onClick={probe} busy={busy === 'check'}>
+            Check
+          </Button>
+          <Button onClick={() => setConfirming(true)} busy={busy === 'start'}>
+            Start
+          </Button>
         </div>
-      )}
+      </Field>
       {confirming && (
-        <div
-          style={{
-            marginTop: 8,
-            padding: '8px 11px',
-            border: '1px solid var(--border-card)',
-            borderRadius: 'var(--radius-card)',
-            background: 'var(--bg-elevated)',
-          }}
-        >
-          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>This will run:</div>
-          <div style={{ fontSize: 11, fontFamily: MONO, margin: '4px 0 8px' }}>
-            {service.command}
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+        <div className="settings__confirm">
+          <p>This will run:</p>
+          <code className="settings__mono">{service.command}</code>
+          <div className="settings__acts">
             <Button onClick={start}>Run it</Button>
             <Button onClick={() => setConfirming(false)}>Cancel</Button>
           </div>
         </div>
       )}
       <Result check={check} />
-    </div>
+    </>
   )
 }
 
@@ -162,23 +129,21 @@ function WhereSettingsLive({ source, onMoved }) {
   }
 
   return (
-    <div style={{ paddingBottom: 10 }}>
-      <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Settings are kept in</div>
-      <div style={{ fontSize: 11, fontFamily: MONO, margin: '3px 0 8px', wordBreak: 'break-all' }}>
-        {source.active.path}
-      </div>
+    <Setting title="Where settings are kept" about="The file YUYUTSAVA reads when it starts.">
+      <code className="settings__mono">{source.active.path}</code>
       {source.overlapping?.length > 0 && (
-        <div style={{ fontSize: 11, color: 'var(--text-primary)', marginBottom: 8 }}>
-          ! {source.overlapping.join(', ')} are set in both files. The one above wins; the others
-          are ignored.
-        </div>
+        <Alert title={`${source.overlapping.join(', ')} are set in both files.`}>
+          The one above wins, and the others are ignored.
+        </Alert>
       )}
       {otherPath && (
-        <Button onClick={move} busy={busy} title={otherPath}>
-          Move them to {other === 'settings' ? 'settings.toml' : '.env'}
-        </Button>
+        <div>
+          <Button onClick={move} busy={busy} title={otherPath}>
+            Move them to {other === 'settings' ? 'settings.toml' : '.env'}
+          </Button>
+        </div>
       )}
-    </div>
+    </Setting>
   )
 }
 
@@ -212,35 +177,34 @@ export default function SetupStatus() {
 
   if (error) {
     return (
-      <div style={{ fontSize: 11, color: 'var(--text-muted)', padding: '8px 0' }}>
-        The daemon could not be asked about setup ({error}). Start it above, or run{' '}
-        <span style={{ fontFamily: MONO }}>yuyutsava config check</span> in a terminal.
-      </div>
+      <Setting title="Services" about="What YUYUTSAVA needs to work.">
+        <Alert title="The background service did not answer.">
+          Start it above, or run <code>yuyutsava config check</code> in a terminal.
+        </Alert>
+      </Setting>
     )
   }
-  if (!state) return <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Loading…</div>
+  if (!state) return null
 
   return (
-    <div style={{ padding: '4px 2px' }}>
+    <>
       <WhereSettingsLive source={state.source} onMoved={load} />
-
-      <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ fontSize: 12, fontFamily: MONO }}>Docker</span>
-          <span style={{ flex: 1 }} />
-          {!state.engine.ok && state.engine_launch_command && (
-            <Button onClick={launch} busy={busy} title={state.engine_launch_command}>
-              Start Docker Desktop
-            </Button>
-          )}
-          <Button onClick={load}>Re-check</Button>
-        </div>
+      <Setting title="Services" about="What YUYUTSAVA needs to work. Nothing here runs by itself.">
+        <Field label="Docker">
+          <div className="settings__acts">
+            {!state.engine.ok && state.engine_launch_command && (
+              <Button onClick={launch} busy={busy} title={state.engine_launch_command}>
+                Start Docker Desktop
+              </Button>
+            )}
+            <Button onClick={load}>Check again</Button>
+          </div>
+        </Field>
         <Result check={state.engine} />
-      </div>
-
-      {state.services.map((service) => (
-        <Service key={service.name} service={service} onStarted={load} />
-      ))}
-    </div>
+        {state.services.map((service) => (
+          <Service key={service.name} service={service} onStarted={load} />
+        ))}
+      </Setting>
+    </>
   )
 }

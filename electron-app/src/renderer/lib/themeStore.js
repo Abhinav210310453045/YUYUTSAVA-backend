@@ -29,14 +29,18 @@ function readLegacy() {
   }
 }
 
-function apply({ id, ground, ink }) {
-  const vars = themeVars({ ground, ink })
+// Read from storage each time, so a window that opened earlier can't put back an
+// old size when it applies a new pair.
+const storedScale = () => readStored()?.scale || 1
+
+function apply({ id, ground, ink }, scale = storedScale()) {
+  const vars = { ...themeVars({ ground, ink }), '--text-scale': String(scale) }
   const scheme = schemeOf(ground)
   const root = document.documentElement
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value)
   root.dataset.scheme = scheme
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ id, ground, ink, vars, scheme }))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ id, ground, ink, vars, scheme, scale }))
   } catch {
     // Applied for this run; it just won't survive a restart.
   }
@@ -52,6 +56,7 @@ function commit(pair) {
 }
 
 export const getPair = () => current
+export const getTextScale = storedScale
 
 export function subscribe(listener) {
   listeners.add(listener)
@@ -66,6 +71,11 @@ export function setPair({ id = CUSTOM_ID, ground, ink }) {
   commit(pair)
   window.electronAPI?.setThemePair?.(pair)
   return true
+}
+
+export function setTextScale(scale) {
+  apply(current, scale)
+  listeners.forEach((listener) => listener())
 }
 
 export const presets = PAIRS

@@ -162,8 +162,7 @@ _GROUPS: list[ConfigGroup] = [
                 "password",
                 secret=True,
                 placeholder="tvly-...",
-                help="Without it the ws_search and ws_extract tools are not offered to the "
-                "model at all. Free tier at https://tavily.com.",
+                help="Lets agents search the web. There is a free plan at https://tavily.com.",
                 question="Your Tavily API key, for web search",
                 check="tavily",
             ),
@@ -172,8 +171,7 @@ _GROUPS: list[ConfigGroup] = [
                 "Exa API key",
                 "password",
                 secret=True,
-                help="Without it the ws_find_similar tool is not offered to the model at "
-                "all. Keys at https://exa.ai.",
+                help="Lets agents find pages like one you already have. Keys at https://exa.ai.",
                 question="Your Exa API key, for finding pages like one you already have",
                 check="exa",
             ),
@@ -184,13 +182,12 @@ _GROUPS: list[ConfigGroup] = [
         [
             ConfigVar(
                 "YUYUTSAVA_KROKI_URL",
-                "Kroki URL",
+                "Diagram service",
                 default="http://localhost:8000",
                 placeholder="http://localhost:8000",
-                help="Where vis_diagram renders Mermaid, PlantUML and D2. Charts, tables, "
-                "code and maths need nothing here. Run it yourself with "
-                "docker-compose.kroki.yml, or point this at https://kroki.io to send "
-                "diagram source to a public server.",
+                help="Draws flowcharts and other diagrams. Charts and tables work without "
+                "it. Run it yourself with docker-compose.kroki.yml, or use https://kroki.io, "
+                "which sends your diagrams to a public server.",
                 question="Where should diagrams be rendered?",
                 check="kroki",
                 service="kroki",
@@ -302,9 +299,9 @@ _GROUPS: list[ConfigGroup] = [
         [
             ConfigVar(
                 "YUYUTSAVA_MEMORY_ENABLED",
-                "Semantic memory",
+                "Remember across chats",
                 "toggle",
-                help="Defaults on when Postgres is live.",
+                help="On by default when the database is running.",
             ),
             ConfigVar(
                 "YUYUTSAVA_MEMORY_TOP_K",

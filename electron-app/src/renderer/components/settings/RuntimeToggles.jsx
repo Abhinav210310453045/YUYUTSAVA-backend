@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
-import { useRuntimeSettings } from '../../hooks/useRuntimeSettings'
 import { getSubagentRoster } from '../../api/client'
+import { useRuntimeSettings } from '../../hooks/useRuntimeSettings'
+import { Field, Setting, Toggle } from '../ui'
 
 // The hot toggles — voice mode and the dedicated subagents. Unlike the rest of
 // this panel (env vars written to the daemon .env, most of them restart-class)
@@ -8,96 +9,60 @@ import { getSubagentRoster } from '../../api/client'
 // overlay see the same state. There is no Save button on purpose: flipping the
 // switch IS the change.
 
-function Switch({ on, onClick, disabled }) {
-  return (
-    <div
-      onClick={disabled ? undefined : onClick}
-      role="switch"
-      aria-checked={on}
-      style={{
-        width: 40,
-        height: 22,
-        borderRadius: 11,
-        flexShrink: 0,
-        background: on ? 'rgba(var(--accent-rgb),0.3)' : 'var(--bg-elevated)',
-        border: '1px solid',
-        borderColor: on ? 'var(--neon-green)' : 'var(--border-card)',
-        position: 'relative',
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        opacity: disabled ? 0.45 : 1,
-        transition: 'all 0.2s',
-        boxShadow: on ? 'var(--glow-green)' : 'none',
-      }}
-    >
-      <div
-        style={{
-          position: 'absolute',
-          top: 3,
-          left: on ? 20 : 3,
-          width: 14,
-          height: 14,
-          borderRadius: '50%',
-          background: on ? 'var(--neon-green)' : 'var(--text-muted)',
-          transition: 'all 0.2s',
-        }}
-      />
-    </div>
-  )
-}
-
-function ToggleRow({ title, hint, on, onToggle, disabled }) {
-  return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 12,
-        padding: '8px 0',
-      }}
-    >
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          style={{
-            fontSize: 12,
-            color: 'var(--text-secondary)',
-            fontFamily: 'var(--font-mono)',
-            letterSpacing: '0.04em',
-          }}
-        >
-          {title}
-        </div>
-        {hint && (
-          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{hint}</div>
-        )}
-      </div>
-      <Switch on={on} onClick={onToggle} disabled={disabled} />
-    </div>
-  )
-}
-
 export function VoiceModeSettings() {
   const { voice, saving, setVoice } = useRuntimeSettings()
   return (
-    <div style={{ display: 'flex', flexDirection: 'column' }}>
-      <ToggleRow
-        title="Wake word"
-        hint="Listen for the wake word in the background. Off releases the microphone entirely — the daemon stops the listener, and the hotkey stops summoning the overlay."
-        on={voice.wake_enabled !== false}
-        disabled={saving}
-        onToggle={() => setVoice({ wake_enabled: voice.wake_enabled === false }).catch(() => {})}
-      />
-      <ToggleRow
-        title="Spoken replies"
-        hint="Read answers aloud on voice turns. Off keeps voice input working — you talk, it answers in text."
-        on={voice.tts_enabled !== false}
-        disabled={saving}
-        onToggle={() => setVoice({ tts_enabled: voice.tts_enabled === false }).catch(() => {})}
-      />
-      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
-        The mic button in the Voice panel always works, whatever these say.
-      </div>
-    </div>
+    <Setting title="Voice mode" about="The mic on the Voice page always works, whatever these say.">
+      <Field
+        label="Listen for the wake word"
+        hint="Turning this off releases the microphone completely."
+      >
+        <Toggle
+          label="Listen for the wake word"
+          checked={voice.wake_enabled !== false}
+          disabled={saving}
+          onChange={(on) => setVoice({ wake_enabled: on }).catch(() => {})}
+        />
+      </Field>
+      <Field label="Speak replies" hint="Reads answers aloud after you talk to it.">
+        <Toggle
+          label="Speak replies"
+          checked={voice.tts_enabled !== false}
+          disabled={saving}
+          onChange={(on) => setVoice({ tts_enabled: on }).catch(() => {})}
+        />
+      </Field>
+    </Setting>
   )
+}
+
+// The agents' own descriptions are written for the model that picks between them.
+const HELPER_WORDS = {
+  'face-watcher': 'Recognises people on your camera.',
+  'file-organizer': 'Moves new downloads into your Documents folder.',
+}
+
+export function helperName(name) {
+  const words = name.replace(/[-_]+/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+function helperHint(helper) {
+  if (!helper.togglable) return 'Always on.'
+  return HELPER_WORDS[helper.name] || (helper.description || '').split(/(?<=\.)\s/)[0]
+}
+
+function Roster({ roster, off, saving, onToggle }) {
+  return roster.map((sa) => (
+    <Field key={sa.name} label={helperName(sa.name)} title={sa.name} hint={helperHint(sa)}>
+      <Toggle
+        label={helperName(sa.name)}
+        checked={!off.has(sa.name)}
+        disabled={saving || !sa.togglable}
+        onChange={(on) => onToggle(sa.name, on)}
+      />
+    </Field>
+  ))
 }
 
 export function SubagentSettings() {
@@ -119,48 +84,25 @@ export function SubagentSettings() {
     }
   }, [])
 
-  if (error) {
-    return (
-      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-        Could not read the subagent roster — is the daemon running?
-      </div>
-    )
-  }
-  if (roster === null) {
-    return <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Loading…</div>
-  }
-  if (!roster.length) {
-    return (
-      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-        This daemon registered no subagents.
-      </div>
-    )
-  }
-
   // The roster is served by the daemon from the agents it actually booted with,
   // so a subagent added later shows up here with no UI change. `disabled` from
   // the live settings wins over the snapshot the roster was fetched with.
-  const off = new Set(disabledSubagents)
   return (
-    <div style={{ display: 'flex', flexDirection: 'column' }}>
-      {roster.map((sa) => (
-        <ToggleRow
-          key={sa.name}
-          title={sa.name}
-          hint={
-            sa.togglable
-              ? (sa.description || '').slice(0, 160)
-              : 'Always on — the master falls back to this one when it delegates.'
-          }
-          on={!off.has(sa.name)}
-          disabled={saving || !sa.togglable}
-          onToggle={() => setSubagentEnabled(sa.name, off.has(sa.name)).catch(() => {})}
+    <Setting
+      title="Helpers"
+      about="Specialists your main agent can hand work to. Work already running finishes normally."
+    >
+      {error && <p className="settings__note">These could not be read right now.</p>}
+      {!error && !roster && <p className="settings__note">Loading</p>}
+      {roster?.length === 0 && <p className="settings__note">No helpers are set up.</p>}
+      {roster && (
+        <Roster
+          roster={roster}
+          off={new Set(disabledSubagents)}
+          saving={saving}
+          onToggle={(name, on) => setSubagentEnabled(name, on).catch(() => {})}
         />
-      ))}
-      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
-        A switched-off subagent is hidden from the orchestrator, chat and voice agents, and event
-        triage stops routing work to it. Background tasks already running finish normally.
-      </div>
-    </div>
+      )}
+    </Setting>
   )
 }

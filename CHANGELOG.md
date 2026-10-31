@@ -9,6 +9,10 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- **Settings has tabs**: General, Appearance, Models, Voice, Agents & tools, Memory,
+  Usage and System, with one bar for unsaved changes, a text size choice, your name,
+  and read-only lists of skills and connected tools. Fine tuning sits in popups. A
+  catalog group nobody has placed lands on System, so a new one can't go missing.
 - **A Tasks popup in the app**, opened from the top bar for every chat, or from a chip
   in the chat box for that chat. It shows each task's progress, its answer in full,
   any question waiting for you, and lets you cancel it or try again.
@@ -169,6 +173,8 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   ignored, not rejected) and every keyword the watchers pass the SDK.
 
 ### Fixed
+- Settings shows each setting's help text, and a switch stored as `1` or `on` no
+  longer reads as off.
 - **A finished background task's reply reaches the open chat.** It was written to
   the conversation but streamed only to the daemon-wide feed, so it appeared after
   a reload, if at all. The wake-up prompt also stays out of the chat's history.

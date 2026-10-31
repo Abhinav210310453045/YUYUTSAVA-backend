@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { X } from '@phosphor-icons/react'
 import { listSessions } from '../../api/client'
 import { TASK_GROUPS, taskGroup, taskTitle, whenLabel } from '../../hooks/backgroundTasks'
 import { useSSE } from '../../hooks/useSSE.jsx'
-import { Dialog, Segmented, Tile } from '../ui'
+import { Dialog, DialogHead, Segmented } from '../ui'
 import TaskDetail from './TaskDetail'
 import './tasks.css'
 
@@ -63,13 +62,9 @@ export default function TasksDialog({ request, onClose, onOpenChat, onRetry }) {
 
   return (
     <Dialog open={open} onClose={onClose} label="Tasks">
-      <div className="tasks__head">
-        <h2>Tasks</h2>
+      <DialogHead title="Tasks" onClose={onClose}>
         {threadId && <Segmented label="Show" options={SCOPES} value={scope} onChange={setScope} />}
-        <Tile variant="quiet" size="s" square onClick={onClose} aria-label="Close">
-          <X aria-hidden />
-        </Tile>
-      </div>
+      </DialogHead>
       <div className="tasks__body">
         <div className="tasks__list">
           {TASK_GROUPS.map(([key, heading]) => {

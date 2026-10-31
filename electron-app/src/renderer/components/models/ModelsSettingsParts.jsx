@@ -1,37 +1,21 @@
 import React, { useState } from 'react'
-import { providerModels, testModel } from '../../api/models'
-import { Availability, Button, Muted, Panel, Problem, TextInput } from './ui'
+import { modelLabel, providerModels, testModel } from '../../api/models'
+import { Alert, Field, Select, Setting, Tile, Toggle } from '../ui'
+import { Availability, Muted, Problem, TextInput } from './ui'
 
 // Settings → Models' rows that do something of their own: check a provider,
 // name a model, send a (billable) test message.
 
-export const subhead = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  fontSize: 12,
-  color: 'var(--text-muted)',
-  textTransform: 'uppercase',
-  letterSpacing: 0.6,
-  margin: '16px 0 8px',
-}
-
-export const select = {
-  padding: '6px 8px',
-  borderRadius: 'var(--radius-btn)',
-  border: '1px solid var(--border-card)',
-  background: 'var(--bg-elevated)',
-  color: 'var(--text-primary)',
-  fontFamily: 'var(--font-mono)',
-  fontSize: 12,
+export function ModelSelect({ label, value, choices, onChange, followLabel }) {
+  const options = choices.map((ref) => ({ value: ref, label: modelLabel(ref) }))
+  if (followLabel) options.unshift({ value: '', label: followLabel })
+  return <Select label={label} value={value ?? ''} onChange={onChange} options={options} />
 }
 
 export function ProviderRow({ provider, onRemove }) {
   const [listing, setListing] = useState(null)
   const [busy, setBusy] = useState(false)
-  const settings = Object.entries(provider.settings)
-    .map(([, v]) => v)
-    .join(' · ')
+  const settings = Object.values(provider.settings).join(', ')
   async function check() {
     setBusy(true)
     setListing(
@@ -40,40 +24,41 @@ export function ProviderRow({ provider, onRemove }) {
     setBusy(false)
   }
   return (
-    <Panel>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{ color: 'var(--text-primary)' }}>{provider.name}</span>
-        <Muted style={{ flex: 1 }}>
-          {provider.label}
-          {settings && ` · ${settings}`} · {provider.login}
-        </Muted>
-        <Button small disabled={busy} onClick={check} title="Log in and list its models (free)">
-          {busy ? 'checking…' : 'check'}
-        </Button>
-        <Button small danger onClick={onRemove}>
-          remove
-        </Button>
-      </div>
+    <>
+      <Field
+        label={provider.label || provider.name}
+        title={provider.name}
+        hint={[settings, provider.login].filter(Boolean).join(', ')}
+      >
+        <div className="settings__acts">
+          <Tile
+            size="s"
+            disabled={busy}
+            onClick={check}
+            title="Logs in and lists its models. Free."
+          >
+            {busy ? 'Checking' : 'Check'}
+          </Tile>
+          <Tile size="s" onClick={onRemove}>
+            Remove
+          </Tile>
+        </div>
+      </Field>
       {listing &&
         (listing.ok ? (
-          <div style={{ marginTop: 8, maxHeight: 180, overflowY: 'auto' }}>
+          <div className="models-listing">
             {listing.models.map((m) => (
-              <div key={m.id} style={{ fontSize: 12, display: 'flex', gap: 6 }}>
+              <div key={m.id}>
                 <Availability value={m.availability} />
-                <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>
-                  {m.id}
-                </span>
-                {m.note && <Muted style={{ display: 'inline' }}>— {m.note}</Muted>}
+                <span className="settings__mono">{m.id}</span>
+                {m.note && <Muted style={{ display: 'inline' }}>{m.note}</Muted>}
               </div>
             ))}
           </div>
         ) : (
-          <div style={{ marginTop: 6 }}>
-            <Problem>{listing.problem}</Problem>
-            {listing.fix && <Muted>{listing.fix}</Muted>}
-          </div>
+          <Alert title={listing.problem}>{listing.fix}</Alert>
         ))}
-    </Panel>
+    </>
   )
 }
 
@@ -84,24 +69,20 @@ export function NewAlias({ providers, onAdd }) {
   const [location, setLocation] = useState('')
   const kind = providers.find((p) => p.name === provider)?.type
   return (
-    <Panel style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '8px 12px' }}>
-      <TextInput value={name} onChange={setName} placeholder="name" style={{ width: 120 }} />
-      <select value={provider} onChange={(e) => setProvider(e.target.value)} style={select}>
-        {providers.map((p) => (
-          <option key={p.name}>{p.name}</option>
-        ))}
-      </select>
-      <TextInput value={id} onChange={setId} placeholder="model id" />
+    <div className="settings__add">
+      <TextInput value={name} onChange={setName} placeholder="Short name" />
+      <Select
+        label="Connection"
+        value={provider}
+        onChange={setProvider}
+        options={providers.map((p) => p.name)}
+      />
+      <TextInput value={id} onChange={setId} placeholder="Model ID" />
       {kind === 'vertex' && (
-        <TextInput
-          value={location}
-          onChange={setLocation}
-          placeholder="location"
-          style={{ width: 100 }}
-        />
+        <TextInput value={location} onChange={setLocation} placeholder="Location" />
       )}
-      <Button
-        small
+      <Tile
+        size="s"
         disabled={!name || !provider || !id}
         onClick={() => {
           onAdd({ name, provider, id, ...(location ? { location } : {}) })
@@ -110,9 +91,9 @@ export function NewAlias({ providers, onAdd }) {
           setLocation('')
         }}
       >
-        add
-      </Button>
-    </Panel>
+        Add
+      </Tile>
+    </div>
   )
 }
 
@@ -126,32 +107,22 @@ export function TestMessage({ choices }) {
     setBusy(false)
   }
   return (
-    <>
-      <div style={subhead}>Test a model</div>
-      <Panel style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '8px 12px' }}>
-        <select value={ref} onChange={(e) => setRef(e.target.value)} style={select}>
-          {choices.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
-        <Button
-          small
-          disabled={busy || !ref}
-          onClick={send}
-          title="Sends one short message — billed by the provider"
-        >
-          {busy ? 'sending…' : 'send a test message (billable)'}
-        </Button>
-        {result &&
-          (result.ok ? (
-            <Muted>
-              ✓ “{result.reply}” in {result.seconds}s
-            </Muted>
-          ) : (
-            <Problem>{result.problem}</Problem>
-          ))}
-      </Panel>
-    </>
+    <Setting title="Test a model" about="Sends one short message. Your provider bills for it.">
+      <div className="settings__add">
+        <ModelSelect label="Model to test" value={ref} choices={choices} onChange={setRef} />
+        <Tile size="s" disabled={busy || !ref} onClick={send}>
+          {busy ? 'Sending' : 'Send a test'}
+        </Tile>
+      </div>
+      {result &&
+        (result.ok ? (
+          <p className="settings__note">
+            It replied in {result.seconds}s: “{result.reply}”
+          </p>
+        ) : (
+          <Problem>{result.problem}</Problem>
+        ))}
+    </Setting>
   )
 }
 
@@ -162,29 +133,24 @@ export function Leftovers({ leftovers, onRemove }) {
   if (!leftovers?.length) return null
   const removable = leftovers.filter((l) => l.files.length)
   const files = [...new Set(removable.flatMap((l) => l.files))]
+  const elsewhere = removable.length < leftovers.length
   return (
-    <Panel style={{ borderColor: 'rgba(var(--accent-rgb), 0.35)' }}>
-      <div style={{ fontSize: 12, color: 'var(--text-primary)', marginBottom: 6 }}>
-        These settings aren’t used any more, now that your models are set up here
-      </div>
-      {leftovers.map((l) => (
-        <Muted key={l.name} style={{ marginBottom: 2 }}>
-          <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>
-            {l.name}
-          </span>{' '}
-          — {l.why}
-          {l.files.length ? '' : ' · set outside any .env (your shell?) — unset it there'}
-        </Muted>
-      ))}
-      {removable.length > 0 && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
-          <Button small onClick={() => onRemove(removable.map((l) => l.name))}>
-            remove from .env
-          </Button>
-          <Muted>{files.join(', ')}</Muted>
-        </div>
-      )}
-    </Panel>
+    <Setting
+      title="Old settings"
+      about="These aren’t used any more, now that your models are set up here."
+    >
+      <Field
+        label={leftovers.map((l) => l.name).join(', ')}
+        hint={elsewhere ? 'Some are set outside your settings files, so unset them there.' : ''}
+        title={files.join(', ')}
+      >
+        {removable.length > 0 && (
+          <Tile size="s" onClick={() => onRemove(removable.map((l) => l.name))}>
+            Remove
+          </Tile>
+        )}
+      </Field>
+    </Setting>
   )
 }
 
@@ -192,21 +158,24 @@ export function Leftovers({ leftovers, onRemove }) {
 // unlock it. Off where nothing can ask; turning it off asks first.
 export function PresenceCheck({ presence, onChange }) {
   const { required, mechanism } = presence || {}
+  const label = `Ask for ${mechanism || 'Touch ID, Windows Hello or a password'} before a key changes`
   return (
-    <Panel style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px' }}>
-      <div style={{ flex: 1 }}>
-        <div style={{ fontSize: 12, color: 'var(--text-primary)' }}>
-          Ask for {mechanism || 'Touch ID, Windows Hello or a password'} before a key changes
-        </div>
-        <Muted>
-          {mechanism
-            ? 'Guards changes made here, in the CLI and in the setup wizards — not the file itself.'
-            : 'This computer has no way to ask (no Touch ID or password dialog, Windows Hello or polkit agent).'}
-        </Muted>
-      </div>
-      <Button small disabled={!mechanism && !required} onClick={() => onChange(!required)}>
-        {required ? 'on — turn off' : 'off — turn on'}
-      </Button>
-    </Panel>
+    <Setting title="Security" about="Keeps your keys safe when someone else is at this computer.">
+      <Field
+        label={label}
+        hint={
+          mechanism
+            ? 'Covers changes made here and in the terminal, but not edits to the file itself.'
+            : 'This computer has no way to ask.'
+        }
+      >
+        <Toggle
+          label={label}
+          checked={!!required}
+          disabled={!mechanism && !required}
+          onChange={onChange}
+        />
+      </Field>
+    </Setting>
   )
 }

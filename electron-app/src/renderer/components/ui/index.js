@@ -1,7 +1,7 @@
 import './ui.css'
 
 export { default as Alert } from './Alert'
-export { default as Dialog } from './Dialog'
+export { default as Dialog, DialogHead } from './Dialog'
 export { default as Field } from './Field'
 export { default as PageShell } from './PageShell'
 export { default as Popover } from './Popover'

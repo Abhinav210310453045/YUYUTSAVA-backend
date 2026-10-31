@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react'
-import { getPair, presets, setPair, subscribe } from '../lib/themeStore'
+import { getPair, getTextScale, presets, setPair, setTextScale, subscribe } from '../lib/themeStore'
 
-// The colour pair in use, kept in step across every control and window.
+// The colour pair and text size in use, kept in step across every control and window.
 export function useTheme() {
   const pair = useSyncExternalStore(subscribe, getPair)
-  return { pair, setPair, presets }
+  const textScale = useSyncExternalStore(subscribe, getTextScale)
+  return { pair, setPair, presets, textScale, setTextScale }
 }

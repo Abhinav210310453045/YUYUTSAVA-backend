@@ -239,7 +239,7 @@ function AppShell() {
           {visited.voice && !waiting && (
             <div className="shell__view" hidden={activePanel !== 'voice'}>
               <VoicePanel
-                onOpenSettings={() => switchTab('settings')}
+                onOpenSettings={() => switchTab('settings', { tab: 'voice' })}
                 autoStartSignal={voiceAutoStart}
                 resumeId={voiceResumeId}
                 active={activePanel === 'voice'}

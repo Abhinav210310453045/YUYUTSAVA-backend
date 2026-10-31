@@ -1,7 +1,9 @@
 import React, { useState } from 'react'
+import { Plus } from '@phosphor-icons/react'
 import {
   addAlias,
   modelChoices,
+  modelLabel,
   removeAlias,
   removeLeftovers,
   removeProvider,
@@ -10,17 +12,27 @@ import {
   setTasks,
 } from '../../api/models'
 import { useModels } from '../../hooks/useModels'
+import { Alert, Field, Setting, Tile } from '../ui'
 import SetupWizard from './SetupWizard'
 import {
   Leftovers,
+  ModelSelect,
   NewAlias,
   PresenceCheck,
   ProviderRow,
   TestMessage,
-  select,
-  subhead,
 } from './ModelsSettingsParts'
-import { Button, Muted, Panel, Problem } from './ui'
+import { Muted, Problem } from './ui'
+
+const JOB_WORDS = {
+  chat: 'Chats and voice',
+  triage: 'Sorting incoming events',
+  subagent: 'Helpers',
+  compaction: 'Summaries of long chats',
+  tier_light: 'Automatic choice, light work',
+  tier_standard: 'Automatic choice, normal work',
+  tier_heavy: 'Automatic choice, heavy work',
+}
 
 // Settings → Models: everything models.toml says, changeable in place. Every
 // change sends the revision this screen read; if the file changed meanwhile (the
@@ -38,14 +50,16 @@ export default function ModelsSettings() {
       if (done) setNotice(done)
     } catch (e) {
       setNotice(
-        e.status === 409 ? 'models.toml changed elsewhere — reloaded; try again.' : e.message,
+        e.status === 409
+          ? 'The model file changed elsewhere, so this page reloaded. Try again.'
+          : e.message,
       )
       if (e.status === 409) refresh()
     }
   }
 
   if (error && !status) return <Problem>Could not read the models: {error.message}</Problem>
-  if (!status) return <Muted>Loading…</Muted>
+  if (!status) return <Muted>Loading</Muted>
 
   const wizardView = wizard && (
     <SetupWizard
@@ -63,24 +77,18 @@ export default function ModelsSettings() {
     return (
       <>
         {wizardView}
-        <Panel>
+        <Setting title="Models" about="Set one up to pick a model for each job and each chat.">
           {status.problem ? (
-            <>
-              <Problem>{status.problem}</Problem>
-              <Muted style={{ marginTop: 6 }}>Fix it in {status.path}, or set up again.</Muted>
-            </>
+            <Alert title={status.problem}>Fix it in {status.path}, or set up again.</Alert>
           ) : (
-            <Muted>
-              No models.toml yet — models come from the environment (.env). Set one up to pick
-              models here, per task and per conversation.
-            </Muted>
+            <p className="settings__note">No models are set up yet.</p>
           )}
-          <div style={{ marginTop: 10 }}>
-            <Button primary onClick={() => setWizard('setup')}>
-              set up models
-            </Button>
+          <div>
+            <Tile variant="primary" size="s" onClick={() => setWizard('setup')}>
+              Set up models
+            </Tile>
           </div>
-        </Panel>
+        </Setting>
       </>
     )
   }
@@ -90,12 +98,98 @@ export default function ModelsSettings() {
   return (
     <>
       {wizardView}
-      {notice && <Muted style={{ marginBottom: 8, color: 'var(--text-info)' }}>{notice}</Muted>}
+      {notice && <p className="settings__note">{notice}</p>}
       {status.secrets_missing.map((s) => (
-        <Problem key={s.reference}>
-          {s.reference}: {s.problem} — {s.fix}
-        </Problem>
+        <Alert key={s.reference} title={`${s.reference}: ${s.problem}`}>
+          {s.fix}
+        </Alert>
       ))}
+      <Setting title="Default model" about="Used for every new chat.">
+        <Field label="Model">
+          <ModelSelect
+            label="Default model"
+            value={status.default}
+            choices={choices}
+            onChange={(ref) =>
+              change(() => setDefault(rev, ref), `${modelLabel(ref)} is now your default.`)
+            }
+          />
+        </Field>
+      </Setting>
+
+      <Setting title="Each job" about="Small background jobs can use a cheaper model.">
+        {status.tasks.map((t) => (
+          <Field key={t.name} label={JOB_WORDS[t.name] || t.label} title={t.name}>
+            <ModelSelect
+              label={JOB_WORDS[t.name] || t.label}
+              value={t.follows_default ? '' : t.reference}
+              choices={choices}
+              followLabel="Use my default"
+              onChange={(ref) =>
+                change(
+                  () => setTasks(rev, [t.name], ref || null),
+                  `${JOB_WORDS[t.name] || t.label} now uses ${ref ? modelLabel(ref) : 'your default'}.`,
+                )
+              }
+            />
+          </Field>
+        ))}
+      </Setting>
+
+      <Setting title="Connections" about="The services your models come from.">
+        {status.providers.map((p) => (
+          <ProviderRow
+            key={p.name}
+            provider={p}
+            onRemove={() => change(() => removeProvider(rev, p.name), `${p.name} removed.`)}
+          />
+        ))}
+        <div>
+          <Tile size="s" onClick={() => setWizard('add')}>
+            <Plus aria-hidden />
+            Add a connection
+          </Tile>
+        </div>
+      </Setting>
+
+      <Setting title="Model names" about="Short names for the models you use.">
+        {status.models.map((m) => (
+          <Field
+            key={m.name}
+            label={m.name}
+            hint={[
+              m.provider,
+              m.id,
+              ...Object.entries(m.settings).map(
+                ([k, v]) => `${k} ${typeof v === 'object' ? JSON.stringify(v) : v}`,
+              ),
+            ].join(', ')}
+          >
+            <Tile
+              size="s"
+              onClick={() => change(() => removeAlias(rev, m.name), `${m.name} removed.`)}
+            >
+              Remove
+            </Tile>
+          </Field>
+        ))}
+        <NewAlias
+          providers={status.providers}
+          onAdd={(alias) => change(() => addAlias(rev, alias), `${alias.name} added.`)}
+        />
+      </Setting>
+
+      <PresenceCheck
+        presence={status.presence}
+        onChange={(required) =>
+          change(
+            () => setSecurity(rev, required),
+            required ? 'Changing a key now asks first.' : 'Changing a key no longer asks.',
+          )
+        }
+      />
+
+      <TestMessage choices={choices} />
       <Leftovers
         leftovers={status.leftovers}
         onRemove={(names) =>
@@ -104,123 +198,14 @@ export default function ModelsSettings() {
               await removeLeftovers(names)
               await refresh()
             },
-            `${names.join(', ')} removed from .env`,
+            `${names.join(', ')} removed.`,
           )
         }
       />
 
-      <Row label="Default model">
-        <Choice
-          value={status.default}
-          choices={choices}
-          onChange={(ref) => change(() => setDefault(rev, ref), `default is now ${ref}`)}
-        />
-      </Row>
-
-      <div style={subhead}>Tasks</div>
-      {status.tasks.map((t) => (
-        <Row key={t.name} label={t.label} hint={t.name}>
-          <Choice
-            value={t.follows_default ? '' : t.reference}
-            choices={choices}
-            followLabel={`follows the default (${status.default})`}
-            onChange={(ref) =>
-              change(
-                () => setTasks(rev, [t.name], ref || null),
-                `${t.name} → ${ref || 'the default'}`,
-              )
-            }
-          />
-        </Row>
-      ))}
-
-      <div style={subhead}>
-        Providers
-        <Button small onClick={() => setWizard('add')}>
-          add provider
-        </Button>
-      </div>
-      {status.providers.map((p) => (
-        <ProviderRow
-          key={p.name}
-          provider={p}
-          onRemove={() => change(() => removeProvider(rev, p.name), `${p.name} removed`)}
-        />
-      ))}
-
-      <div style={subhead}>Model names</div>
-      {status.models.map((m) => (
-        <Panel
-          key={m.name}
-          style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px' }}
-        >
-          <span
-            style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--text-primary)' }}
-          >
-            {m.name}
-          </span>
-          <Muted style={{ flex: 1 }}>
-            {m.provider} · {m.id}
-            {Object.entries(m.settings).map(
-              ([k, v]) => ` · ${k} ${typeof v === 'object' ? JSON.stringify(v) : v}`,
-            )}
-          </Muted>
-          <Button small onClick={() => change(() => removeAlias(rev, m.name), `${m.name} removed`)}>
-            remove
-          </Button>
-        </Panel>
-      ))}
-      <NewAlias
-        providers={status.providers}
-        onAdd={(alias) => change(() => addAlias(rev, alias), `${alias.name} added`)}
-      />
-
-      <div style={subhead}>Security</div>
-      <PresenceCheck
-        presence={status.presence}
-        onChange={(required) =>
-          change(
-            () => setSecurity(rev, required),
-            required ? 'changing a key now asks first' : 'changing a key no longer asks',
-          )
-        }
-      />
-
-      <TestMessage choices={choices} />
-      <Muted style={{ marginTop: 10 }}>{status.path}</Muted>
+      <Setting title="Your model file" about="Everything above is kept here.">
+        <code className="settings__mono">{status.path}</code>
+      </Setting>
     </>
-  )
-}
-
-function Row({ label, hint, children }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-      <div style={{ width: 230, fontSize: 12, color: 'var(--text-secondary)' }}>
-        {label}
-        {hint && (
-          <span style={{ color: 'var(--text-dim)', marginLeft: 6, fontFamily: 'var(--font-mono)' }}>
-            {hint}
-          </span>
-        )}
-      </div>
-      <div style={{ flex: 1 }}>{children}</div>
-    </div>
-  )
-}
-
-function Choice({ value, choices, onChange, followLabel }) {
-  const options = followLabel ? ['', ...choices] : choices
-  return (
-    <select
-      value={value ?? ''}
-      onChange={(e) => onChange(e.target.value)}
-      style={{ ...select, width: '100%' }}
-    >
-      {options.map((c) => (
-        <option key={c || '__follow'} value={c}>
-          {c || followLabel}
-        </option>
-      ))}
-    </select>
   )
 }

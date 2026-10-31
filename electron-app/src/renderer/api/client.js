@@ -50,6 +50,7 @@ export const getRules = () => _json('GET', '/rules')
 export const deleteRule = (id) => _json('DELETE', `/rules/${id}`)
 export const getDecisions = (limit = 50) => _json('GET', `/decisions?limit=${limit}`)
 export const getSkills = () => _json('GET', '/skills')
+export const getMcpStatus = () => _json('GET', '/mcp/status')
 export const deleteSkill = (name) => _json('DELETE', `/skills/${name}`)
 
 export const listSessions = (workspace = null, limit = 50, cursor = null, origin = null) => {

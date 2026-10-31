@@ -1,87 +1,48 @@
 import React from 'react'
+import { Field, Select, Toggle } from '../ui'
+import { isOn, optionWords } from './tabs'
 
-export default function SettingsField({
-  label,
-  envKey,
-  type = 'text',
-  value,
-  onChange,
-  placeholder,
-  options,
-}) {
-  const inputStyle = {
-    width: '100%',
-    fontFamily: type === 'password' || type === 'text' ? 'var(--font-mono)' : 'var(--font-ui)',
-    fontSize: 12,
-  }
+// One catalog setting. The name the file uses stays on the label's tooltip, for
+// whoever is looking for it.
+export default function SettingsField({ variable, value, onChange }) {
+  const { key, label, type = 'text', help, placeholder, default: fallback, options } = variable
+  const set = (next) => onChange(key, next)
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <label
-        style={{
-          fontSize: 11,
-          color: 'var(--text-secondary)',
-          fontFamily: 'var(--font-mono)',
-          letterSpacing: '0.04em',
-        }}
-      >
-        {label}
-        <span style={{ color: 'var(--text-dim)', marginLeft: 6, fontSize: 11 }}>{envKey}</span>
-      </label>
-
-      {type === 'select' && options ? (
-        <select
-          value={value || ''}
-          onChange={(e) => onChange(envKey, e.target.value)}
-          style={inputStyle}
-        >
-          <option value="">— select —</option>
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      ) : type === 'toggle' ? (
-        <div
-          onClick={() => onChange(envKey, value === 'true' ? 'false' : 'true')}
-          style={{
-            width: 40,
-            height: 22,
-            borderRadius: 11,
-            background: value === 'true' ? 'rgba(var(--accent-rgb),0.3)' : 'var(--bg-elevated)',
-            border: '1px solid',
-            borderColor: value === 'true' ? 'var(--neon-green)' : 'var(--border-card)',
-            position: 'relative',
-            cursor: 'pointer',
-            transition: 'all 0.2s',
-            boxShadow: value === 'true' ? 'var(--glow-green)' : 'none',
-          }}
-        >
-          <div
-            style={{
-              position: 'absolute',
-              top: 3,
-              left: value === 'true' ? 20 : 3,
-              width: 14,
-              height: 14,
-              borderRadius: '50%',
-              background: value === 'true' ? 'var(--neon-green)' : 'var(--text-muted)',
-              transition: 'all 0.2s',
-            }}
-          />
-        </div>
-      ) : (
-        <input
-          type={type}
-          value={value || ''}
-          onChange={(e) => onChange(envKey, e.target.value)}
-          placeholder={placeholder}
-          style={inputStyle}
-          autoComplete="off"
-          spellCheck={false}
+  if (type === 'toggle') {
+    return (
+      <Field label={label} hint={help} title={key}>
+        <Toggle
+          label={label}
+          checked={isOn(value, fallback)}
+          onChange={(on) => set(on ? '1' : '0')}
         />
-      )}
-    </div>
+      </Field>
+    )
+  }
+  if (type === 'select' && options?.length) {
+    const choices = options.map((o) => ({
+      value: o,
+      label: o === '' ? 'Use the default' : optionWords(o),
+    }))
+    if (!options.includes('')) choices.unshift({ value: '', label: 'Use the default' })
+    return (
+      <Field label={label} hint={help} title={key}>
+        <Select label={label} value={value || ''} onChange={set} options={choices} />
+      </Field>
+    )
+  }
+  return (
+    <Field label={label} hint={help} title={key}>
+      <input
+        className="ui-input"
+        aria-label={label}
+        type={type}
+        value={value || ''}
+        onChange={(e) => set(e.target.value)}
+        placeholder={placeholder || fallback || ''}
+        autoComplete="off"
+        spellCheck={false}
+      />
+    </Field>
   )
 }

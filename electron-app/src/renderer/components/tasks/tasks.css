@@ -1,22 +1,3 @@
-.tasks__head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 12px 12px 22px;
-  border-bottom: 1px solid var(--line);
-}
-.tasks__head h2 {
-  font-size: 1.28em;
-  font-weight: var(--fw-heavy);
-  letter-spacing: -0.02em;
-}
-.tasks__head .ui-seg {
-  align-self: center;
-}
-.tasks__head .ui-tile {
-  margin-left: auto;
-}
 .tasks__body {
   flex: 1;
   display: grid;
