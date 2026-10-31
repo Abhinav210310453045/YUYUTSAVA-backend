@@ -40,6 +40,10 @@ const PREFIXES = [
   ['db_', 'Looked at the database', 'Looking at the database'],
 ]
 
+// The agent finding its own tools is its own business, so a list of what it did
+// for you leaves this out.
+export const isHousekeeping = (name) => name === 'tool_search'
+
 export function toolLabel(name = '') {
   const exact = EXACT[name]
   if (exact) return { done: exact[0], live: exact[1] }

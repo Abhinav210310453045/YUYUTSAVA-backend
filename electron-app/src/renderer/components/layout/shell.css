@@ -178,6 +178,16 @@
   margin-left: auto;
 }
 
+.sidebar__live {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--ink);
+  animation: work-pulse 1.6s ease-in-out infinite;
+}
+
 /* The rail: icons only, for narrow windows or by choice. */
 .shell--rail .sidebar {
   align-items: center;
@@ -391,13 +401,4 @@
 .dock__empty {
   padding: 16px 0;
   color: var(--text-3);
-}
-.dock__tasks {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-height: 0;
-  padding: 6px 14px;
-  overflow-y: auto;
 }

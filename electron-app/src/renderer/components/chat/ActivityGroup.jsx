@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { CaretRight } from '@phosphor-icons/react'
-import { summarize } from '../../conversations/toolLabels'
+import { isHousekeeping, summarize } from '../../conversations/toolLabels'
 
 export function Working({ label = 'Working' }) {
   return (
@@ -17,6 +17,7 @@ export default function ActivityGroup({ steps, live }) {
   const [open, setOpen] = useState(false)
   if (steps.length === 0) return live ? <Working /> : null
   const last = steps[steps.length - 1]
+  const worked = steps.filter((s) => !isHousekeeping(s.name))
   return (
     <div className="activity" data-open={open}>
       {live ? (
@@ -24,7 +25,7 @@ export default function ActivityGroup({ steps, live }) {
       ) : (
         <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <CaretRight aria-hidden />
-          {summarize(steps.map((s) => s.done))}
+          {summarize((worked.length ? worked : steps).map((s) => s.done))}
         </button>
       )}
       {!live && (

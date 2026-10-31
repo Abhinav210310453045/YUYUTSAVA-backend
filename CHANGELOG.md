@@ -9,6 +9,9 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- **A Tasks popup in the app**, opened from the top bar for every chat, or from a chip
+  in the chat box for that chat. It shows each task's progress, its answer in full,
+  any question waiting for you, and lets you cancel it or try again.
 - **Background tasks are on by default**, with a switch in Settings, and the app
   can list them across every chat (`GET /v1/tasks/background`) and stop any of them
   (`POST /v1/tasks/background/{id}/cancel`). Each task now says which chat started

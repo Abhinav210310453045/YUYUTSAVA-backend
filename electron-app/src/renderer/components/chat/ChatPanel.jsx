@@ -10,6 +10,7 @@ import ChatHeader from './ChatHeader'
 import { ChatHello, ChatStarters } from './ChatHome'
 import ContextChips from './ContextChips'
 import { EmptyThread, JumpToLatest, ThreadRow } from './ThreadItems'
+import TaskChip from '../tasks/TaskChip'
 import { useFollowOutput } from './useFollowOutput'
 import { useGlide } from './useGlide'
 import { useStarters } from './useStarters'
@@ -36,6 +37,8 @@ export default function ChatPanel({
   newChatSignal = 0,
   // Told what this chat is about, for the frame to show.
   onTitle = null,
+  // Opens the Tasks popup on this chat. Without it, the box shows no task chip.
+  onOpenTasks = null,
   // { text, ts }: appends text into the composer draft. The ts nonce makes a
   // repeat selection retrigger; the user still reviews and hits send. Used by
   // the card view's "Ask Tinker about selection" handoff.
@@ -253,6 +256,7 @@ export default function ChatPanel({
         ref={boxRef}
         sessionId={hello?.session_id || null}
         usage={isHome ? null : usage}
+        taskChip={onOpenTasks && <TaskChip threadId={hello?.thread_id} onOpen={onOpenTasks} />}
         draft={draft}
         setDraft={setDraft}
         onKeyDown={onKeyDown}

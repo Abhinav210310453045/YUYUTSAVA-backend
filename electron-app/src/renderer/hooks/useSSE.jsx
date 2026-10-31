@@ -1,5 +1,7 @@
 import { createContext, useContext, useReducer, useEffect, useRef } from 'react'
+import { getBackgroundTasks } from '../api/client'
 import { SSEClient } from '../api/sse'
+import { applyTaskEvent, taskLine } from './backgroundTasks'
 
 const MAX_LINES = 2000
 // Kinds routed to the "Logs" tab. Everything else goes to "Events".
@@ -14,8 +16,6 @@ const BG_TASK_KINDS = new Set([
   'async_task_awaiting_user',
   'async_task_completed',
 ])
-// Keep at most this many completed bg tasks in the panel before evicting.
-const MAX_COMPLETED_BG_TASKS = 30
 const LOGS_ENABLED_KEY = 'yuyutsava.logsInUI'
 
 // Module-level mutable flag so the SSE onEvent callback (captured once in
@@ -66,22 +66,6 @@ function fmtMetrics(d) {
   return [cpu, mem, disk].filter(Boolean).join(' · ') || 'resources'
 }
 
-// Owner-labeled background-task line so progress is attributable at a glance.
-function fmtBgTask(kind, d) {
-  const who = `${d?.agent_name || 'bg task'} · ${(d?.task_id || '').slice(0, 8)}`
-  if (kind === 'async_task_started')
-    return `[bg ${who}] started${d?.instruction_preview ? ': ' + d.instruction_preview : ''}`
-  if (kind === 'async_task_progress') {
-    const arrow = d?.kind_hint === 'tool_call' ? '→ ' : ''
-    return `[bg ${who}] ${arrow}${d?.text || ''}`.trimEnd()
-  }
-  if (kind === 'async_task_awaiting_user')
-    return `[bg ${who}] ⏸ awaiting approval: ${d?.title || ''}`.trimEnd()
-  if (kind === 'async_task_completed')
-    return `[bg ${who}] ${d?.ok ? '✓ done' : '✗ failed'}${d?.summary ? ': ' + d.summary : ''}`
-  return `[bg ${who}] ${kind}`
-}
-
 const SSEContext = createContext(null)
 
 function reducer(state, action) {
@@ -127,37 +111,19 @@ function reducer(state, action) {
       }
     }
     case 'BG_TASK': {
-      // ``payload`` is the inner ``data`` from a ``async_task_*`` event.
-      const kind = action.kind
-      const data = action.payload
-      const taskId = data?.task_id
+      const taskId = action.payload?.task_id
       if (!taskId) return state
       const bgTasks = new Map(state.bgTasks)
-      const prev = bgTasks.get(taskId) || { task_id: taskId, status: 'running', events: [] }
-      let status = prev.status
-      if (kind === 'async_task_started') status = 'running'
-      else if (kind === 'async_task_awaiting_user') status = 'awaiting_user'
-      else if (kind === 'async_task_completed') status = data?.ok ? 'success' : 'failed'
-      // progress: status unchanged
-      const next = {
-        ...prev,
-        ...data,
-        status,
-        last_kind: kind,
-        last_update_at: data?.ts || Date.now() / 1000,
-      }
-      bgTasks.set(taskId, next)
-      // Trim completed/failed beyond the cap (FIFO by last_update_at).
-      const finished = Array.from(bgTasks.values()).filter(
-        (t) => t.status === 'success' || t.status === 'failed',
+      bgTasks.set(
+        taskId,
+        applyTaskEvent(bgTasks.get(taskId), action.kind, action.payload, action.envelope),
       )
-      if (finished.length > MAX_COMPLETED_BG_TASKS) {
-        finished.sort((a, b) => (a.last_update_at || 0) - (b.last_update_at || 0))
-        const evict = finished.slice(0, finished.length - MAX_COMPLETED_BG_TASKS)
-        for (const t of evict) bgTasks.delete(t.task_id)
-      }
       return { ...state, bgTasks }
     }
+    // The daemon's list, on every connect. It replaces what was held: a task that
+    // ended while disconnected would otherwise stay "running" for ever.
+    case 'BG_TASKS':
+      return { ...state, bgTasks: new Map(action.tasks.map((t) => [t.task_id, t])) }
     default:
       return state
   }
@@ -179,7 +145,12 @@ export function SSEProvider({ children }) {
 
   useEffect(() => {
     const client = new SSEClient({
-      onConnected: () => dispatch({ type: 'CONNECTED' }),
+      onConnected: () => {
+        dispatch({ type: 'CONNECTED' })
+        getBackgroundTasks()
+          .then(({ tasks }) => dispatch({ type: 'BG_TASKS', tasks }))
+          .catch(() => {})
+      },
       onDisconnected: () => dispatch({ type: 'DISCONNECTED' }),
       onProposal: (data) => dispatch({ type: 'PROPOSAL', payload: data }),
       onAsk: (data) => dispatch({ type: 'ASK', payload: data }),
@@ -212,15 +183,13 @@ export function SSEProvider({ children }) {
         // owner-labeled line in the Events stream so progress is attributable.
         // Also fire a focus-aware OS notification on completion.
         if (BG_TASK_KINDS.has(kind)) {
-          dispatch({ type: 'BG_TASK', kind, payload: d })
+          dispatch({ type: 'BG_TASK', kind, payload: d, envelope: data })
           if (kind === 'async_task_completed') {
-            const ok = !!d.ok
-            const agent = d.agent_name || 'background task'
             try {
               // Preload exposes the IPC as ``showNotification`` (preload.js:35
               // → ipcMain ``notify:show`` handler in main/notifications.js).
               window.electronAPI?.showNotification?.({
-                title: ok ? `${agent} ✓ completed` : `${agent} ✗ failed`,
+                title: d.ok ? 'Task finished' : 'A task could not finish',
                 body: (d.summary || '').slice(0, 200),
               })
             } catch {
@@ -229,7 +198,7 @@ export function SSEProvider({ children }) {
           }
           dispatch({
             type: 'EVENT_LINE',
-            line: { kind: 'bg_task', text: fmtBgTask(kind, d), ts, raw: data },
+            line: { kind: 'bg_task', text: taskLine(kind, d), ts, raw: data },
           })
           return
         }

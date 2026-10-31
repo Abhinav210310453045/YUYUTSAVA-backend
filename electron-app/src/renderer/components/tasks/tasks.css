@@ -1,0 +1,182 @@
+.tasks__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 12px 12px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.tasks__head h2 {
+  font-size: 1.28em;
+  font-weight: var(--fw-heavy);
+  letter-spacing: -0.02em;
+}
+.tasks__head .ui-seg {
+  align-self: center;
+}
+.tasks__head .ui-tile {
+  margin-left: auto;
+}
+.tasks__body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  min-height: 0;
+}
+.tasks__list {
+  padding: 10px 8px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+}
+.tasks__list h3 {
+  padding: 12px 10px 4px;
+  color: var(--text-3);
+  font-size: 0.84em;
+  font-weight: var(--fw-semibold);
+}
+.tasks__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 9px;
+  text-align: left;
+}
+.tasks__row:hover {
+  background: var(--hover);
+}
+.tasks__row[aria-selected='true'] {
+  background: var(--surface-2);
+}
+.tasks__row-body {
+  flex: 1;
+  min-width: 0;
+}
+.tasks__row b,
+.tasks__row small span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tasks__row b {
+  display: block;
+}
+/* A long chat name gives way, so the time always shows. */
+.tasks__row small {
+  display: flex;
+  gap: 8px;
+}
+.tasks__row small time {
+  flex: none;
+}
+.tasks__row b {
+  font-size: 0.95em;
+  font-weight: var(--fw-semibold);
+}
+.tasks__row small {
+  color: var(--text-3);
+  font-size: 0.82em;
+}
+.tasks__state {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--text-3);
+}
+.tasks__state--running {
+  background: var(--ink);
+  box-shadow: none;
+  animation: work-pulse 1.4s ease-in-out infinite;
+}
+.tasks__state--needs {
+  border-radius: 2px;
+  background: var(--ink);
+  box-shadow: none;
+  transform: rotate(45deg);
+}
+.tasks__state--failed {
+  border-radius: 2px;
+  background: repeating-linear-gradient(-45deg, var(--danger) 0 2px, transparent 2px 4px);
+  box-shadow: none;
+}
+.tasks__detail {
+  min-width: 0;
+  padding: 22px 26px;
+  overflow-y: auto;
+}
+.tasks__detail h3 {
+  font-size: 1.42em;
+  font-weight: var(--fw-heavy);
+  line-height: 1.18;
+  letter-spacing: -0.022em;
+}
+.tasks__meta {
+  margin-top: 4px;
+  color: var(--text-2);
+}
+.tasks__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 0 18px;
+}
+.tasks__block {
+  margin-bottom: 16px;
+}
+.tasks__result {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border-radius: 13px;
+  background: var(--surface-1);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.tasks__step {
+  border-top: 1px solid var(--line);
+}
+.tasks__step > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 0;
+  text-align: left;
+  font-weight: 600;
+}
+.tasks__step em {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: 0.86em;
+  font-style: normal;
+  font-weight: 500;
+}
+.tasks__step svg {
+  flex: none;
+  transition: transform 160ms var(--ease);
+}
+.tasks__step[data-open='true'] > button svg {
+  transform: rotate(90deg);
+}
+.tasks__step-body {
+  max-height: 260px;
+  margin-bottom: 12px;
+  padding-left: 24px;
+  overflow-y: auto;
+  color: var(--text-2);
+  font: 400 12px/1.6 var(--mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.tasks__empty {
+  padding: 30px 12px;
+  color: var(--text-3);
+}
+.tasks__chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+  animation: work-pulse 1.4s ease-in-out infinite;
+}

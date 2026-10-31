@@ -94,6 +94,9 @@ export const listAllAttachments = (limit = 200) => _json('GET', `/todos/attachme
 
 // Full transcript of a background (async-subagent) task, fetched on demand
 // (tool calls, results, and text) for the TASKS panel's expandable log view.
+export const getBackgroundTasks = () => _json('GET', '/tasks/background')
+export const cancelBackgroundTask = (id) =>
+  _json('POST', `/tasks/background/${encodeURIComponent(id)}/cancel`)
 export const getTaskLogs = (taskId) => _json('GET', `/tasks/${encodeURIComponent(taskId)}/logs`)
 
 export const getStarters = () => _json('GET', '/starters')

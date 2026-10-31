@@ -4,8 +4,6 @@ import { getLogsEnabled, setLogsEnabled } from '../../../hooks/useSSE.jsx'
 import { getLogLevel, setLogLevel } from '../../../api/client'
 import { startResize } from '../../../lib/resize'
 import { Toggle } from '../../ui'
-import TaskDetail from '../../background-tasks/TaskDetail'
-import TaskRow from '../../background-tasks/TaskRow'
 import { fitDock } from '../useShellLayout'
 import DockLine from './DockLine'
 import { useLogHistory } from './useLogHistory'
@@ -13,7 +11,6 @@ import { useLogHistory } from './useLogHistory'
 const TABS = [
   { id: 'activity', label: 'Activity' },
   { id: 'logs', label: 'Logs' },
-  { id: 'tasks', label: 'Tasks' },
 ]
 const LEVELS = ['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL']
 const DAEMON_LEVELS = [
@@ -96,30 +93,9 @@ function LogTools({ query, setQuery, floor, setFloor, showHttp, setShowHttp }) {
   )
 }
 
-function Tasks({ bgTasks }) {
-  const [openId, setOpenId] = useState(null)
-  const tasks = useMemo(
-    () =>
-      Array.from(bgTasks?.values() || []).sort(
-        (a, b) => (b.last_update_at || 0) - (a.last_update_at || 0),
-      ),
-    [bgTasks],
-  )
-  const open = openId ? bgTasks?.get?.(openId) || null : null
-  if (tasks.length === 0) return <div className="dock__lines dock__empty">No background tasks.</div>
-  return (
-    <div className="dock__tasks">
-      {tasks.map((t) => (
-        <TaskRow key={t.task_id} task={t} onOpen={() => setOpenId(t.task_id)} />
-      ))}
-      {open && <TaskDetail task={open} onClose={() => setOpenId(null)} />}
-    </div>
-  )
-}
-
 // Like an editor's terminal panel: folded it is the status strip, and the detail
 // technical people want is one click, or ⌘J, away.
-export default function BottomDock({ layout, connected, events, logs, bgTasks }) {
+export default function BottomDock({ layout, connected, events, logs }) {
   const { dockOpen, dockTab, dockHeight, showDockTab, toggleDock, setDockHeight } = layout
   const [query, setQuery] = useState('')
   const [floor, setFloor] = useState('INFO')
@@ -186,16 +162,12 @@ export default function BottomDock({ layout, connected, events, logs, bgTasks })
               setShowHttp={setShowHttp}
             />
           )}
-          {dockTab === 'tasks' ? (
-            <Tasks bgTasks={bgTasks} />
-          ) : (
-            <div className="dock__lines" ref={listRef} onScroll={onScroll}>
-              {lines.length === 0 && <div className="dock__empty">Nothing here yet.</div>}
-              {lines.map((line, i) => (
-                <DockLine key={i} line={line} />
-              ))}
-            </div>
-          )}
+          <div className="dock__lines" ref={listRef} onScroll={onScroll}>
+            {lines.length === 0 && <div className="dock__empty">Nothing here yet.</div>}
+            {lines.map((line, i) => (
+              <DockLine key={i} line={line} />
+            ))}
+          </div>
         </div>
       )}
     </footer>

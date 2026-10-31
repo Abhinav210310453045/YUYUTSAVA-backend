@@ -6,7 +6,7 @@ const SHOWN = 12
 // The tinker's chats belong to their TODO card, not this list.
 const ORIGINS = new Set(['ui', 'cli', 'voice'])
 
-export default function RecentChats({ activeId, onOpen }) {
+export default function RecentChats({ activeId, liveThreads, onOpen }) {
   const [sessions, setSessions] = useState([])
 
   useEffect(() => {
@@ -41,6 +41,9 @@ export default function RecentChats({ activeId, onOpen }) {
             onClick={() => onOpen(session)}
           >
             <span>{session.title}</span>
+            {liveThreads.has(session.thread_id) && (
+              <i className="sidebar__live" aria-label="Background task running" />
+            )}
           </button>
         ))}
       </div>

@@ -22,7 +22,13 @@ const NAV = [
   { id: 'artifacts', label: 'Artifacts', Icon: Stack },
 ]
 
-export default function Sidebar({ pendingCount, activeChatId, onNewChat, onOpenSession }) {
+export default function Sidebar({
+  pendingCount,
+  activeChatId,
+  liveThreads,
+  onNewChat,
+  onOpenSession,
+}) {
   const { activePanel, switchTab } = useNav()
   const { name } = useProfile()
 
@@ -52,7 +58,11 @@ export default function Sidebar({ pendingCount, activeChatId, onNewChat, onOpenS
           </button>
         ))}
       </nav>
-      <RecentChats activeId={activePanel === 'chat' ? activeChatId : null} onOpen={onOpenSession} />
+      <RecentChats
+        activeId={activePanel === 'chat' ? activeChatId : null}
+        liveThreads={liveThreads}
+        onOpen={onOpenSession}
+      />
       <div className="sidebar__me">
         <div className="sidebar__face" aria-hidden>
           {name.charAt(0).toUpperCase()}

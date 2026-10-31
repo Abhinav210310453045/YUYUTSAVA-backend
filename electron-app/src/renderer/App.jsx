@@ -12,6 +12,8 @@ import SettingsPanel from './components/settings/SettingsPanel'
 import ChatPanel from './components/chat/ChatPanel'
 import VoicePanel from './components/voice/VoicePanel'
 import InWindowToast from './components/notifications/InWindowToast'
+import TasksDialog from './components/tasks/TasksDialog'
+import { isLive } from './hooks/backgroundTasks'
 import { useSSE } from './hooks/useSSE.jsx'
 import { useRuntimeSettings } from './hooks/useRuntimeSettings'
 import { useModels } from './hooks/useModels'
@@ -27,7 +29,6 @@ const PAGE_TITLES = {
   settings: 'Settings',
   voice: 'Voice',
 }
-const LIVE_TASK = new Set(['running', 'awaiting_user'])
 
 export default function App() {
   return (
@@ -43,7 +44,7 @@ function AppShell() {
   // Hide/minimize keeps the renderer alive, so those need nothing at all.
   const { activePanel, switchTab, topRouteOf } = useNav()
   const layout = useShellLayout()
-  const { toggleRail, toggleDock, showDockTab } = layout
+  const { toggleRail, toggleDock } = layout
   // Chat and voice are not mounted while the daemon waits to be set up: there is
   // nothing to talk to yet, and they would only collect connection errors.
   const { status: models, refresh: refreshModels } = useModels()
@@ -153,10 +154,32 @@ function AppShell() {
     return () => off && off()
   }, [switchTab])
 
-  const taskCount = useMemo(
-    () => Array.from(bgTasks?.values() || []).filter((t) => LIVE_TASK.has(t.status)).length,
-    [bgTasks],
+  // Null when closed. `threadId` is the chat "This chat" means; `scope` the first view.
+  const [tasksRequest, setTasksRequest] = useState(null)
+  const onOpenChatTasks = useCallback(
+    (threadId) => setTasksRequest({ threadId, scope: 'here' }),
+    [],
   )
+  // A failed task's request, back in the box of the chat that asked for it. The
+  // person reads it and sends it, the same as a selection handed to Tinker.
+  const [chatDraft, setChatDraft] = useState(null)
+  const onRetryTask = useCallback(
+    (task) => {
+      setTasksRequest(null)
+      setChatDraft({ text: task.instruction, ts: Date.now() })
+      switchTab('chat', { resumeId: task.parent_thread_id })
+    },
+    [switchTab],
+  )
+  const onOpenTaskChat = useCallback(
+    (threadId) => {
+      setTasksRequest(null)
+      switchTab('chat', { resumeId: threadId })
+    },
+    [switchTab],
+  )
+  const liveTasks = useMemo(() => Array.from(bgTasks.values()).filter(isLive), [bgTasks])
+  const liveThreads = useMemo(() => new Set(liveTasks.map((t) => t.parent_thread_id)), [liveTasks])
   const title = activePanel === 'chat' ? chatTitle || 'New chat' : PAGE_TITLES[activePanel]
 
   return (
@@ -164,8 +187,8 @@ function AppShell() {
       <div className={`shell${layout.rail ? ' shell--rail' : ''}`}>
         <TopBar
           title={title}
-          taskCount={taskCount}
-          onOpenTasks={() => showDockTab('tasks')}
+          taskCount={liveTasks.length}
+          onOpenTasks={() => setTasksRequest({ threadId: chatThread, scope: 'all' })}
           onToggleRail={toggleRail}
           voiceOn={voiceOn}
           voiceSaving={voiceSaving}
@@ -174,6 +197,7 @@ function AppShell() {
         <Sidebar
           pendingCount={pendingCount}
           activeChatId={chatThread}
+          liveThreads={liveThreads}
           onNewChat={onNewChat}
           onOpenSession={onOpenSession}
         />
@@ -207,6 +231,8 @@ function AppShell() {
                 newChatSignal={newChatSignal}
                 onTitle={setChatTitle}
                 onSessionChange={onChatSession}
+                onOpenTasks={onOpenChatTasks}
+                draftSeed={chatDraft}
               />
             </div>
           )}
@@ -222,12 +248,12 @@ function AppShell() {
             </div>
           )}
         </main>
-        <BottomDock
-          layout={layout}
-          connected={connected}
-          events={eventLines}
-          logs={logLines}
-          bgTasks={bgTasks}
+        <BottomDock layout={layout} connected={connected} events={eventLines} logs={logLines} />
+        <TasksDialog
+          request={tasksRequest}
+          onClose={() => setTasksRequest(null)}
+          onOpenChat={onOpenTaskChat}
+          onRetry={onRetryTask}
         />
         <InWindowToast />
         {/* A daemon with no model it can use waits to be set up; until it comes back
