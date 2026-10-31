@@ -30,7 +30,7 @@ from yuyutsava.consent import ConsentRegistry
 from yuyutsava.core.async_host import (
     Background,
     BackgroundStores,
-    async_subagents_enabled,
+    background_wanted,
     start_background,
 )
 from yuyutsava.core.deps import MasterDeps, StackWiring
@@ -149,8 +149,8 @@ async def build_agent_stack(
 
     The CLI REPL and the daemon-hosted text/voice conversations build this same
     stack (see :class:`yuyutsava.conversation.ConversationService`). With
-    ``YUYUTSAVA_ASYNC_SUBAGENTS=1`` it also owns or attaches to the background
-    host (:func:`yuyutsava.core.async_host.start_background`).
+    background subagents on, it also owns or attaches to the background host
+    (:func:`yuyutsava.core.async_host.start_background`).
     """
     wiring = wiring or StackWiring()
     mcp_manager = wiring.mcp_manager
@@ -235,7 +235,7 @@ async def build_agent_stack(
         mcp_manager = owned_mcp
 
     background = Background()
-    if async_subagents_enabled():
+    if await background_wanted(wiring.task_mirror):
         # The background TinkerAgent rides along as an async-only peer so the
         # conversational master can delegate "tinker on card X in the
         # background" — async-only: interactive tinkering has its own per-card
@@ -265,6 +265,7 @@ async def build_agent_stack(
                 memory_store=memory_store,
             ),
             models,
+            mirror=wiring.task_mirror,
         )
         if background.host is not None:
             logger.info(

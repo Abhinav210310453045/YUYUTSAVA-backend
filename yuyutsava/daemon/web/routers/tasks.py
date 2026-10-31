@@ -9,6 +9,8 @@ the gap and then resumes ``/stream?task_id=``.
 
 from __future__ import annotations
 
+from dataclasses import asdict
+
 from fastapi import APIRouter, Depends, Query
 
 from yuyutsava.daemon.web.deps import (
@@ -20,6 +22,8 @@ from yuyutsava.daemon.web.deps import (
 from yuyutsava.daemon.web.exceptions import ConflictError, NotFoundError, ServiceUnavailableError
 from yuyutsava.daemon.web.schemas.proposal import OkOut
 from yuyutsava.daemon.web.schemas.task import (
+    BackgroundTaskOut,
+    BackgroundTasksOut,
     TaskEventsOut,
     TaskListOut,
     TaskLogMessage,
@@ -72,6 +76,35 @@ async def list_tasks(
         raise NotFoundError(f"unknown status {status!r}")
     records, next_cursor = await registry.list(status=status, limit=limit, cursor=cursor)
     return TaskListOut(tasks=[_to_out(r) for r in records], next_cursor=next_cursor)
+
+
+# Before `/tasks/{task_id}`: routes match in order, and "background" would be an id.
+@router.get(
+    "/tasks/background",
+    response_model=BackgroundTasksOut,
+    summary="Background (async-subagent) tasks across every chat, newest first",
+)
+async def background_tasks(watcher=Depends(get_async_watcher)) -> BackgroundTasksOut:
+    if watcher is None:
+        return BackgroundTasksOut(enabled=False)
+    tasks = [BackgroundTaskOut(**asdict(task)) for task in watcher.tasks()]
+    return BackgroundTasksOut(enabled=True, tasks=tasks)
+
+
+@router.post(
+    "/tasks/background/{task_id}/cancel",
+    response_model=OkOut,
+    summary="Stop a background task",
+)
+async def cancel_background_task(task_id: str, watcher=Depends(get_async_watcher)) -> OkOut:
+    if watcher is None:
+        raise ServiceUnavailableError("background subagents are not enabled")
+    outcome = await watcher.cancel_task(task_id)
+    if outcome == "unknown":
+        raise NotFoundError(f"no background task {task_id!r}")
+    if outcome == "finished":
+        raise ConflictError("task already finished")
+    return OkOut(ok=True)
 
 
 @router.get(

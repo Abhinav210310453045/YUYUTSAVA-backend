@@ -123,6 +123,13 @@ _GROUPS: list[ConfigGroup] = [
                 placeholder="30",
             ),
             ConfigVar(
+                "YUYUTSAVA_ASYNC_SUBAGENTS",
+                "Background tasks",
+                "toggle",
+                default="1",
+                help="Lets agents keep working on something while you do something else.",
+            ),
+            ConfigVar(
                 "YUYUTSAVA_ORCHESTRATOR_TOKEN_BUDGET",
                 "Orchestrator token budget",
                 "number",

@@ -14,9 +14,20 @@ import json
 from typing import Any
 
 from yuyutsava.async_subagents.mirror import TERMINAL_STATUSES
+from yuyutsava.text import flatten_content
 
 # Statuses we treat as "still running" for HITL/polling purposes.
 NON_TERMINAL = frozenset({"pending", "running"})
+
+
+def run_instruction(run: dict) -> str:
+    """What a run was asked to do: the first message of its input."""
+    messages = ((run.get("kwargs") or {}).get("input") or {}).get("messages") or []
+    if not messages:
+        return ""
+    first = messages[0]
+    content = first.get("content") if isinstance(first, dict) else getattr(first, "content", "")
+    return flatten_content(content).strip()
 
 
 def first_str(*parts: str | None) -> str:
@@ -301,6 +312,7 @@ def new_progress_steps(values: Any, seen: int) -> tuple[list[tuple[str, str]], i
 
 __all__ = [
     "NON_TERMINAL",
+    "run_instruction",
     "TERMINAL_STATUSES",
     "clean_agent_name",
     "compact_error",

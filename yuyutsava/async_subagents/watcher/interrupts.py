@@ -35,7 +35,6 @@ from yuyutsava.ports.channels import (
     AsyncTaskAwaitingUserPayload,
     AsyncTaskCompletedPayload,
     AsyncTaskProgressPayload,
-    ChannelEvent,
 )
 
 logger = logging.getLogger("yuyutsava.async_subagents.watcher")
@@ -105,16 +104,15 @@ class InterruptHandler:
             ask_id = str(uuid.uuid4())
             ask = self._build_ask(task, ask_id, it_id, value)
             await self._ctx.mirror.set_status(task.task_id, "awaiting_user", pending_ask_id=ask_id)
-            await self._ctx.emit(
-                ChannelEvent(
-                    payload=AsyncTaskAwaitingUserPayload(
-                        task_id=task.task_id,
-                        agent_name=task.agent_name,
-                        ask_id=ask_id,
-                        title=ask.title,
-                        ts=time.time(),
-                    )
-                )
+            await self._ctx.emit_task(
+                task,
+                AsyncTaskAwaitingUserPayload(
+                    task_id=task.task_id,
+                    agent_name=task.agent_name,
+                    ask_id=ask_id,
+                    title=ask.title,
+                    ts=time.time(),
+                ),
             )
             try:
                 reply = await self._ctx.ask(ask)
@@ -145,32 +143,30 @@ class InterruptHandler:
             updated = await self._ctx.mirror.set_status(
                 task.task_id, "error", error="resume_failed"
             )
-            await self._ctx.emit(
-                ChannelEvent(
-                    payload=AsyncTaskCompletedPayload(
-                        task_id=task.task_id,
-                        agent_name=task.agent_name,
-                        ok=False,
-                        summary="resume_failed",
-                        duration_sec=time.time() - task.started_at,
-                        ts=time.time(),
-                    )
-                )
+            await self._ctx.emit_task(
+                task,
+                AsyncTaskCompletedPayload(
+                    task_id=task.task_id,
+                    agent_name=task.agent_name,
+                    ok=False,
+                    summary="resume_failed",
+                    duration_sec=time.time() - task.started_at,
+                    ts=time.time(),
+                ),
             )
             await self._ctx.notify_complete(updated or task, False, "resume_failed")
             return
         await self._ctx.mirror.set_status(task.task_id, "running", pending_ask_id=None)
         n = len(replies)
-        await self._ctx.emit(
-            ChannelEvent(
-                payload=AsyncTaskProgressPayload(
-                    task_id=task.task_id,
-                    agent_name=task.agent_name,
-                    kind_hint="resumed",
-                    text=f"resumed after {n} user repl{'y' if n == 1 else 'ies'}",
-                    ts=time.time(),
-                )
-            )
+        await self._ctx.emit_task(
+            task,
+            AsyncTaskProgressPayload(
+                task_id=task.task_id,
+                agent_name=task.agent_name,
+                kind_hint="resumed",
+                text=f"resumed after {n} user repl{'y' if n == 1 else 'ies'}",
+                ts=time.time(),
+            ),
         )
 
     async def resume(self, task_id: str, interrupt_id: str | None, reply: str) -> bool:

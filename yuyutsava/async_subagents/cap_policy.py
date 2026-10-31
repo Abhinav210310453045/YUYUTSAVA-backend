@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from yuyutsava.async_subagents.host import MAX_BACKGROUND_TASKS
 from yuyutsava.policy.base import Policy
 from yuyutsava.policy.types import Denied, ToolCall, ToolDecision
 
@@ -39,7 +40,7 @@ class BackgroundTaskCapPolicy(Policy):
 
     name = "BackgroundTaskCapPolicy"
 
-    def __init__(self, mirror: Any, max_concurrent: int = 8) -> None:
+    def __init__(self, mirror: Any, max_concurrent: int = MAX_BACKGROUND_TASKS) -> None:
         super().__init__()
         self._mirror = mirror
         self._max = max_concurrent

@@ -15,6 +15,7 @@ Driven entirely against :class:`~test.async_subagents.fake_host.FakeHost`.
 
 from __future__ import annotations
 
+import asyncio
 import unittest
 from typing import Any
 
@@ -69,6 +70,11 @@ class WatcherCase(unittest.IsolatedAsyncioTestCase):
         await self.watcher._poller.discover_new_threads()
         return next(iter(self.mirror.list_non_terminal()), None)
 
+    async def poll(self) -> None:
+        """One cycle, then whatever it left waiting on a person."""
+        await self.watcher._poll_known_tasks()
+        await asyncio.gather(*self.watcher._asking.values())
+
     def payloads(self) -> list[str]:
         """The class names of everything emitted, in order."""
         return [type(e.payload).__name__ for e in self.events]
@@ -99,7 +105,7 @@ class Interrupts(WatcherCase):
     async def test_a_fresh_interrupt_is_asked_and_then_resumed(self) -> None:
         await self.ingest()
         self.host.interrupt_with({"question": "may I?"})
-        await self.watcher._poll_known_tasks()
+        await self.poll()
 
         self.assertEqual(len(self.asks), 1, "the user is asked exactly once")
         self.assertEqual(len(self.host.resumed), 1, "and the run is resumed once")
@@ -115,8 +121,8 @@ class Interrupts(WatcherCase):
         cycle; re-asking it would put a second prompt in front of the user."""
         await self.ingest()
         self.host.interrupt_with({"question": "may I?"})
-        await self.watcher._poll_known_tasks()
-        await self.watcher._poll_known_tasks()
+        await self.poll()
+        await self.poll()
         self.assertEqual(len(self.asks), 1)
 
     async def test_several_pending_interrupts_resume_in_one_call(self) -> None:
@@ -126,7 +132,7 @@ class Interrupts(WatcherCase):
         await self.asyncSetUp()
         await self.ingest()
         self.host.interrupt_with({"q": "first"}, {"q": "second"})
-        await self.watcher._poll_known_tasks()
+        await self.poll()
         self.assertEqual(len(self.asks), 2)
         self.assertEqual(len(self.host.resumed), 1)
         self.assertEqual(
@@ -139,7 +145,7 @@ class Interrupts(WatcherCase):
         await self.ingest()
         self.ask_raises = True
         self.host.interrupt_with({"q": "may I?"})
-        await self.watcher._poll_known_tasks()
+        await self.poll()
         self.assertEqual(self.host.resumed[0]["command"], {"resume": {"int-0": "reject"}})
 
     async def test_interrupted_with_nothing_pending_just_records_it(self) -> None:
@@ -148,7 +154,7 @@ class Interrupts(WatcherCase):
         self.host.run_status = "success"
         self.host.thread_status = "interrupted"
         self.host.interrupts = {}
-        await self.watcher._poll_known_tasks()
+        await self.poll()
         self.assertEqual(self.asks, [])
         self.assertEqual(self.host.resumed, [])
         self.assertEqual(self.mirror.list_non_terminal()[0].status, "interrupted")
@@ -159,7 +165,7 @@ class Interrupts(WatcherCase):
         await self.ingest()
         self.host.interrupt_with({"q": "may I?"})
         self.host.fail_on = "runs.create"
-        await self.watcher._poll_known_tasks()
+        await self.poll()
         self.assertEqual(len(self.completions), 1)
         _task, ok, summary = self.completions[0]
         self.assertFalse(ok)
@@ -172,7 +178,7 @@ class Timeouts(WatcherCase):
         task = await self.ingest()
         # MirroredTask is frozen, so move the deadline rather than the task.
         self.watcher._ctx.task_timeout = -1.0
-        await self.watcher._poll_known_tasks()
+        await self.poll()
         self.assertEqual(self.host.cancelled, ["r1"], "the run is cancelled on the host")
         self.assertEqual(self.mirror.get(task.task_id).status, "timeout")
         self.assertEqual(len(self.completions), 1)
@@ -183,7 +189,7 @@ class Timeouts(WatcherCase):
         task = await self.ingest()
         self.watcher._ctx.task_timeout = -1.0
         self.host.fail_on = "runs.cancel"
-        await self.watcher._poll_known_tasks()
+        await self.poll()
         self.assertEqual(self.mirror.get(task.task_id).status, "timeout")
         self.assertEqual(len(self.completions), 1)
 
@@ -192,7 +198,7 @@ class TerminalVerdicts(WatcherCase):
     async def test_success_summarises_the_last_message(self) -> None:
         await self.ingest()
         self.host.run_status = "success"
-        await self.watcher._poll_known_tasks()
+        await self.poll()
         _task, ok, summary = self.completions[0]
         self.assertTrue(ok)
         self.assertIn("done the thing", summary)
@@ -200,8 +206,8 @@ class TerminalVerdicts(WatcherCase):
     async def test_a_completion_is_notified_once(self) -> None:
         await self.ingest()
         self.host.run_status = "success"
-        await self.watcher._poll_known_tasks()
-        await self.watcher._poll_known_tasks()
+        await self.poll()
+        await self.poll()
         self.assertEqual(len(self.completions), 1)
 
     async def test_an_error_with_no_detail_anywhere_says_so(self) -> None:
@@ -210,7 +216,7 @@ class TerminalVerdicts(WatcherCase):
         await self.ingest()
         self.host.run_status = "error"
         self.host.messages = []
-        await self.watcher._poll_known_tasks()
+        await self.poll()
         _task, ok, summary = self.completions[0]
         self.assertFalse(ok)
         self.assertIn("no error detail", summary)
@@ -220,7 +226,7 @@ class TerminalVerdicts(WatcherCase):
         await self.ingest()
         self.host.run_status = "error"
         self.host.full_run_error = "the tool exploded"
-        await self.watcher._poll_known_tasks()
+        await self.poll()
         self.assertIn("the tool exploded", self.completions[0][2])
 
 
@@ -239,7 +245,7 @@ class SelfHealing(WatcherCase):
         await self.ingest()
         self.host.run_status = "error"
         self.host.messages = list(self.ORPHANED)
-        await self.watcher._poll_known_tasks()
+        await self.poll()
         self.assertEqual(len(self.host.patched), 1)
 
     async def test_a_thread_is_never_patched_twice(self) -> None:
@@ -256,17 +262,17 @@ class SelfHealing(WatcherCase):
     async def test_a_thread_with_no_orphans_is_left_alone(self) -> None:
         await self.ingest()
         self.host.run_status = "error"
-        await self.watcher._poll_known_tasks()
+        await self.poll()
         self.assertEqual(self.host.patched, [])
 
 
 class Progress(WatcherCase):
     async def test_only_new_steps_are_emitted(self) -> None:
         await self.ingest()
-        await self.watcher._poll_known_tasks()
+        await self.poll()
         first = self.payloads().count("AsyncTaskProgressPayload")
         self.assertGreaterEqual(first, 1, "the step so far is reported")
-        await self.watcher._poll_known_tasks()
+        await self.poll()
         self.assertEqual(
             self.payloads().count("AsyncTaskProgressPayload"),
             first,
@@ -275,10 +281,10 @@ class Progress(WatcherCase):
 
     async def test_a_new_step_is_reported(self) -> None:
         await self.ingest()
-        await self.watcher._poll_known_tasks()
+        await self.poll()
         before = self.payloads().count("AsyncTaskProgressPayload")
         self.host.messages = [*self.host.messages, {"role": "assistant", "content": "and again"}]
-        await self.watcher._poll_known_tasks()
+        await self.poll()
         self.assertGreater(self.payloads().count("AsyncTaskProgressPayload"), before)
 
 

@@ -41,11 +41,15 @@ from yuyutsava.async_subagents.watcher import AsyncTaskHealthWatcher
 from yuyutsava.channels.config import ChannelsConfig
 from yuyutsava.channels.plugin import InboundSink
 from yuyutsava.channels.registry import ChannelPluginRegistry
-from yuyutsava.config.env import env_flag
 from yuyutsava.config.search import SearchConfig
 from yuyutsava.consent import ConsentRegistry
 from yuyutsava.context.config import ContextSettings
-from yuyutsava.core.async_host import BackgroundStores, build_async_host
+from yuyutsava.conversation.starters import StarterService
+from yuyutsava.core.async_host import (
+    BackgroundStores,
+    async_subagents_enabled,
+    build_async_host,
+)
 from yuyutsava.core.deps import StackWiring
 from yuyutsava.core.model_router import ComplexityScorer, ModelRouter
 from yuyutsava.core.stores import StoreFactory
@@ -1037,7 +1041,7 @@ class AsyncSubagentSubsystem:
     previously carried only in a comment.
     """
 
-    #: True when YUYUTSAVA_ASYNC_SUBAGENTS is set; everything below is None if not.
+    #: False when switched off; everything below is None then.
     enabled: bool
     #: Set only when THIS process won the first-come-wins race and owns the host.
     host: object | None
@@ -1120,20 +1124,22 @@ async def build_async_subagents(
 ) -> AsyncSubagentSubsystem:
     """Start (or attach to) the background-subagent host.
 
-    Opt-in via ``YUYUTSAVA_ASYNC_SUBAGENTS=1``; subagents are exposed as
-    ``<name>-bg`` peers alongside their sync entries. Returns an all-``None``
-    bundle with ``enabled=False`` otherwise, so callers branch on one flag.
+    On unless ``YUYUTSAVA_ASYNC_SUBAGENTS`` turns it off; subagents are exposed
+    as ``<name>-bg`` peers alongside their sync entries. Returns an all-``None``
+    bundle with ``enabled=False`` when off, so callers branch on one flag. A host
+    that fails to start is ``enabled`` but not ``available``, and the daemon runs
+    on without background delegation rather than failing to boot over it.
 
     ``task_queue`` and ``launch_index`` are inputs rather than outputs because
     the completion sink enqueues master wake-ups onto that queue — the queue
     must exist before the watcher starts.
     """
-    if not env_flag("YUYUTSAVA_ASYNC_SUBAGENTS", true=("1", "true", "yes")):
-        logger.info("  async subs: disabled (set YUYUTSAVA_ASYNC_SUBAGENTS=1 to enable)")
+    if not async_subagents_enabled():
+        logger.info("  async subs: disabled (YUYUTSAVA_ASYNC_SUBAGENTS is off)")
         return AsyncSubagentSubsystem(
             enabled=False, host=None, host_url=None, mirror=None, watcher=None, attachment=None
         )
-    logger.info("  async subs: enabled (YUYUTSAVA_ASYNC_SUBAGENTS=1)")
+    logger.info("  async subs: enabled")
 
     # Permissive (warn-only) by default. Strict mode (blockbuster) is NOT yet
     # viable as a default: the events Store (yuyutsava/storage/events/store.py)
@@ -1166,7 +1172,13 @@ async def build_async_subagents(
     # allow_blocking). From here on, any synchronous blocking I/O run on this
     # event loop (os.replace/mkdir/scandir/socket/sqlite) raises BlockingError
     # — wrap such calls in asyncio.to_thread.
-    attachment = await asyncio.to_thread(acquire_or_attach_host, factory=_build_host)
+    try:
+        attachment = await asyncio.to_thread(acquire_or_attach_host, factory=_build_host)
+    except Exception:  # noqa: BLE001 — chat and voice still work without background tasks
+        logger.exception("  async host: failed to start; background tasks are unavailable")
+        return AsyncSubagentSubsystem(
+            enabled=True, host=None, host_url=None, mirror=None, watcher=None, attachment=None
+        )
     register_host_cleanup(attachment)
     if attachment.host is not None:
         logger.info(
@@ -1699,6 +1711,7 @@ async def build_web(
             consent=pol.consent_registry,
             board=st.board,
             visual_store=st.visual_store,
+            task_mirror=async_subs.mirror,
         ),
     )
 
@@ -1756,6 +1769,14 @@ async def build_web(
             mcp_manager=boot.mcp_manager,
             models_service=models_service,
             task_models=boot.models.task_models,
+            starter_service=StarterService(
+                prefs=pol.prefs_store,
+                sessions=st.session_store,
+                board=st.board,
+                models=boot.models.task_models,
+                usage_store=st.usage_store,
+            ),
+            log_bridge=boot.channels.log_bridge,
         ),
     )
     uvicorn_level = logging.getLevelName(logging.getLogger("yuyutsava").getEffectiveLevel()).lower()

@@ -189,6 +189,15 @@ def acquire_or_attach_host(*, factory: Callable[[], Any]) -> HostAttachment:
     raise RuntimeError("acquire_or_attach_host: exhausted retries")
 
 
+def running_host_url() -> str | None:
+    """The URL of a live host, or ``None``. Attaches to nothing."""
+    disco = read_host_discovery()
+    if disco is None:
+        return None
+    url = str(disco.get("url", ""))
+    return url if _ping_ok(url) else None
+
+
 def release_host_lock(attachment: HostAttachment) -> None:
     """Tear down the host (if owner) and clean up lock + discovery files.
 

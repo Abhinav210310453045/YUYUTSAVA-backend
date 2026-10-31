@@ -22,13 +22,15 @@ Two things here are easy to get wrong and are therefore not left to callers:
 from __future__ import annotations
 
 import asyncio
+import logging
+import os
 from dataclasses import dataclass
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
 
 from yuyutsava.async_subagents.host import AsyncSubagentHost, resolve_allow_blocking
-from yuyutsava.async_subagents.host_lock import acquire_or_attach_host
+from yuyutsava.async_subagents.host_lock import acquire_or_attach_host, running_host_url
 from yuyutsava.async_subagents.mirror import AsyncTaskMirror
 from yuyutsava.config.env import env_flag
 from yuyutsava.context.tools import make_context_tools
@@ -36,6 +38,10 @@ from yuyutsava.core.engine import context_middleware
 from yuyutsava.llm.factory import chat_model
 from yuyutsava.llm.target import ModelTarget
 from yuyutsava.ports.models import TaskModelSource
+
+logger = logging.getLogger("yuyutsava.core.async_host")
+
+_FLAG = "YUYUTSAVA_ASYNC_SUBAGENTS"
 
 
 @dataclass(frozen=True)
@@ -96,8 +102,23 @@ __all__ = ["BackgroundStores", "build_async_host"]
 
 
 def async_subagents_enabled() -> bool:
-    """Whether background subagents are on (``YUYUTSAVA_ASYNC_SUBAGENTS``)."""
-    return env_flag("YUYUTSAVA_ASYNC_SUBAGENTS", true=("1", "true", "yes"))
+    """Whether background subagents are on. They are, unless switched off."""
+    return env_flag(_FLAG, default=True, false=("0", "false", "no", "off"))
+
+
+async def background_wanted(daemon_mirror: AsyncTaskMirror | None) -> bool:
+    """Whether a chat stack should use the background host.
+
+    Inside the daemon that is the switch alone. A terminal chat on its own uses a
+    host the daemon is already running, and starts one only when the setting says
+    so outright: a chat that started it would own the host the app then attaches
+    to, and take it away when the chat ended.
+    """
+    if not async_subagents_enabled():
+        return False
+    if daemon_mirror is not None or os.environ.get(_FLAG, "").strip():
+        return True
+    return await asyncio.to_thread(running_host_url) is not None
 
 
 @dataclass(frozen=True)
@@ -118,6 +139,7 @@ async def start_background(
     subagents: list[Any],
     stores: BackgroundStores,
     models: TaskModelSource,
+    mirror: AsyncTaskMirror | None = None,
 ) -> Background:
     """Own or attach to the shared background-subagent host.
 
@@ -125,6 +147,10 @@ async def start_background(
     dev server, attach to its URL instead of starting a second one — inside the
     daemon that is always the case. Permissive (warn-only) about blocking I/O
     by default; ``YUYUTSAVA_ALLOW_BLOCKING`` still overrides.
+
+    ``mirror`` is the daemon's, the one its watcher keeps current; the launch cap
+    counts running tasks there, so a fresh one here would always read zero. A host
+    that won't start leaves the chat working without background tasks.
     """
     model = chat_model(settings)
     allow_blocking = resolve_allow_blocking(default=True)
@@ -140,11 +166,15 @@ async def start_background(
             stores=stores,
         )
 
-    attachment = await asyncio.to_thread(acquire_or_attach_host, factory=_build_host)
+    try:
+        attachment = await asyncio.to_thread(acquire_or_attach_host, factory=_build_host)
+    except Exception:  # noqa: BLE001 — a chat is still useful without background tasks
+        logger.exception("background host unavailable; chat continues without it")
+        return Background()
     return Background(
         subagents=subagents,
         host_url=attachment.url,
         host=attachment.host,
         attachment=attachment,
-        mirror=AsyncTaskMirror(),
+        mirror=mirror or AsyncTaskMirror(),
     )

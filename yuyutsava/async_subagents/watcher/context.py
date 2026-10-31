@@ -56,6 +56,14 @@ class WatcherContext:
     handled_interrupts: dict[str, set[str]] = field(default_factory=dict)
     progress_seen: dict[str, int] = field(default_factory=dict)
     healed_threads: set[str] = field(default_factory=set)
+    #: Polls spent waiting for a new thread's launch record, by thread id.
+    link_attempts: dict[str, int] = field(default_factory=dict)
+
+    async def emit_task(self, task: MirroredTask, payload: Any) -> None:
+        """Report on a task, addressed so a client can follow one task or one chat."""
+        await self.emit(
+            ChannelEvent(payload=payload, task_id=task.task_id, session_id=task.parent_thread_id)
+        )
 
     async def notify_complete(self, task: MirroredTask, ok: bool, summary: str) -> None:
         """Hand a finished task to the completion sink, exactly once.

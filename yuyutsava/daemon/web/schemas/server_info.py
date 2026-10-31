@@ -23,9 +23,7 @@ class CapabilitiesOut(BaseModel):
         "system_metrics SSE events are live",
     )
     async_subagents: bool = Field(
-        description="Background subagent host is enabled "
-        "(YUYUTSAVA_ASYNC_SUBAGENTS=1) — async_task_* SSE "
-        "events may appear",
+        description="Background subagent host is enabled — async_task_* SSE events may appear",
     )
 
 

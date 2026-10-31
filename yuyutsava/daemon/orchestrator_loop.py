@@ -18,10 +18,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import BaseMessage, HumanMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from yuyutsava.agents.orchestrator.agent import OrchestratorDeps
 from yuyutsava.async_subagents.launch_index import parse_async_task_id
+from yuyutsava.conversation.repair import internal_kwargs
 from yuyutsava.core.engine import build_orchestrator
 from yuyutsava.core.streaming import StreamEvent, astream_agent_iter
 from yuyutsava.daemon.channels import ChannelRouter
@@ -374,8 +376,22 @@ class OrchestratorLoop:
                 session_id=thread_id,
             )
         )
+        chat = self._chat_awaiting_reply(task, thread_id)
+        if chat is not None:
+            # The chat's person didn't write this: it stays out of their history.
+            message = HumanMessage(
+                content=message,
+                id=str(uuid.uuid4()),
+                additional_kwargs=internal_kwargs("a background task finished"),
+            )
         final_text, cancelled = await self._stream(
-            graph, message, task_id=task_id, thread_id=thread_id, resume=resume, origin=origin
+            graph,
+            message,
+            task_id=task_id,
+            thread_id=thread_id,
+            resume=resume,
+            origin=origin,
+            chat=chat,
         )
         if cancelled:
             await self._finish_cancelled(task, task_id=task_id, thread_id=thread_id)
@@ -425,17 +441,65 @@ class OrchestratorLoop:
                 message = f"{block}\n\n{message}" if isinstance(message, str) else message
         return message
 
+    def _chat_awaiting_reply(self, task: OrchestratorTask, thread_id: str) -> Any | None:
+        """The conversation's channel, when this turn is a reply in that conversation.
+
+        A wake-up answers in the chat that started the background task, and that
+        chat's viewers read its channel, not the daemon-wide stream. Without this
+        the reply was written to the thread and nobody saw it arrive.
+        """
+        if task.kind == "subagent_completed" and task.parent_thread_id and self._turns is not None:
+            return self._turns.channel(thread_id)
+        return None
+
     async def _stream(
         self,
         graph: Any,
-        message: str,
+        message: str | BaseMessage,
         *,
         task_id: str,
         thread_id: str,
         resume: bool,
         origin: str | None,
+        chat: Any | None = None,
     ) -> tuple[str, bool]:
-        """Run the turn, broadcasting each event; ``(final_text, cancelled)``."""
+        """Run the turn, broadcasting each event; ``(final_text, cancelled)``.
+
+        With ``chat`` it also goes to that conversation as a turn of its own, with
+        no user text: the turn was started by the task finishing, not by a message.
+        """
+        if chat is None:
+            return await self._stream_events(
+                graph, message, task_id, thread_id, resume, origin, forward=None
+            )
+        run_id = uuid.uuid4().hex[:12]
+        chat.emit({"type": "turn_start", "run_id": run_id, "kind": "wake", "text": ""})
+        status = "failed"
+        try:
+            final_text, cancelled = await self._stream_events(
+                graph,
+                message,
+                task_id,
+                thread_id,
+                resume,
+                origin,
+                forward=lambda ev: chat.emit({"type": ev.kind, **ev.data}),
+            )
+            status = "cancelled" if cancelled else "done"
+            return final_text, cancelled
+        finally:
+            chat.emit({"type": "turn_end", "run_id": run_id, "status": status})
+
+    async def _stream_events(
+        self,
+        graph: Any,
+        message: str | BaseMessage,
+        task_id: str,
+        thread_id: str,
+        resume: bool,
+        origin: str | None,
+        forward: Any | None,
+    ) -> tuple[str, bool]:
         # Route subagent interrupts (tr_* permission prompts, tr_ask_user, and
         # any background AsyncTaskHealthWatcher asks) through the daemon's
         # channel router so the user sees them in the Electron renderer.
@@ -455,6 +519,8 @@ class OrchestratorLoop:
             resume=resume,
         ):
             await _broadcast(self._channels, ev, task_id=task_id or None, session_id=thread_id)
+            if forward is not None:
+                forward(ev)
             # Link any background task this turn launched back to THIS thread +
             # origin, so the watcher can wake us on the right conversation when
             # the task finishes. (deepagents' start_async_task records no parent.)

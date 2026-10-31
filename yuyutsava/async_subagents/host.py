@@ -45,6 +45,9 @@ logger = logging.getLogger("yuyutsava.async_subagents.host")
 # ``False`` installs blockbuster, which raises on synchronous blocking I/O run on
 # an event loop (see resolve_allow_blocking).
 _ALLOW_BLOCKING_ENV = "YUYUTSAVA_ALLOW_BLOCKING"
+#: How many background runs execute at once. The launch cap and the server's job
+#: count have to agree: with fewer jobs, a task the cap let through just queues.
+MAX_BACKGROUND_TASKS = 8
 _TRUE = frozenset({"1", "true", "yes", "on"})
 _FALSE = frozenset({"0", "false", "no", "off"})
 
@@ -128,7 +131,9 @@ class AsyncSubagentHost:
         graphs: dict[str, object],
         host: str = "127.0.0.1",
         port: int | None = None,
-        healthcheck_timeout_sec: float = 60.0,
+        # Under Electron's wait for the daemon (45s): a host that never comes up
+        # must fail in time for the app to still start without it.
+        healthcheck_timeout_sec: float = 30.0,
         server_log_level: str = "WARNING",
         allow_blocking: bool = True,
     ) -> None:
@@ -300,6 +305,9 @@ class AsyncSubagentHost:
             "open_browser": False,
             "server_level": self._server_log_level,
             "allow_blocking": self._allow_blocking,
+            "n_jobs_per_worker": MAX_BACKGROUND_TASKS,
+            # Runs live and die with the process; the mirror holds what the app shows.
+            "disable_persistence": True,
         }
 
     # ------------------------------------------------------------------

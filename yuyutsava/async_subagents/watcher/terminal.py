@@ -28,7 +28,7 @@ from yuyutsava.async_subagents.interrupt_middleware import (
 from yuyutsava.async_subagents.mirror import MirroredTask
 from yuyutsava.async_subagents.watcher import parsing
 from yuyutsava.async_subagents.watcher.context import WatcherContext
-from yuyutsava.ports.channels import AsyncTaskCompletedPayload, ChannelEvent
+from yuyutsava.ports.channels import AsyncTaskCompletedPayload
 
 logger = logging.getLogger("yuyutsava.async_subagents.watcher")
 
@@ -97,17 +97,16 @@ class TerminalReporter:
             summary=summary,
             error=error_text,
         )
-        await self._ctx.emit(
-            ChannelEvent(
-                payload=AsyncTaskCompletedPayload(
-                    task_id=task.task_id,
-                    agent_name=task.agent_name,
-                    ok=ok,
-                    summary=summary[:300],
-                    duration_sec=duration,
-                    ts=time.time(),
-                )
-            )
+        await self._ctx.emit_task(
+            task,
+            AsyncTaskCompletedPayload(
+                task_id=task.task_id,
+                agent_name=task.agent_name,
+                ok=ok,
+                summary=summary[:300],
+                duration_sec=duration,
+                ts=time.time(),
+            ),
         )
         await self._ctx.notify_complete(updated or task, ok, summary)
 
@@ -185,17 +184,16 @@ class TerminalReporter:
             summary="task exceeded wall-clock timeout",
         )
         summary = f"timeout after {int(self._ctx.task_timeout)}s"
-        await self._ctx.emit(
-            ChannelEvent(
-                payload=AsyncTaskCompletedPayload(
-                    task_id=task.task_id,
-                    agent_name=task.agent_name,
-                    ok=False,
-                    summary=summary,
-                    duration_sec=time.time() - task.started_at,
-                    ts=time.time(),
-                )
-            )
+        await self._ctx.emit_task(
+            task,
+            AsyncTaskCompletedPayload(
+                task_id=task.task_id,
+                agent_name=task.agent_name,
+                ok=False,
+                summary=summary,
+                duration_sec=time.time() - task.started_at,
+                ts=time.time(),
+            ),
         )
         await self._ctx.notify_complete(updated or task, False, summary)
 

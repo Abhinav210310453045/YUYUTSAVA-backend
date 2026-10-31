@@ -24,13 +24,12 @@ from typing import Any
 from yuyutsava.async_subagents.mirror import MirroredTask
 from yuyutsava.async_subagents.watcher import parsing
 from yuyutsava.async_subagents.watcher.context import WatcherContext
-from yuyutsava.ports.channels import (
-    AsyncTaskProgressPayload,
-    AsyncTaskStartedPayload,
-    ChannelEvent,
-)
+from yuyutsava.ports.channels import AsyncTaskProgressPayload, AsyncTaskStartedPayload
 
 logger = logging.getLogger("yuyutsava.async_subagents.watcher")
+
+#: Polls to wait for a new thread's launch record: about 4.5s at the default rate.
+LINK_ATTEMPTS = 3
 
 
 @dataclass(frozen=True)
@@ -106,32 +105,63 @@ class TaskPoller:
             now = time.time()
             # Link back to the launching conversation when the orchestrator
             # recorded it (improves bg-ask routing + lets us wake the master on
-            # the original thread at completion).
+            # the original thread at completion). The thread can be seen before
+            # the launching turn records it, so look again next cycle first.
             rec = self._ctx.launch_index.get(task_id) if self._ctx.launch_index else None
-            await self._ctx.mirror.upsert(
-                MirroredTask(
+            if rec is None and self._wait_for_launch_record(thread_id):
+                return
+            self._ctx.link_attempts.pop(thread_id, None)
+            instruction = parsing.run_instruction(run_dict) or await self._fetch_instruction(
+                thread_id, run_id
+            )
+            task = MirroredTask(
+                task_id=task_id,
+                agent_name=agent_name,
+                graph_id=run_dict.get("assistant_id") or "",
+                instruction=instruction,
+                status=status,
+                started_at=now,
+                last_update_at=now,
+                sub_thread_id=thread_id,
+                parent_thread_id=rec.parent_thread_id if rec else None,
+                origin=rec.origin if rec else None,
+            )
+            await self._ctx.mirror.upsert(task)
+            await self._ctx.emit_task(
+                task,
+                AsyncTaskStartedPayload(
                     task_id=task_id,
                     agent_name=agent_name,
-                    graph_id=run_dict.get("assistant_id") or "",
-                    instruction="(discovered)",
-                    status=status,
-                    started_at=now,
-                    last_update_at=now,
-                    sub_thread_id=thread_id,
-                    parent_thread_id=rec.parent_thread_id if rec else None,
-                    origin=rec.origin if rec else None,
-                )
+                    instruction_preview=instruction[:200],
+                    ts=now,
+                ),
             )
-            await self._ctx.emit(
-                ChannelEvent(
-                    payload=AsyncTaskStartedPayload(
-                        task_id=task_id,
-                        agent_name=agent_name,
-                        instruction_preview="(discovered)",
-                        ts=now,
-                    )
-                )
-            )
+
+    def _wait_for_launch_record(self, thread_id: str) -> bool:
+        """Put an unlinked thread back for another look, a few cycles at most.
+
+        A task seen with no parent can't be addressed to its chat. Giving up
+        eventually is still right: one started outside any chat has no record to
+        wait for.
+        """
+        if self._ctx.launch_index is None:
+            return False
+        tries = self._ctx.link_attempts.get(thread_id, 0)
+        if tries >= LINK_ATTEMPTS:
+            return False
+        self._ctx.link_attempts[thread_id] = tries + 1
+        self._ctx.known_threads.discard(thread_id)
+        return True
+
+    async def _fetch_instruction(self, thread_id: str, run_id: str) -> str:
+        """The instruction from the full run, for when the listing left it out."""
+        try:
+            assert self._ctx.client is not None
+            run = await self._ctx.client.runs.get(thread_id=thread_id, run_id=run_id)
+        except Exception:  # noqa: BLE001 — the task still runs; it just has no description
+            logger.debug("reading run %s failed", run_id, exc_info=True)
+            return ""
+        return parsing.run_instruction(run if isinstance(run, dict) else run.__dict__)
 
     async def _guess_agent_name(self, thread_id: str, run_dict: dict) -> str | None:
         # Try thread metadata first; some workflows stash agent name there.
@@ -172,16 +202,15 @@ class TaskPoller:
             return
         self._ctx.progress_seen[task.task_id] = total
         for kind_hint, text in steps:
-            await self._ctx.emit(
-                ChannelEvent(
-                    payload=AsyncTaskProgressPayload(
-                        task_id=task.task_id,
-                        agent_name=task.agent_name,
-                        kind_hint=kind_hint,
-                        text=text,
-                        ts=time.time(),
-                    )
-                )
+            await self._ctx.emit_task(
+                task,
+                AsyncTaskProgressPayload(
+                    task_id=task.task_id,
+                    agent_name=task.agent_name,
+                    kind_hint=kind_hint,
+                    text=text,
+                    ts=time.time(),
+                ),
             )
 
     async def get_task_transcript(self, task_id: str) -> list[dict] | None:
@@ -239,6 +268,10 @@ class TaskPoller:
         ) or ""
         if thread_status == "interrupted":
             return Verdict(kind="interrupted", run_id=run.get("run_id"), thread=thread)
+        # `runs.cancel` leaves the run `interrupted`, which is no pause: nothing
+        # will ever resume it.
+        if run_status == "interrupted":
+            return Verdict(kind="terminal", run=run, status="cancelled", thread=thread)
         if run_status in parsing.TERMINAL_STATUSES or run_status in ("success", "error"):
             return Verdict(kind="terminal", run=run, status=run_status, thread=thread)
 

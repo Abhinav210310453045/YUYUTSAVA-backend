@@ -52,6 +52,9 @@ logger = logging.getLogger("yuyutsava.daemon.log_bridge")
 #: memory and no more.
 MAX_QUEUE = 1_000
 
+#: Lines kept for a panel opened after they were logged.
+RECENT_LINES = 500
+
 #: How long the drain task sleeps when the queue is empty.
 _IDLE_SEC = 0.25
 
@@ -104,6 +107,7 @@ class LogBridge:
         self._hub = hub
         self._logger_name = logger_name
         self._queue: deque = deque()
+        self._recent: deque = deque(maxlen=RECENT_LINES)
         self._handler = _QueueHandler(self._queue)
         self._task: asyncio.Task | None = None
         self._installed_on: logging.Logger | None = None
@@ -118,6 +122,20 @@ class LogBridge:
         target.addHandler(self._handler)
         self._installed_on = target
         self._task = asyncio.create_task(self._drain(), name="yuyutsava-log-bridge")
+
+    def recent(self, *, limit: int = RECENT_LINES, level: str | None = None) -> list[dict]:
+        """The latest lines, oldest first, at ``level`` and above.
+
+        The stream only carries what is logged from now on, so this is what lets
+        a panel opened later show what already happened.
+        """
+        floor = logging.getLevelName(level.upper()) if level else 0
+        lines = [
+            {"level": line_level, "logger": name, "message": message, "ts": created}
+            for line_level, name, message, created in self._recent
+            if not isinstance(floor, int) or logging.getLevelName(line_level) >= floor
+        ]
+        return lines[-limit:]
 
     async def aclose(self) -> None:
         if self._installed_on is not None:
@@ -152,6 +170,7 @@ class LogBridge:
                         )
                     )
                 for level, name, message, created in batch:
+                    self._recent.append((level, name, message, created))
                     with contextlib.suppress(Exception):
                         await self._hub.broadcast(
                             StreamEventItem(
@@ -169,4 +188,4 @@ class LogBridge:
                 await asyncio.sleep(1.0)
 
 
-__all__ = ["MAX_QUEUE", "LogBridge"]
+__all__ = ["MAX_QUEUE", "RECENT_LINES", "LogBridge"]

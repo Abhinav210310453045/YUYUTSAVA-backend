@@ -21,12 +21,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import Literal
 
 from langgraph_sdk import get_client
 
 from yuyutsava.aio.tasks import cancel_and_reap
 from yuyutsava.async_subagents.launch_index import LaunchIndex
-from yuyutsava.async_subagents.mirror import AsyncTaskMirror
+from yuyutsava.async_subagents.mirror import AsyncTaskMirror, MirroredTask
 from yuyutsava.async_subagents.watcher.context import (
     AskHandler,
     CompletionSink,
@@ -34,10 +35,12 @@ from yuyutsava.async_subagents.watcher.context import (
     WatcherContext,
 )
 from yuyutsava.async_subagents.watcher.interrupts import InterruptHandler
-from yuyutsava.async_subagents.watcher.polling import TaskPoller
+from yuyutsava.async_subagents.watcher.polling import TaskPoller, Verdict
 from yuyutsava.async_subagents.watcher.terminal import TerminalReporter
 
 logger = logging.getLogger("yuyutsava.async_subagents.watcher")
+
+CancelOutcome = Literal["cancelled", "finished", "unknown"]
 
 
 class AsyncTaskHealthWatcher:
@@ -74,6 +77,9 @@ class AsyncTaskHealthWatcher:
         self._terminal = TerminalReporter(self._ctx)
         self._stop = asyncio.Event()
         self._loop_task: asyncio.Task | None = None
+        #: Tasks waiting on a person, by task id. Each waits on its own: a question
+        #: can stay unanswered for hours, and the others have to keep moving.
+        self._asking: dict[str, asyncio.Task] = {}
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -94,28 +100,30 @@ class AsyncTaskHealthWatcher:
             except asyncio.TimeoutError:
                 await cancel_and_reap(self._loop_task, what="async task watcher loop")
             self._loop_task = None
+        for asking in list(self._asking.values()):
+            await cancel_and_reap(asking, what="background task question")
         # Best-effort: cancel every non-terminal run on the server.
         if self._ctx.client is not None:
             for t in self._ctx.mirror.list_non_terminal():
-                if not t.sub_thread_id:
+                await self._cancel_runs(t)
+        await self._ctx.mirror.mark_all_cancelled(reason="daemon_shutdown")
+
+    async def _cancel_runs(self, task: MirroredTask) -> None:
+        """Ask the host to stop a task's runs. Best-effort: the mirror decides."""
+        if not task.sub_thread_id:
+            return
+        try:
+            runs = await self._ctx.client.runs.list(thread_id=task.sub_thread_id, limit=5)
+            for r in runs or []:
+                rid = r.get("run_id") if isinstance(r, dict) else getattr(r, "run_id", None)
+                if not rid:
                     continue
                 try:
-                    runs = await self._ctx.client.runs.list(thread_id=t.sub_thread_id, limit=5)
-                    for r in runs or []:
-                        rid = r.get("run_id") if isinstance(r, dict) else getattr(r, "run_id", None)
-                        if not rid:
-                            continue
-                        try:
-                            await self._ctx.client.runs.cancel(
-                                thread_id=t.sub_thread_id, run_id=rid
-                            )
-                        except Exception:  # noqa: BLE001 — shutting down; the mirror is marked below
-                            logger.debug("shutdown: cancelling run %s failed", rid, exc_info=True)
-                except Exception:  # noqa: BLE001 — shutting down; the mirror is marked below
-                    logger.debug(
-                        "shutdown: listing runs on %s failed", t.sub_thread_id, exc_info=True
-                    )
-        await self._ctx.mirror.mark_all_cancelled(reason="daemon_shutdown")
+                    await self._ctx.client.runs.cancel(thread_id=task.sub_thread_id, run_id=rid)
+                except Exception:  # noqa: BLE001 — one run that won't stop doesn't stop the rest
+                    logger.debug("cancelling run %s failed", rid, exc_info=True)
+        except Exception:  # noqa: BLE001 — the caller marks the task whatever the host says
+            logger.debug("listing runs on %s failed", task.sub_thread_id, exc_info=True)
 
     async def _run_loop(self) -> None:
         try:
@@ -139,13 +147,15 @@ class AsyncTaskHealthWatcher:
     async def _poll_known_tasks(self) -> None:
         """Ask the poller about every live task, and act on what it says."""
         for task in self._ctx.mirror.list_non_terminal():
+            if task.task_id in self._asking:
+                continue
             verdict = await self._poller.classify(task)
             if verdict is None:
                 continue
             if verdict.kind == "timeout":
                 await self._terminal.enforce_timeout(task)
             elif verdict.kind == "interrupted":
-                await self._interrupts.handle(task, verdict.run_id, verdict.thread)
+                self._ask_aside(task, verdict)
             elif verdict.kind == "terminal":
                 if verdict.status == "error":
                     # A run that errored on an orphaned tool_call leaves the
@@ -155,9 +165,47 @@ class AsyncTaskHealthWatcher:
                     await self._terminal.heal_orphaned_tool_calls(task, verdict.thread)
                 await self._terminal.report(task, verdict.run, verdict.status)
 
+    def _ask_aside(self, task: MirroredTask, verdict: Verdict) -> None:
+        asking = asyncio.create_task(
+            self._interrupts.handle(task, verdict.run_id, verdict.thread),
+            name=f"background-question-{task.task_id}",
+        )
+        self._asking[task.task_id] = asking
+
+        def done(finished: asyncio.Task) -> None:
+            self._asking.pop(task.task_id, None)
+            if not finished.cancelled() and finished.exception():
+                logger.error("handling a question failed", exc_info=finished.exception())
+
+        asking.add_done_callback(done)
+
     # ------------------------------------------------------------------
     # Asked of the watcher from outside
     # ------------------------------------------------------------------
+
+    def tasks(self) -> list[MirroredTask]:
+        """Every task the app can show, newest first."""
+        return sorted(self._ctx.mirror.list_all(), key=lambda t: t.started_at, reverse=True)
+
+    async def cancel_task(self, task_id: str) -> CancelOutcome:
+        """Stop one task because the user asked to.
+
+        Told first, so nothing wakes the master to report a task it needn't hear
+        about, which could prompt it to start the task again. Cancelling a pending
+        question clears its card on every surface.
+        """
+        task = self._ctx.mirror.get(task_id)
+        if task is None:
+            return "unknown"
+        if task.is_terminal():
+            return "finished"
+        await self._ctx.mirror.mark_notified(task_id)
+        asking = self._asking.get(task_id)
+        if asking is not None:
+            await cancel_and_reap(asking, what="background task question")
+        await self._cancel_runs(task)
+        await self._terminal.report(task, {}, "cancelled")
+        return "cancelled"
 
     async def resume_interrupt(self, task_id: str, interrupt_id: str | None, reply: str) -> bool:
         """Push a reply into a task parked on an interrupt. Returns success."""

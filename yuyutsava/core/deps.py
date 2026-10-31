@@ -167,6 +167,9 @@ class StackWiring:
     #: and their tools join the conversation, between messages, as each comes up.
     #: Absent (a one-shot task has no next message): the build waits for them.
     mcp_in_background: bool = False
+    #: The daemon's background-task mirror, the one its watcher keeps current. Set
+    #: only inside the daemon, which is also how the stack knows it is there.
+    task_mirror: Any | None = None
     #: Told, in plain words, what the build is doing now — for a status line.
     progress: Callable[[str], None] | None = None
 

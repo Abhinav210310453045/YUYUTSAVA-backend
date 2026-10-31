@@ -105,6 +105,24 @@ Response: `200 {"task_id": "tsk_01J...", "mode": "direct"}` (both modes).
 {"tasks": [ /* TaskOut, see below */ ], "next_cursor": "tsk_01J... | null"}
 ```
 
+#### `GET /v1/tasks/background` — background tasks across every chat
+
+Newest first. `{"enabled": bool, "tasks": [...]}`, and `enabled` is false when
+background tasks are off or their host failed to start. Each task has `task_id`,
+`agent_name`, `instruction`, `status` (`queued`, `running`, `awaiting_user`,
+`interrupted`, `success`, `error`, `cancelled`, `timeout`), `started_at`,
+`last_update_at`, `completed_at`, `parent_thread_id`, `pending_ask_id`, `summary`,
+`error` and `origin`. Held in memory: the list is empty after a daemon restart.
+
+`async_task_*` events carry the same task as `task_id` and its chat as
+`session_id`, so `/stream?session_id=<thread>` follows one conversation's tasks.
+
+#### `POST /v1/tasks/background/{task_id}/cancel` — stop a background task
+
+`200`, or `404` if unknown, `409` if already finished, `503` if background tasks
+are unavailable. A pending question is dropped from every surface, and the agent
+is not woken to report it.
+
 #### `GET /v1/tasks/{task_id}` — one task (TaskOut)
 ```json
 {"task_id": "tsk_01J...", "origin": "api", "instruction": "...",
@@ -361,7 +379,9 @@ and retry, nothing was persisted.
 |---|---|
 | `GET /v1/config/events` / `PATCH /v1/config/events` | read / replace events config (hot reload) |
 | `POST /v1/config/events/roots` / `DELETE /v1/config/events/roots?path=` | add / remove watched directory |
+| `GET /v1/logs?limit=&level=` | the latest log lines, oldest first, at `level` and above (500 kept in memory) |
 | `GET /v1/logs/level` / `PUT /v1/logs/level` | get / set daemon log level (`DEBUG`/`INFO`/`WARNING`) |
+| `GET /v1/starters` | the chat home's `headline` and `starters`. Answers at once; `refreshing: true` means ask again shortly. Written by the `compaction` task model at most every 6 hours, only while someone opens the home |
 | `POST /v1/cli/attach` / `POST /v1/cli/detach` | CLI Mode-2 remote-channel attach |
 | `GET /v1/db/databases`, `GET /v1/db/{db}/tables`, `GET /v1/db/{db}/tables/{table}/schema`, `POST /v1/db/{db}/query` | read-only SQLite introspection (off when `YUYUTSAVA_DB_API_ENABLED=false`) |
 

@@ -38,6 +38,9 @@ MirrorStatus = Literal[
 # Statuses that won't change again.
 TERMINAL_STATUSES: frozenset[str] = frozenset({"success", "error", "cancelled", "timeout"})
 
+#: Finished tasks kept for the app's Tasks list. Unread ones are never dropped.
+MAX_FINISHED = 200
+
 
 @dataclass(frozen=True)
 class MirroredTask:
@@ -117,7 +120,14 @@ class AsyncTaskMirror:
                 return None
             updated = replace(cur, notified=True)
             self._tasks[task_id] = updated
+            self._drop_oldest_finished()
             return updated
+
+    def _drop_oldest_finished(self) -> None:
+        finished = [t for t in self._tasks.values() if t.is_terminal() and t.notified]
+        finished.sort(key=lambda t: t.completed_at or t.last_update_at)
+        for task in finished[: -MAX_FINISHED or None]:
+            del self._tasks[task.task_id]
 
     async def remove(self, task_id: str) -> None:
         async with self._lock:

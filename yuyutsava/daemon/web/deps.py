@@ -67,6 +67,19 @@ def get_decision_service(request: Request):
     return service
 
 
+def get_log_bridge(request: Request):
+    """The ``LogBridge``; ``None`` when this daemon runs with no web channel."""
+    return getattr(request.app.state, "log_bridge", None)
+
+
+def get_starter_service(request: Request):
+    """The chat home's ``StarterService``."""
+    service = getattr(request.app.state, "starter_service", None)
+    if service is None:
+        raise ServiceUnavailableError("starters not initialized")
+    return service
+
+
 def get_usage_store(request: Request):
     """The ``llm_usage`` store (cost tracking)."""
     store = getattr(request.app.state, "usage_store", None)

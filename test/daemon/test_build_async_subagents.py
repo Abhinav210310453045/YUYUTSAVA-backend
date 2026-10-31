@@ -31,7 +31,7 @@ from yuyutsava.daemon.bootstrap import AsyncSubagentSubsystem, build_async_subag
 class DisabledPath(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self._prev = os.environ.get("YUYUTSAVA_ASYNC_SUBAGENTS")
-        os.environ.pop("YUYUTSAVA_ASYNC_SUBAGENTS", None)
+        os.environ["YUYUTSAVA_ASYNC_SUBAGENTS"] = "0"
 
     async def asyncTearDown(self) -> None:
         if self._prev is None:

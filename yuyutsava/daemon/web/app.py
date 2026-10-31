@@ -88,6 +88,9 @@ from yuyutsava.daemon.web.routers import (
     skills as skills_router,
 )
 from yuyutsava.daemon.web.routers import (
+    starters as starters_router,
+)
+from yuyutsava.daemon.web.routers import (
     static_files as static_router,
 )
 from yuyutsava.daemon.web.routers import (
@@ -193,6 +196,7 @@ def _mount_routers(app: FastAPI) -> None:
         config_router.router,
         settings_router.router,
         logs_router.router,
+        starters_router.router,
         cli_attach_router.router,
         tasks_router.router,
         channels_router.router,

@@ -84,6 +84,10 @@ class AppDeps:
     admission_controller: Any | None = None
     model_router: Any | None = None
     runtime_settings: Any | None = None
+    #: The chat home's headline and starters (``StarterService``).
+    starter_service: Any | None = None
+    #: Holds recent log lines for ``GET /logs``. Absent with no web channel.
+    log_bridge: Any | None = None
 
     def replace(self, **changes: Any) -> "AppDeps":
         """A copy with some fields changed."""

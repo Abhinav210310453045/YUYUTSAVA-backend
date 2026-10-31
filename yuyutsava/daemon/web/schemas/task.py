@@ -81,6 +81,29 @@ class TaskLogMessage(BaseModel):
     status: str | None = None
 
 
+class BackgroundTaskOut(BaseModel):
+    task_id: str
+    agent_name: str
+    instruction: str = Field(description="What it was asked to do; empty if unknown")
+    status: str = Field(
+        description="queued, running, awaiting_user, interrupted, success, error, "
+        "cancelled or timeout"
+    )
+    started_at: float
+    last_update_at: float
+    completed_at: float | None = None
+    parent_thread_id: str | None = Field(None, description="The chat that started it")
+    pending_ask_id: str | None = Field(None, description="The question it is waiting on")
+    summary: str | None = None
+    error: str | None = None
+    origin: str | None = None
+
+
+class BackgroundTasksOut(BaseModel):
+    enabled: bool = Field(description="False when background tasks are off or failed to start")
+    tasks: list[BackgroundTaskOut] = Field(default_factory=list, description="Newest first")
+
+
 class TaskLogsOut(BaseModel):
     task_id: str
     messages: list[TaskLogMessage] = Field(

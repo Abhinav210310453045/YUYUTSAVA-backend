@@ -28,11 +28,13 @@ class FakeThreads:
         self._h.calls.append(("threads.get", thread_id))
         if self._h.fail_on == "threads.get":
             raise RuntimeError("get exploded")
+        state = {"status": self._h.thread_status, "interrupts": self._h.interrupts}
+        state.update(self._h.per_thread.get(thread_id, {}))
         return {
             "thread_id": thread_id,
-            "status": self._h.thread_status,
+            "status": state["status"],
             "values": {"messages": list(self._h.messages)},
-            "interrupts": self._h.interrupts,
+            "interrupts": state["interrupts"],
             "metadata": {},
         }
 
@@ -54,9 +56,12 @@ class FakeRuns:
         return [
             {
                 "run_id": self._h.run_id,
-                "status": self._h.run_status,
+                "status": self._h.per_thread.get(thread_id, {}).get(
+                    "run_status", self._h.run_status
+                ),
                 "assistant_id": self._h.assistant_id,
                 **({"error": self._h.run_error} if self._h.run_error else {}),
+                **({"kwargs": self._h.run_kwargs} if self._h.run_kwargs else {}),
             }
         ]
 
@@ -64,7 +69,12 @@ class FakeRuns:
         self._h.calls.append(("runs.get", run_id))
         if self._h.fail_on == "runs.get":
             raise RuntimeError("run get exploded")
-        return {"run_id": run_id, "status": self._h.run_status, "error": self._h.full_run_error}
+        return {
+            "run_id": run_id,
+            "status": self._h.run_status,
+            "error": self._h.full_run_error,
+            "kwargs": self._h.full_run_kwargs,
+        }
 
     async def cancel(self, thread_id: str, run_id: str) -> None:
         self._h.calls.append(("runs.cancel", run_id))
@@ -95,6 +105,11 @@ class FakeHost:
         self.thread_status = ""
         self.messages: list[dict] = [{"role": "assistant", "content": "done the thing"}]
         self.interrupts: dict[str, list[dict]] = {}
+        #: What a run's listing carries, and what only the full run carries.
+        self.run_kwargs: dict | None = None
+        self.full_run_kwargs: dict | None = None
+        #: Overrides for one thread: `run_status`, `status`, `interrupts`.
+        self.per_thread: dict[str, dict] = {}
         #: Name of a method that raises instead of working.
         self.fail_on: str | None = None
         # What the watcher did to us.

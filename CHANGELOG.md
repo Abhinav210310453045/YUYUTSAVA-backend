@@ -9,6 +9,15 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- **Background tasks are on by default**, with a switch in Settings, and the app
+  can list them across every chat (`GET /v1/tasks/background`) and stop any of them
+  (`POST /v1/tasks/background/{id}/cancel`). Each task now says which chat started
+  it and what it was asked to do. A terminal chat on its own stays as it was unless
+  `YUYUTSAVA_ASYNC_SUBAGENTS=1`.
+- **The chat home's headline and starters** (`GET /v1/starters`), written from your
+  recent chats and TODOs at most every 6 hours, on the Summaries model. The cost
+  shows in Usage. With no model reply, the same data fills in plain sentences.
+- **`GET /v1/logs`** returns recent log lines, so a panel opened late isn't empty.
 - **Every provider, any model, from one file: `~/.yuyutsava/models.toml`.**
   Providers (Vertex AI — Gemini, Claude and open models —, AI Studio, Bedrock,
   Anthropic, OpenAI, Azure, OpenRouter, Groq, Mistral, Cohere, Ollama, any
@@ -148,6 +157,19 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   ignored, not rejected) and every keyword the watchers pass the SDK.
 
 ### Fixed
+- **A finished background task's reply reaches the open chat.** It was written to
+  the conversation but streamed only to the daemon-wide feed, so it appeared after
+  a reload, if at all. The wake-up prompt also stays out of the chat's history.
+- **One unanswered question no longer stops other background tasks.** The watcher
+  waited for the answer inside its only loop, so nothing else progressed or
+  finished until someone replied.
+- **Background tasks run at the same time.** The host ran one at a time while the
+  cap allowed eight, so the rest queued.
+- **The chat's limit on background tasks now counts them.** It read a list nothing
+  kept up to date, so it always saw zero.
+- **Cancelling a background task finishes it.** A cancelled run read as paused, and
+  stuck until the one-hour timeout.
+- **A background host that won't start can't stop the daemon booting.**
 - **`npm run dist` builds an app that starts.** electron-builder never read its
   config, because the file had a name it does not look for, so a packaged app had
   no backend, icons or targets inside it. The config is now `electron-builder.js`.

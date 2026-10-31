@@ -13,10 +13,40 @@ from typing import Any
 
 from yuyutsava.llm.pricing import estimate_cost_usd, load_price_table
 from yuyutsava.policy.base import Policy
-from yuyutsava.policy.types import Directive, Turn
+from yuyutsava.policy.types import Directive, Turn, Usage
 from yuyutsava.storage.usage import UsageRow, UsageStore, mint_usage_id
 
 logger = logging.getLogger("yuyutsava.policy.builtin.usage")
+
+
+def usage_row(
+    usage: Usage,
+    *,
+    role: str,
+    model: str,
+    provider: str,
+    prices: dict[str, tuple[float, float]],
+    thread_id: str = "",
+    task_id: str = "",
+) -> UsageRow:
+    """One model call as a ledger row."""
+    return UsageRow(
+        id=mint_usage_id(),
+        ts=time.time(),
+        thread_id=thread_id,
+        task_id=task_id,
+        role=role,
+        model=model,
+        input_tokens=usage.input_tokens,
+        output_tokens=usage.output_tokens,
+        # Cost still prices every input token the same. Cached input is cheaper in
+        # reality, but inventing a discount would be worse than recording the
+        # counts and pricing them once the table is right.
+        est_cost_usd=estimate_cost_usd(model, usage.input_tokens, usage.output_tokens, prices),
+        cache_read_tokens=usage.cache_read_tokens,
+        cache_creation_tokens=usage.cache_creation_tokens,
+        provider=provider,
+    )
 
 
 class UsagePolicy(Policy):
@@ -66,11 +96,12 @@ class UsagePolicy(Policy):
         # is what the provider called it on this particular response, and is the
         # fallback.
         active = self._active(turn.thread_id) if self._active is not None else None
-        model = (active.name if active else self._model_name) or usage.model
-        provider = active.provider if active else self._provider
-        row = UsageRow(
-            id=mint_usage_id(),
-            ts=time.time(),
+        row = usage_row(
+            usage,
+            role=self._role,
+            model=(active.name if active else self._model_name) or usage.model,
+            provider=active.provider if active else self._provider,
+            prices=self._prices,
             # A pinned thread wins; otherwise take the one the adapter already
             # resolved for this call. The orchestrator can pin because it
             # builds a graph per task, but a chat bundle is shared across
@@ -78,19 +109,6 @@ class UsagePolicy(Policy):
             # and therefore unattributable to a session.
             thread_id=self._thread_id or turn.thread_id,
             task_id=self._task_id,
-            role=self._role,
-            model=model,
-            input_tokens=usage.input_tokens,
-            output_tokens=usage.output_tokens,
-            # Cost still prices every input token the same. Cached input is
-            # cheaper in reality, but inventing a discount would be worse than
-            # recording the counts and pricing them once the table is right.
-            est_cost_usd=estimate_cost_usd(
-                model, usage.input_tokens, usage.output_tokens, self._prices
-            ),
-            cache_read_tokens=usage.cache_read_tokens,
-            cache_creation_tokens=usage.cache_creation_tokens,
-            provider=provider,
         )
         try:
             await self._store.add(row)

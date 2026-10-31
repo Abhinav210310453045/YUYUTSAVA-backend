@@ -26,13 +26,17 @@ uv run python -c "import deepagents, langgraph_api, langgraph_sdk; \
 
 Expected: `deepagents 0.6.3`, `langgraph_api 0.8.7`, `langgraph_sdk 0.3.x`.
 
-Async subagents are **off by default**. Enable them with:
+Background tasks are **on by default** in the daemon and the desktop app. Turn
+them off in Settings, or with:
 
 ```bash
-export YUYUTSAVA_ASYNC_SUBAGENTS=1
+export YUYUTSAVA_ASYNC_SUBAGENTS=0
 ```
 
-Add it to your `.env` if you want it sticky.
+A terminal chat with the setting unset uses the host a running daemon provides,
+and otherwise runs without one. Set it to `1` to have the chat start its own: a
+chat that started the host would own the one the app attaches to, and take it away
+on exit, so it only does that when asked to outright.
 
 ---
 
@@ -87,7 +91,7 @@ HITL prompts on stdin.
 ### Setup
 
 ```bash
-export YUYUTSAVA_ASYNC_SUBAGENTS=1
+export YUYUTSAVA_ASYNC_SUBAGENTS=1   # the chat starts its own host
 # plus the usual LLM env (LLM_PROVIDER, API keys, etc.)
 ```
 
@@ -140,20 +144,20 @@ Type your answer and hit Enter; the run resumes.
 ### 3a. Boot the daemon
 
 ```bash
-export YUYUTSAVA_ASYNC_SUBAGENTS=1
 uv run yuyutsava daemon
 ```
 
 Watch for these lines in the boot log:
 
 ```
-async subs: enabled (YUYUTSAVA_ASYNC_SUBAGENTS=1)
+async subs: enabled
 async host: http://127.0.0.1:<port> (graphs=['file-organizer', 'face-watcher', 'general-purpose'])
 async watcher: running
 ```
 
-If you see `async subs: disabled (set YUYUTSAVA_ASYNC_SUBAGENTS=1 to enable)`,
-the env var wasn't picked up.
+If you see `async subs: disabled`, `YUYUTSAVA_ASYNC_SUBAGENTS` is set to off. If
+you see `async host: failed to start`, the daemon carries on without background
+tasks: the traceback above that line says why.
 
 ### 3b. Launch the Electron renderer
 
@@ -285,7 +289,7 @@ The master sees them automatically — there's no extra config on our side.
 
 | Symptom | Likely cause | Where to look |
 |---|---|---|
-| `async subs: disabled` in daemon log | env var not exported | `echo $YUYUTSAVA_ASYNC_SUBAGENTS` |
+| `async subs: disabled` in daemon log | switched off in Settings or the environment | `echo $YUYUTSAVA_ASYNC_SUBAGENTS` |
 | `AsyncSubagentHost: /ok healthcheck failed` | port collision or `langgraph-cli[inmem]` not installed | `uv pip show langgraph-cli`; the optional `[inmem]` extra brings in `langgraph-runtime-inmem` and `langgraph-api` |
 | Background task stays `running` forever and never completes | watcher not started, or no `AsyncTaskMirror` wired through | check daemon log for `async watcher: running`; in CLI Mode 1 confirm `agent_stack.py` built the `cli_watcher` |
 | Electron `BACKGROUND TASKS` section empty even when daemon shows the task running | SSE wire missing the `async_task_*` kinds | open Electron DevTools → Network → `/stream` and watch for `event: event` frames with `kind: async_task_started` |
