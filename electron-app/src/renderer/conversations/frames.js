@@ -127,7 +127,7 @@ const HANDLERS = {
     s._ensureStreaming()
     s._appendToStreaming((m) => ({
       ...m,
-      events: [...m.events, { kind: 'tool_call', name: msg.name, args: msg.args }],
+      events: [...m.events, { kind: 'tool_call', id: msg.id, name: msg.name, args: msg.args }],
     }))
     s._finalizeStreaming()
   },
@@ -137,7 +137,17 @@ const HANDLERS = {
     s._flushSmoother()
     s._appendToLastAssistant((m) => ({
       ...m,
-      events: [...m.events, { kind: 'tool_result', name: msg.name, preview: msg.preview }],
+      events: [
+        ...m.events,
+        {
+          kind: 'tool_result',
+          id: msg.id,
+          name: msg.name,
+          preview: msg.preview,
+          full: msg.full,
+          error: msg.error,
+        },
+      ],
     }))
   },
   log(s, msg) {

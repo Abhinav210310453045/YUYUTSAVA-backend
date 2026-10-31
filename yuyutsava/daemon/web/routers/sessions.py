@@ -14,6 +14,7 @@ agent's spoken audio. Voice threads read the dedicated ``voice_messages`` store
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from pathlib import Path
@@ -122,6 +123,21 @@ def _shortened(value: object) -> object:
     return value
 
 
+def _shortened_body(body: str) -> str:
+    """A tool's output cut to the limit, staying valid JSON when it was JSON.
+
+    The app reads a line count or a result count out of the structure, and a
+    body cut mid-string could not be parsed at all.
+    """
+    if len(body) <= _TOOL_TEXT_CHARS:
+        return body
+    try:
+        parsed = json.loads(body)
+    except ValueError:
+        return str(_shortened(body))
+    return json.dumps(_shortened(parsed), ensure_ascii=False)
+
+
 def _tool_call_events(data: dict) -> list[dict]:
     """What an assistant message called, in the live ``tool_call`` frame's shape."""
     return [
@@ -145,7 +161,7 @@ def _tool_result_event(data: dict) -> dict:
         "id": call_id,
         "name": data.get("name") or "tool",
         "preview": tool_preview(body),
-        "full": _shortened(body),
+        "full": _shortened_body(body),
         "error": is_tool_error(ToolMessage(body, tool_call_id=call_id, status=status), body),
     }
 

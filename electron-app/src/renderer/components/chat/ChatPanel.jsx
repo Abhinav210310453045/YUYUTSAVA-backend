@@ -3,7 +3,6 @@ import { commandAction, liveActions } from '../../conversations/noticeActions'
 import { groupTurns } from '../../conversations/turns'
 import { useConverse } from '../../hooks/useConverse'
 import AskCard from '../asks/AskCard'
-import { Working } from './ActivityGroup'
 import AgentTurn from './AgentTurn'
 import ChatComposer from './ChatComposer'
 import ChatHeader from './ChatHeader'
@@ -14,6 +13,7 @@ import TaskChip from '../tasks/TaskChip'
 import { useFollowOutput } from './useFollowOutput'
 import { useGlide } from './useGlide'
 import { useStarters } from './useStarters'
+import Working from './Working'
 import './chat.css'
 
 const TITLE_LENGTH = 60
@@ -206,6 +206,8 @@ export default function ChatPanel({
                 key={item.key}
                 turn={item}
                 live={busy && item === lastItem}
+                waiting={pendingAsks.length > 0}
+                onOpenTasks={onOpenTasks && (() => onOpenTasks(hello?.thread_id))}
                 userText={precedingUserText(item.first)}
                 sessionId={hello?.session_id || null}
                 feedback={item.reply ? fb[item.reply.id] : undefined}

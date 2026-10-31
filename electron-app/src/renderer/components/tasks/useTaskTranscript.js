@@ -1,34 +1,35 @@
 import { useEffect, useState } from 'react'
 import { getTaskLogs } from '../../api/client'
-import { isHousekeeping, toolLabel } from '../../conversations/toolLabels'
+import { isHousekeeping } from '../../conversations/toolView'
 
 const POLL_MS = 1500
 
-function pretty(raw) {
-  if (raw == null || raw === '') return ''
+function argsOf(raw) {
+  if (typeof raw !== 'string') return raw
   try {
-    return JSON.stringify(typeof raw === 'string' ? JSON.parse(raw) : raw, null, 2)
+    return JSON.parse(raw)
   } catch {
-    return String(raw)
+    return raw
   }
 }
 
-// A task's transcript as steps in plain words, each with its raw detail behind it.
-// Its answer is its last words, whole: the daemon's `summary` is cut short.
+// A task's transcript as its steps, each tool shaped for the same block the chat
+// draws. Its answer is its last words, whole: the daemon's `summary` is cut short.
 export function readTranscript(messages = []) {
   const steps = []
   let current = null
-  for (const m of messages) {
+  messages.forEach((m, i) => {
     if (m.role === 'tool_call') {
-      current = { label: toolLabel(m.tool_name).done, detail: pretty(m.tool_args) }
-      if (!isHousekeeping(m.tool_name)) steps.push(current)
+      current = { key: i, name: m.tool_name, args: argsOf(m.tool_args), done: false }
+      if (!isHousekeeping(m.tool_name)) steps.push({ tool: current })
     } else if (m.role === 'tool_result' && current) {
-      current.detail = [current.detail, m.text].filter(Boolean).join('\n\n')
+      current.done = true
+      current.out = m.text
       current.failed = m.status === 'error'
     } else if (m.role === 'assistant' && m.text) {
-      steps.push({ label: 'Wrote', detail: m.text })
+      steps.push({ text: m.text })
     }
-  }
+  })
   const last = messages[messages.length - 1]
   const answered = last?.role === 'assistant' && last.text
   return answered ? { steps: steps.slice(0, -1), answer: last.text } : { steps, answer: '' }

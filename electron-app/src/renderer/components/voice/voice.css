@@ -45,6 +45,10 @@
   color: var(--text-3);
 }
 
+.voice-tools {
+  width: 100%;
+  max-width: 720px;
+}
 .voice-turn {
   display: flex;
   animation: ui-rise 220ms var(--ease);

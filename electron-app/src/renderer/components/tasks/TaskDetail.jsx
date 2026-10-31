@@ -1,8 +1,8 @@
 import React, { useState } from 'react'
-import { CaretRight } from '@phosphor-icons/react'
 import { cancelBackgroundTask, respondAsk } from '../../api/client'
 import { duration, isLive, taskGroup, taskTitle } from '../../hooks/backgroundTasks'
 import AskCard from '../asks/AskCard'
+import ToolBlock from '../chat/ToolBlock'
 import { Alert, Tile } from '../ui'
 import { useTaskTranscript } from './useTaskTranscript'
 
@@ -15,20 +15,6 @@ const STATUS = {
 
 // A chat is titled by its first message, which can run to a whole sentence.
 const shortTitle = (title) => (title.length > 40 ? `${title.slice(0, 38).trimEnd()}…` : title)
-
-function Step({ step, last }) {
-  const [open, setOpen] = useState(last)
-  return (
-    <div className="tasks__step" data-open={open}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <CaretRight aria-hidden />
-        {step.label}
-        {step.failed && <em>Did not work</em>}
-      </button>
-      {open && step.detail && <div className="tasks__step-body">{step.detail}</div>}
-    </div>
-  )
-}
 
 export default function TaskDetail({ task, chatTitle, ask, onOpenChat, onRetry, now }) {
   const live = isLive(task)
@@ -87,9 +73,17 @@ export default function TaskDetail({ task, chatTitle, ask, onOpenChat, onRetry, 
         <div className="tasks__result">{answer}</div>
       )}
       {!transcript && <p className="tasks__empty">Loading its steps</p>}
-      {steps?.map((step, i) => (
-        <Step key={i} step={step} last={live && i === steps.length - 1} />
-      ))}
+      {steps?.length > 0 && (
+        <div className="tasks__steps">
+          {steps.map((step, i) =>
+            step.tool ? (
+              <ToolBlock key={i} tool={step.tool} live={live} />
+            ) : (
+              <p key={i}>{step.text}</p>
+            ),
+          )}
+        </div>
+      )}
     </>
   )
 }

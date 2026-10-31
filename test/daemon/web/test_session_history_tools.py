@@ -124,6 +124,21 @@ class HistoryCarriesTheSteps(unittest.TestCase):
         self.assertLess(len(result["full"]), 4100)
         self.assertTrue(result["full"].endswith("[shortened]"))
 
+    def test_a_structured_result_stays_readable_after_the_cut(self) -> None:
+        body = json.dumps(
+            {"status": "success", "result": {"content": "x" * 9000, "total_lines": 7}}
+        )
+        rows = _history(
+            [
+                AIMessage(id="a", content="", tool_calls=[_call("tr_read_file", "c", path="p")]),
+                ToolMessage(id="t", content=body, tool_call_id="c", name="tr_read_file"),
+            ],
+            tools=True,
+        )
+        full = json.loads(rows[0]["events"][1]["full"])
+        self.assertEqual(full["result"]["total_lines"], 7)
+        self.assertLess(len(full["result"]["content"]), 4100)
+
     def test_other_clients_get_the_plain_history(self) -> None:
         rows = _history(_a_turn())
         self.assertEqual([r["text"] for r in rows], ["Reading it.", "Done."])

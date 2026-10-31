@@ -1,11 +1,13 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
 import { liveActions } from '../../conversations/noticeActions'
+import { voiceRows } from '../../conversations/turns'
 import { useConverse } from '../../hooks/useConverse'
 import { useSettings } from '../../hooks/useSettings'
 import WakeWordOnboarding from './WakeWordOnboarding'
 import AskCard from '../asks/AskCard'
 import ResizeHandle from '../common/ResizeHandle'
 import ContextAside from '../chat/ContextAside'
+import ToolRun from '../chat/ToolRun'
 import { CTX_MAX_W, CTX_MIN_W, useContextColumn } from '../chat/useContextColumn'
 import FloatingMic from './FloatingMic'
 import VoiceBubble from './VoiceBubble'
@@ -43,6 +45,7 @@ export default function VoicePanel({
     getMicAnalyser,
   } = useConverse({ origin: 'voice', resumeId, active })
   const { settings, loading: settingsLoading, save } = useSettings()
+  const rows = useMemo(() => voiceRows(messages), [messages])
   const scrollRef = useRef(null)
   const panelRef = useRef(null)
 
@@ -166,16 +169,22 @@ export default function VoicePanel({
           }}
         >
           {messages.length === 0 && <EmptyVoiceThread />}
-          {messages.map((m, i) => (
-            <VoiceBubble
-              key={m.id}
-              m={m}
-              playing={playingId === m.id}
-              onReplay={replay}
-              noticeActions={liveActions(messages, i, busy)}
-              onNoticeAction={onNoticeAction}
-            />
-          ))}
+          {rows.map((row) =>
+            row.tools ? (
+              <div className="voice-tools" key={row.key}>
+                <ToolRun tools={row.tools} live={busy} />
+              </div>
+            ) : (
+              <VoiceBubble
+                key={row.key}
+                m={row.message}
+                playing={playingId === row.message.id}
+                onReplay={replay}
+                noticeActions={liveActions(messages, row.index, busy)}
+                onNoticeAction={onNoticeAction}
+              />
+            ),
+          )}
 
           {/* The inline ask, and the only place one renders in this view. It
             arrives on this conversation's own channel, so it belongs here by

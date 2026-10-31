@@ -114,41 +114,17 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
-.tasks__step {
+.tasks__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 14px;
+  padding-top: 12px;
   border-top: 1px solid var(--line);
 }
-.tasks__step > button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 10px 0;
-  text-align: left;
-  font-weight: 600;
-}
-.tasks__step em {
-  margin-left: auto;
-  color: var(--text-3);
-  font-size: 0.86em;
-  font-style: normal;
-  font-weight: 500;
-}
-.tasks__step svg {
-  flex: none;
-  transition: transform 160ms var(--ease);
-}
-.tasks__step[data-open='true'] > button svg {
-  transform: rotate(90deg);
-}
-.tasks__step-body {
-  max-height: 260px;
-  margin-bottom: 12px;
-  padding-left: 24px;
-  overflow-y: auto;
+.tasks__steps > p {
+  margin: 6px 0;
   color: var(--text-2);
-  font: 400 12px/1.6 var(--mono);
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 .tasks__empty {
   padding: 30px 12px;
