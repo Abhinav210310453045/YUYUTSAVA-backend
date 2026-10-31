@@ -76,6 +76,11 @@ Thumbs.db
 # Claude Code
 .claude/
 
+# Design skills: installed under .claude/, their working state stays local
+.impeccable/
+.taste-skill/
+skills-lock.json
+
 # Sandbox & runtime workspace
 workspace/
 sandbox/
