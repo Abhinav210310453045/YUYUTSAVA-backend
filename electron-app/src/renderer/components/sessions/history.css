@@ -1,0 +1,26 @@
+.history-row {
+  position: relative;
+}
+.history-row__acts {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 16px;
+  background: var(--amb-canvas);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 120ms;
+}
+.history-row__acts span {
+  font-weight: 600;
+}
+.history-row:hover .history-row__acts,
+.history-row:focus-within .history-row__acts,
+.history-row[data-asking='true'] .history-row__acts {
+  opacity: 1;
+  pointer-events: auto;
+}

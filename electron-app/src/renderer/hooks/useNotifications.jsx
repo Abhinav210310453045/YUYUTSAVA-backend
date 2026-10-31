@@ -3,6 +3,7 @@ import { useSSE } from './useSSE.jsx'
 import { useAsks } from './useAsks.js'
 import { useAskRouting } from './useAskRouting'
 import { useFocus } from './useFocus'
+import { askHeadline } from '../components/asks/askWords'
 
 // Per the plan (PHASE_2_PLAN §4.4): only urgency>=2 proposals trigger a banner.
 // Asks are always blocking, so they banner regardless.
@@ -113,7 +114,7 @@ export function NotificationsProvider({ children }) {
           agent: who,
         })
         window.electronAPI?.showNotification?.({
-          title: `${who} needs your permission`,
+          title: askHeadline(ask),
           body: ask.title || ask.body || '',
           proposalId: id, // re-uses the field; the click handler scrolls to it
           urgency: 3,
@@ -124,7 +125,7 @@ export function NotificationsProvider({ children }) {
           kind: 'ask',
           proposalId: id,
           askId: id,
-          title: `${who} needs your permission`,
+          title: askHeadline(ask),
           body: ask.title || '',
           ttl: ASK_TOAST_TTL_MS,
           action: { label: 'Open', run: () => goToAsk(ask) },

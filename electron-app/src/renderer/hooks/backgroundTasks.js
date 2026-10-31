@@ -1,3 +1,5 @@
+import { ago } from '../lib/time'
+
 // A background task as the app holds it, built the same way from the daemon's
 // list and from its stream, so a reconnect can't leave two versions. The daemon
 // and the stream name statuses differently; the app has these groups.
@@ -80,14 +82,6 @@ export function duration(seconds) {
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
-
-function ago(seconds) {
-  const s = Math.max(0, seconds)
-  if (s < 60) return 'just now'
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`
-  if (s < 86400) return `${plural(Math.floor(s / 3600), 'hour')} ago`
-  return `${plural(Math.floor(s / 86400), 'day')} ago`
-}
 
 // A row's line under its title: how long it has run, or when it stopped.
 export function whenLabel(task, now) {

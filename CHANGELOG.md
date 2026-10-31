@@ -9,6 +9,11 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- **History is one timeline** (Today, Yesterday, This week, Earlier) with search and
+  filters for typed, voice and terminal chats, in place of three columns.
+- **The Inbox shows one question at a time**, with the rest listed below it. Questions
+  and permission requests share a clearer card in Chat, the Inbox, Tasks and the
+  overlay.
 - **Settings has tabs**: General, Appearance, Models, Voice, Agents & tools, Memory,
   Usage and System, with one bar for unsaved changes, a text size choice, your name,
   and read-only lists of skills and connected tools. Fine tuning sits in popups. A

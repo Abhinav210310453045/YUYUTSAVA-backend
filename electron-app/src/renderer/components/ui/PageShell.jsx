@@ -1,10 +1,19 @@
 import React from 'react'
 
 // The frame of every list page: a real title, one line on what is here, and any
-// actions. `wide` is for pages laid out in columns.
-export default function PageShell({ title, summary, actions, wide = false, children }) {
+// actions. `wide` is for pages laid out in columns, `narrow` for a page you read.
+export default function PageShell({
+  title,
+  summary,
+  actions,
+  wide = false,
+  narrow = false,
+  scrollRef,
+  children,
+}) {
+  const width = wide ? ' ui-page--wide' : narrow ? ' ui-page--narrow' : ''
   return (
-    <div className={`ui-page${wide ? ' ui-page--wide' : ''}`}>
+    <div className={`ui-page${width}`} ref={scrollRef}>
       <div className="ui-page__inner">
         <header className="ui-page__head">
           <div>

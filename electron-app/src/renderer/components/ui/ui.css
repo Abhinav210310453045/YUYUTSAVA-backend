@@ -276,6 +276,9 @@ button.ui-row:hover {
 .ui-page--wide .ui-page__inner {
   width: min(1180px, 100%);
 }
+.ui-page--narrow .ui-page__inner {
+  width: min(820px, 100%);
+}
 .ui-page__head {
   display: flex;
   align-items: flex-end;
@@ -314,6 +317,38 @@ button.ui-row:hover {
   font-weight: 750;
   letter-spacing: -0.01em;
   background: var(--amb-canvas);
+}
+
+.ui-empty {
+  padding: 40px 0;
+  color: var(--text-3);
+}
+.ui-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ui-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 36px;
+  min-width: 280px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: var(--surface-1);
+  color: var(--text-3);
+}
+.ui-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text-1);
+}
+.ui-search input::placeholder {
+  color: var(--text-3);
 }
 
 /* Things that float: the only layer with a shadow. */

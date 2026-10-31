@@ -87,7 +87,7 @@ b.settings__state {
 
 .ui-dialog.settings-more {
   width: min(640px, calc(100vw - 32px));
-  height: auto;
+  height: fit-content;
   max-height: min(640px, calc(100vh - 80px));
 }
 .settings-more__body {

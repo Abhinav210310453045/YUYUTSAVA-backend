@@ -1,13 +1,11 @@
 import React, { useState } from 'react'
-import CountdownBadge from './CountdownBadge'
 import { respondProposal } from '../../api/client'
-import './ProposalCard.css'
+import '../asks/askCard.css'
+import { Tile } from '../ui'
+import CountdownBadge from './CountdownBadge'
 
-const URGENCY_DOTS = (n) =>
-  Array.from({ length: 3 }, (_, i) => (
-    <span key={i} className={`proposal-dot${i < n ? ' proposal-dot--on' : ''}`} />
-  ))
-
+// Something an agent would like to do. Same shape as a question, but it times out:
+// if nobody answers, it doesn't happen.
 export default function ProposalCard({ proposal, onResolved }) {
   const [loading, setLoading] = useState(null)
   const [modifying, setModifying] = useState(false)
@@ -25,112 +23,67 @@ export default function ProposalCard({ proposal, onResolved }) {
     }
   }
 
+  const choice = (decision, label, variant = 'tile') => (
+    <Tile
+      key={decision}
+      size="s"
+      variant={variant}
+      disabled={!!loading}
+      onClick={() => respond(decision)}
+    >
+      {label}
+    </Tile>
+  )
+
+  const who = [proposal.subagent || 'An agent', proposal.topic].filter(Boolean).join(', ')
   return (
-    <div className="hover-bulge proposal">
-      {/* Header row */}
-      <div className="proposal-head">
-        <div className="proposal-tags">
-          <span className="proposal-agent">{proposal.subagent || 'agent'}</span>
-          <span className="proposal-topic">{proposal.topic}</span>
-          {proposal.agent_path && (
-            <span title={proposal.agent_path} className="proposal-path">
-              {proposal.agent_path.split('/').slice(-2).join('/')}
-            </span>
-          )}
-          {proposal.session_id && (
-            <span title={proposal.session_id} className="proposal-session">
-              sess: {String(proposal.session_id).slice(-8)}
-            </span>
-          )}
-        </div>
-        <div className="proposal-urgency">{URGENCY_DOTS(proposal.urgency || 0)}</div>
+    <div className="ask-card">
+      <div className="ask-card__head">
+        <p title={proposal.agent_path || undefined}>
+          {proposal.urgency >= 3 ? `Urgent, ${who}` : who}
+        </p>
+        <span className="ask-card__expires">
+          Ends in <CountdownBadge expiresTs={proposal.expires_ts} />
+        </span>
       </div>
-
-      {/* Summary */}
-      <p className="proposal-summary">{proposal.summary}</p>
-
-      {/* Proposed instruction block */}
-      <div>
-        <div className="proposal-label">Proposed instruction</div>
+      <h3>{proposal.summary}</h3>
+      {modifying ? (
+        <textarea
+          className="selectable ask-card__proposed"
+          aria-label="What it should do"
+          value={editedText}
+          onChange={(e) => setEditedText(e.target.value)}
+          rows={3}
+        />
+      ) : (
+        <div className="selectable ask-card__proposed">{proposal.proposed}</div>
+      )}
+      <div className="ask-card__options">
         {modifying ? (
-          <textarea
-            className="selectable proposal-edit"
-            value={editedText}
-            onChange={(e) => setEditedText(e.target.value)}
-            rows={3}
-          />
+          <>
+            <Tile
+              size="s"
+              variant="primary"
+              disabled={!!loading}
+              onClick={() => respond('modify', editedText)}
+            >
+              Do this instead
+            </Tile>
+            <Tile size="s" variant="quiet" onClick={() => setModifying(false)}>
+              Cancel
+            </Tile>
+          </>
         ) : (
-          <div className="selectable proposal-instruction">
-            <span className="proposal-prompt">$ </span>
-            {proposal.proposed}
-          </div>
+          <>
+            {choice('approve', 'Approve', 'primary')}
+            {choice('approve_remember', 'Approve and remember')}
+            <Tile size="s" disabled={!!loading} onClick={() => setModifying(true)}>
+              Change it
+            </Tile>
+            {choice('skip', 'Skip')}
+            {choice('skip_remember', 'Skip and remember', 'quiet')}
+          </>
         )}
-      </div>
-
-      {/* Action buttons + countdown */}
-      <div className="proposal-foot">
-        <div className="proposal-actions">
-          {!modifying ? (
-            <>
-              <button
-                onClick={() => respond('approve')}
-                disabled={!!loading}
-                className="proposal-btn proposal-btn--approve"
-              >
-                {loading === 'approve' ? '...' : 'Approve'}
-              </button>
-              <button
-                onClick={() => respond('approve_remember')}
-                disabled={!!loading}
-                className="proposal-btn proposal-btn--remember proposal-btn--small"
-              >
-                {loading === 'approve_remember' ? '...' : 'Remember'}
-              </button>
-              <button
-                onClick={() => setModifying(true)}
-                disabled={!!loading}
-                className="proposal-btn proposal-btn--modify"
-              >
-                Modify
-              </button>
-              <button
-                onClick={() => respond('skip')}
-                disabled={!!loading}
-                className="proposal-btn proposal-btn--skip"
-              >
-                {loading === 'skip' ? '...' : 'Skip'}
-              </button>
-              <button
-                onClick={() => respond('skip_remember')}
-                disabled={!!loading}
-                className="proposal-btn proposal-btn--quiet proposal-btn--small"
-              >
-                Forget
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                onClick={() => respond('modify', editedText)}
-                disabled={!!loading}
-                className="proposal-btn proposal-btn--approve"
-              >
-                {loading === 'modify' ? '...' : 'Submit'}
-              </button>
-              <button
-                onClick={() => setModifying(false)}
-                className="proposal-btn proposal-btn--quiet"
-              >
-                Cancel
-              </button>
-            </>
-          )}
-        </div>
-
-        <div className="proposal-expires">
-          expires&nbsp;
-          <CountdownBadge expiresTs={proposal.expires_ts} />
-        </div>
       </div>
     </div>
   )

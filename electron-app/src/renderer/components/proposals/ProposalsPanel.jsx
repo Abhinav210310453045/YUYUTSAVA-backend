@@ -1,9 +1,14 @@
 import React, { useEffect, useRef } from 'react'
-import ProposalCard from './ProposalCard'
-import AskCard from '../asks/AskCard'
-import { useAsks } from '../../hooks/useAsks.js'
+import { Question, ShieldCheck } from '@phosphor-icons/react'
 import { useAskRouting } from '../../hooks/useAskRouting'
+import { useAsks } from '../../hooks/useAsks.js'
 import { useNotifications } from '../../hooks/useNotifications.jsx'
+import { agoFrom } from '../../lib/time'
+import { useViewState } from '../../nav/useViewState'
+import AskCard from '../asks/AskCard'
+import { askerOf, isQuestion } from '../asks/askWords'
+import { PageShell, Row, Section, Tile } from '../ui'
+import ProposalCard from './ProposalCard'
 
 // The Inbox: everything waiting on the user, in one place.
 //
@@ -13,50 +18,16 @@ import { useNotifications } from '../../hooks/useNotifications.jsx'
 // never be something you can only reach by being in the right view. The card is
 // the same one the owning view and the overlay use, so answering here is
 // identical to answering there and every surface clears together.
+//
+// One question at a time gets the room: the oldest, or the one you picked.
 
-function SectionHeading({ title, count, hint }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4 }}>
-      <h2
-        style={{
-          fontSize: 13,
-          fontWeight: 'var(--fw-semibold)',
-          fontFamily: 'var(--font-mono)',
-          color: 'var(--text-primary)',
-          textTransform: 'uppercase',
-          letterSpacing: '0.1em',
-        }}
-      >
-        {title}
-      </h2>
-      {count > 0 && (
-        <span
-          style={{
-            fontFamily: 'var(--font-mono)',
-            fontSize: 11,
-            color: 'var(--neon-green)',
-            background: 'rgba(var(--accent-rgb),0.08)',
-            border: '1px solid rgba(var(--accent-rgb),0.2)',
-            borderRadius: 10,
-            padding: '1px 7px',
-          }}
-        >
-          {count}
-        </span>
-      )}
-      {hint && (
-        <span
-          style={{
-            fontFamily: 'var(--font-mono)',
-            fontSize: 11,
-            color: 'var(--text-dim)',
-          }}
-        >
-          {hint}
-        </span>
-      )}
-    </div>
-  )
+function waiting(asks, proposals) {
+  const answers = asks.length
+  const parts = []
+  if (answers) parts.push(`${answers} answer${answers === 1 ? '' : 's'}`)
+  if (proposals) parts.push(`${proposals} suggestion${proposals === 1 ? '' : 's'}`)
+  if (!parts.length) return 'Nothing is waiting on you.'
+  return `Your agents are waiting on ${parts.join(' and ')}.`
 }
 
 export default function ProposalsPanel({ proposals, onRemoveProposal }) {
@@ -66,113 +37,90 @@ export default function ProposalsPanel({ proposals, onRemoveProposal }) {
   // stream.
   const { asks, answer, answering } = useAsks()
   const { isOnOwningView, goToAsk } = useAskRouting(asks)
-  const isEmpty = proposalList.length === 0 && asks.length === 0
+  const [pickedId, setPickedId] = useViewState('askId', null)
+  const oldestFirst = [...asks].sort((a, b) => (a.created_ts || 0) - (b.created_ts || 0))
+  const featured = oldestFirst.find((a) => a.ask_id === pickedId) || oldestFirst[0]
+  const others = oldestFirst.filter((a) => a !== featured)
 
   // When the user clicks an OS notification banner, NotificationsProvider sets
-  // highlightId; scroll the matching card into view and add a flash class.
+  // highlightId: bring that ask forward, or scroll to that suggestion.
   const { highlightId } = useNotifications() || {}
   const cardRefs = useRef(new Map())
 
   useEffect(() => {
-    if (!highlightId) return
+    if (!highlightId) return undefined
+    if (asks.some((a) => a.ask_id === highlightId)) setPickedId(highlightId)
     const el = cardRefs.current.get(highlightId)
-    if (!el) return
+    if (!el) return undefined
     el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    el.classList.add('proposal-flash')
-    const t = setTimeout(() => el.classList.remove('proposal-flash'), 1800)
+    el.classList.add('ask-card--flash')
+    const t = setTimeout(() => el.classList.remove('ask-card--flash'), 1800)
     return () => clearTimeout(t)
-  }, [highlightId])
+  }, [highlightId, asks, setPickedId])
+
+  const keep = (id) => (el) => {
+    if (el) cardRefs.current.set(id, el)
+    else cardRefs.current.delete(id)
+  }
 
   return (
-    <div
-      style={{
-        flex: 1,
-        overflowY: 'auto',
-        padding: '20px 24px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 12,
-      }}
-    >
-      <SectionHeading
-        title="Inbox"
-        count={asks.length}
-        hint={asks.length > 0 ? 'agents are waiting on you' : null}
-      />
-
-      {isEmpty && (
-        <div
-          style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 12,
-            color: 'var(--text-muted)',
-            fontFamily: 'var(--font-mono)',
-            fontSize: 12,
-          }}
-        >
-          <div style={{ fontSize: 32, opacity: 0.3 }}>⚡</div>
-          <div>{'> nothing waiting on you'}</div>
-          <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-            Permission requests and agent questions land here until you answer them.
-          </div>
-        </div>
+    <PageShell title="Inbox" summary={waiting(asks, proposalList.length)} narrow>
+      {!featured && proposalList.length === 0 && (
+        <p className="ui-empty">
+          Questions from your agents, and anything they need permission for, wait here until you
+          answer.
+        </p>
       )}
 
-      {/* Asks — always listed while pending, whoever owns them. */}
-      {asks.map((ask) => (
-        <div
-          key={ask.ask_id}
-          ref={(el) => {
-            if (el) cardRefs.current.set(ask.ask_id, el)
-            else cardRefs.current.delete(ask.ask_id)
-          }}
-          style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
-        >
-          <AskCard
-            ask={ask}
-            onAnswer={answer}
-            answering={answering === ask.ask_id}
-            headerAction={
-              !isOnOwningView(ask) && ask.surface !== 'background' ? (
-                <button
-                  onClick={() => goToAsk(ask)}
-                  title="Open the conversation this belongs to"
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: 'var(--text-info)',
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: 11,
-                    letterSpacing: '0.08em',
-                    textTransform: 'uppercase',
-                    padding: '2px 4px',
-                  }}
-                >
-                  open ↗
-                </button>
-              ) : null
-            }
-          />
-        </div>
-      ))}
+      {featured && (
+        <Section title="Needs your answer">
+          <div ref={keep(featured.ask_id)}>
+            <AskCard
+              featured
+              ask={featured}
+              onAnswer={answer}
+              answering={answering === featured.ask_id}
+              headerAction={
+                !isOnOwningView(featured) && featured.surface !== 'background' ? (
+                  <Tile variant="quiet" size="s" onClick={() => goToAsk(featured)}>
+                    Open chat
+                  </Tile>
+                ) : null
+              }
+            />
+          </div>
+        </Section>
+      )}
 
-      {proposalList.length > 0 && <SectionHeading title="Proposals" count={proposalList.length} />}
-      {proposalList.map((p) => (
-        <div
-          key={p.proposal_id}
-          ref={(el) => {
-            if (el) cardRefs.current.set(p.proposal_id, el)
-            else cardRefs.current.delete(p.proposal_id)
-          }}
-        >
-          <ProposalCard proposal={p} onResolved={onRemoveProposal} />
-        </div>
-      ))}
-    </div>
+      {others.length > 0 && (
+        <Section title="Also waiting">
+          {others.map((ask) => {
+            const Icon = isQuestion(ask) ? Question : ShieldCheck
+            return (
+              <Row
+                key={ask.ask_id}
+                icon={<Icon aria-hidden />}
+                title={ask.title || 'Permission request'}
+                detail={askerOf(ask)}
+                meta={agoFrom(ask.created_ts)}
+                onClick={() => setPickedId(ask.ask_id)}
+              />
+            )
+          })}
+        </Section>
+      )}
+
+      {proposalList.length > 0 && (
+        <Section title="Suggestions">
+          <div className="ui-stack">
+            {proposalList.map((p) => (
+              <div key={p.proposal_id} ref={keep(p.proposal_id)}>
+                <ProposalCard proposal={p} onResolved={onRemoveProposal} />
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+    </PageShell>
   )
 }

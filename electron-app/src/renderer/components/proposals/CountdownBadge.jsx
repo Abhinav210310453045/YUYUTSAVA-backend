@@ -13,22 +13,8 @@ export default function CountdownBadge({ expiresTs }) {
   const mm = String(Math.floor(secs / 60)).padStart(2, '0')
   const ss = String(secs % 60).padStart(2, '0')
 
-  const isWarn = secs < 60
-  const isCrit = secs < 15
-
   return (
-    <span
-      style={{
-        fontFamily: 'var(--font-mono)',
-        fontSize: 11,
-        color: isCrit ? 'var(--neon-red)' : isWarn ? 'var(--neon-amber)' : 'var(--text-muted)',
-        animation: isCrit
-          ? 'countdown-crit 0.5s infinite'
-          : isWarn
-            ? 'countdown-warn 1s infinite'
-            : 'none',
-      }}
-    >
+    <span className="num" style={secs < 60 ? { color: 'var(--danger)', fontWeight: 700 } : null}>
       {mm}:{ss}
     </span>
   )

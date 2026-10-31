@@ -1,4 +1,6 @@
 import React, { useEffect, useRef } from 'react'
+import { X } from '@phosphor-icons/react'
+import { Tile } from '../ui'
 import AskCard from './AskCard'
 import { useStandaloneAsks } from '../../hooks/useAsks.js'
 import { setAskShowing } from './overlayState'
@@ -89,20 +91,11 @@ export default function AskOverlay() {
         <div
           style={{
             alignSelf: 'flex-start',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            fontFamily: 'var(--font-mono)',
-            fontSize: 11,
-            fontWeight: 'var(--fw-semibold)',
-            letterSpacing: '0.1em',
-            textTransform: 'uppercase',
-            color: 'var(--text-muted)',
-            background: 'rgba(var(--ink-rgb),0.05)',
-            border: '1px solid var(--glass-border)',
-            borderRadius: 999,
             padding: '4px 10px',
             position: 'relative',
+            borderRadius: 8,
+            color: 'var(--text-2)',
+            background: 'var(--amb-float)',
           }}
         >
           +{visible.length - 1} more in your inbox
@@ -118,28 +111,16 @@ export default function AskOverlay() {
           answering={answering === ask.ask_id}
           dense
           headerAction={
-            <button
+            <Tile
+              variant="quiet"
+              size="s"
+              square
               onClick={onHide}
-              title="Close without answering — it stays in your Inbox"
-              className="tap-pop"
-              style={{
-                width: 22,
-                height: 22,
-                lineHeight: 1,
-                borderRadius: '50%',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: 'rgba(var(--ink-rgb),0.05)',
-                border: '1px solid var(--glass-border)',
-                color: 'var(--text-muted)',
-                cursor: 'pointer',
-                fontFamily: 'var(--font-mono)',
-                fontSize: 11,
-              }}
+              title="Close without answering. It stays in your Inbox."
+              aria-label="Close without answering"
             >
-              ✕
-            </button>
+              <X aria-hidden />
+            </Tile>
           }
         />
       </div>
