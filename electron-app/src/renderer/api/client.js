@@ -67,7 +67,7 @@ export const deleteSession = (id) => _json('DELETE', `/sessions/${encodeURICompo
 // with stored TTS carries its own audio_url (voice-store seq — do not rebuild
 // it from the row seq), served as a WAV for the ▶ replay.
 export const getSessionMessages = (id) =>
-  _json('GET', `/sessions/${encodeURIComponent(id)}/messages`)
+  _json('GET', `/sessions/${encodeURIComponent(id)}/messages?tools=true`)
 
 // Message feedback (👍/👎). Stores the reacted-to (user, assistant) pair for a
 // future feedback agent; survives session deletion. Re-rating upserts.

@@ -259,7 +259,7 @@ export class ConversationSession {
 
   // Resume-history render: hydrate the past turns of a resumed thread so it
   // doesn't open empty. Voice turns carry an audio_url for ▶ replay; text chats
-  // are prose only. Runs alongside the WS connect — the user hasn't sent
+  // their tool steps. Runs alongside the WS connect — the user hasn't sent
   // anything yet, so there's no ordering race with new turns.
   _hydrate() {
     if (!this.resumeId) return

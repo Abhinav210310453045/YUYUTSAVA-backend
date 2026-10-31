@@ -81,7 +81,7 @@ export function alreadyShown(messages, text) {
 }
 
 // A resumed thread's past turns, from the history endpoint. Voice turns carry
-// an audio_url for ▶ replay; text chats are prose only.
+// an audio_url for ▶ replay; text chats carry their tool calls and results.
 export function fromHistory(history, base) {
   return (history?.messages || []).map((m) => ({
     id: nextId(),
@@ -89,7 +89,8 @@ export function fromHistory(history, base) {
     // The verbatim transcript stores the server-composed selection block ahead
     // of what the user typed — strip it so resumed threads match the live view.
     text: m.role === 'user' ? stripSelection(m.text) : m.text || '',
-    events: [],
+    // The steps of the turn, in the same shape the live frames leave them.
+    events: m.events || [],
     // Inline artifact cards made during the turn — rebuilt server-side from the
     // transcript's artifact_create tool results.
     artifacts: m.artifacts || [],

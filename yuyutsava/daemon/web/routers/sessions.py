@@ -20,11 +20,13 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
+from langchain_core.messages import ToolMessage
 
 from yuyutsava.artifacts.events import ARTIFACT_EVENT
 from yuyutsava.conversation.repair import is_internal
 from yuyutsava.core.app_context import AppContext
 from yuyutsava.core.purge import purge_session
+from yuyutsava.core.tool_result import is_tool_error, tool_preview
 from yuyutsava.daemon.web.deps import get_feedback_store, get_session_store, get_visual_store
 from yuyutsava.daemon.web.schemas.session import SessionOut
 from yuyutsava.storage.sessions import (
@@ -34,6 +36,10 @@ from yuyutsava.storage.sessions import (
 logger = logging.getLogger("yuyutsava.daemon.web.routers.sessions")
 
 router = APIRouter(tags=["sessions"])
+
+# A long chat holds hundreds of tool results, and the history loads in one piece.
+_TOOL_TEXT_CHARS = 4000
+_SHORTENED = " …[shortened]"
 
 
 @router.get("/sessions", response_model=list[SessionOut], summary="List persisted sessions")
@@ -105,7 +111,46 @@ def _voice_history(session_id: str, rows: list) -> list[dict]:
     ]
 
 
-def _transcript_history(rows: list) -> list[dict]:
+def _shortened(value: object) -> object:
+    """*value* with any long string cut to the history's limit."""
+    if isinstance(value, str):
+        return value if len(value) <= _TOOL_TEXT_CHARS else value[:_TOOL_TEXT_CHARS] + _SHORTENED
+    if isinstance(value, dict):
+        return {k: _shortened(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_shortened(v) for v in value]
+    return value
+
+
+def _tool_call_events(data: dict) -> list[dict]:
+    """What an assistant message called, in the live ``tool_call`` frame's shape."""
+    return [
+        {
+            "kind": "tool_call",
+            "id": call.get("id"),
+            "name": call.get("name", "?"),
+            "args": _shortened(call.get("args", {})),
+        }
+        for call in data.get("tool_calls") or []
+    ]
+
+
+def _tool_result_event(data: dict) -> dict:
+    """A stored tool result, in the live ``tool_result`` frame's shape."""
+    body = _extract_text(data.get("content", ""))
+    call_id = data.get("tool_call_id") or ""
+    status = "error" if data.get("status") == "error" else "success"
+    return {
+        "kind": "tool_result",
+        "id": call_id,
+        "name": data.get("name") or "tool",
+        "preview": tool_preview(body),
+        "full": _shortened(body),
+        "error": is_tool_error(ToolMessage(body, tool_call_id=call_id, status=status), body),
+    }
+
+
+def _transcript_history(rows: list, *, tools: bool = False) -> list[dict]:
     """A text session's human and assistant prose, with artifacts attached.
 
     Artifacts made by tool calls attach to the assistant prose that FOLLOWS
@@ -113,6 +158,10 @@ def _transcript_history(rows: list) -> list[dict]:
     turn's streaming bubble alongside its final text. When the producing turn
     had no prose, they get a text-less assistant bubble of their own rather
     than being misattributed to a later turn.
+
+    With *tools*, each assistant row also carries the calls it made and their
+    results as ``events``, shaped like the live frames, and a turn of tool calls
+    alone keeps a text-less row, so a reopened chat shows the steps of a live one.
     """
     messages: list[dict] = []
     pending: list[dict] = []
@@ -129,6 +178,8 @@ def _transcript_history(rows: list) -> list[dict]:
                 art = ARTIFACT_EVENT.extract(_extract_text(data.get("content", "")))
                 if art is not None:
                     pending.append(art)
+            if tools and messages and messages[-1]["role"] == "assistant":
+                messages[-1].setdefault("events", []).append(_tool_result_event(data))
             continue
         if m.type not in ("human", "ai"):
             continue  # skip system messages — not chat bubbles
@@ -137,9 +188,12 @@ def _transcript_history(rows: list) -> list[dict]:
         text = _extract_text(data.get("content", ""))
         if m.type == "human" and pending:
             _flush(m.seq, m.created_ts)
-        if not text.strip():
+        calls = _tool_call_events(data) if tools and m.type == "ai" else []
+        if not text.strip() and not calls:
             continue  # tool-call-only ai turns carry no prose
         row = _bubble("user" if m.type == "human" else "assistant", text, m.seq, m.created_ts)
+        if calls:
+            row["events"] = calls
         if m.type == "ai" and pending:
             row["artifacts"] = pending
             pending = []
@@ -173,7 +227,7 @@ def _attach_voice_clips(messages: list[dict], voice_rows: list, session_id: str)
 
 @router.get("/sessions/{session_id}/messages", summary="Conversation history for resume/replay")
 async def get_session_messages(
-    session_id: str, request: Request, store=Depends(get_session_store)
+    session_id: str, request: Request, store=Depends(get_session_store), tools: bool = False
 ) -> dict:
     """Return the ordered conversation turns so a resumed chat re-renders.
 
@@ -181,6 +235,9 @@ async def get_session_messages(
     for assistant turns with a stored clip). Text chats return the human/ai
     messages from the verbatim transcript store. Either way the shape is a flat
     ``messages`` list the UI can map straight onto bubbles.
+
+    ``tools=true`` adds each turn's tool calls and results to text chats; voice
+    sessions keep no tool rows of their own.
     """
     try:
         session = await store.get(session_id)
@@ -194,7 +251,7 @@ async def get_session_messages(
     if session.origin == "voice" and voice_store is not None:
         messages = _voice_history(session_id, await voice_store.list_messages(thread_id))
     elif transcript_store is not None:
-        messages = _transcript_history(await transcript_store.list_messages(thread_id))
+        messages = _transcript_history(await transcript_store.list_messages(thread_id), tools=tools)
         # Best-effort: history renders text-only if the voice surface is
         # unavailable.
         if voice_store is not None:

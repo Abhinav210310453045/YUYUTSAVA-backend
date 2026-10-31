@@ -35,7 +35,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command
 
 from yuyutsava.artifacts.events import ARTIFACT_EVENT
-from yuyutsava.core.tool_result import guard_tool_result, is_tool_error
+from yuyutsava.core.tool_result import guard_tool_result, is_tool_error, tool_preview
 from yuyutsava.llm.tracing import get_callback, trace_metadata
 from yuyutsava.ports.agent import Agent
 from yuyutsava.ports.tool_events import ToolEventRegistry
@@ -366,10 +366,9 @@ def _message_events(m: Any, *, keep_full_payloads: bool) -> list[StreamEvent]:
     safe_body = guard_tool_result(body, tn)
     if safe_body is not body:
         m.content = safe_body
-    preview = safe_body if len(safe_body) <= 600 else safe_body[:600] + " …[truncated]"
     payload: dict = {
         "name": tn,
-        "preview": preview,
+        "preview": tool_preview(safe_body),
         "id": getattr(m, "tool_call_id", None),
         "error": is_tool_error(m, safe_body),
     }

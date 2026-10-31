@@ -136,6 +136,14 @@ def _generic_recovery(tool_name: str) -> list[RecoveryHint]:
     ]
 
 
+_PREVIEW_CHARS = 600
+
+
+def tool_preview(body: str) -> str:
+    """The short form of a tool's output, the same live and in a reopened chat."""
+    return body if len(body) <= _PREVIEW_CHARS else body[:_PREVIEW_CHARS] + " …[truncated]"
+
+
 def is_tool_error(msg: ToolMessage, body: str) -> bool:
     """True when a ToolMessage represents a failure the user should see in red.
 
