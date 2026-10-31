@@ -9,6 +9,21 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- **You can see what agents are doing.** Every tool shows as one line between the
+  agent's words, as it happens: READ, WRITE, WEBSEARCH, RUN and so on, with what it
+  acted on and how it went. A click shows why it ran, what went in and what came
+  out. MCP tools keep their own names. Reopened chats keep their steps
+  (`GET /v1/sessions/{id}/messages?tools=true`).
+- **Questions and permissions open in a popup above the chat box.** Options explain
+  themselves, several questions become tabs, several answers can be picked, and you
+  can always type your own. `tr_ask_user` takes a `questions` list and is always
+  visible to the model. Hiding the popup isn't an answer: the agent keeps waiting
+  and a chip brings it back.
+- **A background task's block in the chat follows the task** and opens into its own
+  words, tools and result, the same view as the Tasks popup. Agents now say what
+  they are doing as they work.
+- `scripts/verify_background_steps.py` reports whether a task's steps arrive while
+  it runs or only at the end.
 - **A crash screen.** If the app itself fails, it offers Reload instead of an empty
   window.
 - **TODOs, Voice, the voice overlay and the setup window** follow your two colours,
@@ -188,6 +203,13 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   ignored, not rejected) and every keyword the watchers pass the SDK.
 
 ### Fixed
+- **A running background task looked empty until it finished.** Its log and progress
+  events read a field the host only fills in when a run ends. They now read the live
+  state, so steps appear as they happen.
+- **An answer given after a daemon restart was lost.** The pre-turn repair took the
+  waiting question for a broken tool call and cancelled it, so the agent asked again.
+- **No JSON on screen.** The bottom strip, task progress lines and ask details no
+  longer fall back to raw JSON.
 - Settings shows each setting's help text, and a switch stored as `1` or `on` no
   longer reads as off.
 - **A finished background task's reply reaches the open chat.** It was written to

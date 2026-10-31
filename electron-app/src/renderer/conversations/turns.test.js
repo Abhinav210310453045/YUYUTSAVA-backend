@@ -43,15 +43,14 @@ describe('groupTurns', () => {
   })
 
   it('gives parallel calls their own results, whatever order those land in', () => {
-    const [turn] = groupTurns([
-      agent('a1', '', [
-        call('tr_read_file', 'a'),
-        call('tr_read_file', 'b'),
-        result('tr_read_file', 'second', 'b'),
-        result('tr_read_file', 'first', 'a'),
-      ]),
-    ])
-    expect(toolsOf(turn).map((t) => t.out)).toEqual(['first', 'second'])
+    const landing = (...results) =>
+      groupTurns([
+        agent('a1', '', [call('tr_read_file', 'a'), call('tr_read_file', 'b'), ...results]),
+      ])
+    const first = result('tr_read_file', 'first', 'a')
+    const second = result('tr_read_file', 'second', 'b')
+    expect(toolsOf(landing(first, second)[0]).map((t) => t.out)).toEqual(['first', 'second'])
+    expect(toolsOf(landing(second, first)[0]).map((t) => t.out)).toEqual(['first', 'second'])
   })
 
   it('pairs by name when an older daemon sends no ids', () => {

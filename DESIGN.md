@@ -137,7 +137,9 @@ Straight sides and small radii: 8–9px on controls, 11px on panels, 14px on art
 
 **Keycap tile.** Every button. Straight sides, with the lower third falling into a heavier bottom lip made by an inset shadow. The gradient must stop well short of the lip colour, or the lip has no edge and the tile just looks shorter. Pressing moves it down 2px and compresses the lip to 1px, in 90ms. Variants are `tile`, `primary` (one per view) and `quiet` (lip on hover, for dense rows). Sizes are 32, 38 and 46.
 
-**Ask card.** One card for every question and permission, in Chat, the Inbox, Tasks and the overlay. Who is asking, the question, then keycap answers. Full detail sits behind Details. Consent choices keep every scope.
+**Tool block.** One row per tool the agent uses, between its words, in the order it happened: an uppercase word in `--mono`, what it acted on, how it went. A click opens WHY, IN and OUT. YUYUTSAVA's own tools get a word from `toolWords.json`; an MCP tool keeps its original name. Runs longer than 5 keep the latest on show. A background task's block follows the task and opens into its words, tools and result.
+
+**Ask card.** One card for every question and permission, in Chat, the Inbox, Tasks and the overlay. In a chat it floats above the box as a popup, and hiding it is not an answer. Who is asking, the question, then keycap answers. Full detail sits behind Details. Consent choices keep every scope.
 
 **Tasks popup.** The same dialog from two doors: the top bar opens it on all chats, a chip in the chat box on that chat.
 
@@ -158,5 +160,6 @@ Don't:
 - Use an AI-star logo anywhere. The model control shows the model's name.
 - Stack same-sized tiles to make a list.
 - Use glyphs or emoji as icons. Icons are Phosphor Bold.
-- Show raw ids, tool names or file paths by default.
+- Show raw ids, tool names or file paths by default. Tool words are the one uppercase label: the owner asked for READ, WEBSEARCH and the rest.
+- Show JSON, anywhere. Structured data goes through `conversations/readable.js`.
 - Use a thick coloured border down one side of a card.

@@ -184,14 +184,18 @@ In the Electron window you should see:
 1. The **Tasks** button shows a count, and a chip such as `1 task running` appears
    in that chat's box. Either one opens the popup: the chip on that chat, the
    top bar on all chats.
-2. In the popup, the task shows what it was asked, how long it has been running
-   and each step in plain words, with the raw detail one click away. **Cancel**
-   stops it.
+2. In the popup, the task shows what it was asked, how long it has been running,
+   what it says as it works and each tool it uses, live, with the detail one click
+   away. Its block in the chat opens into the same view. **Cancel** stops it.
 3. If the task hits an `interrupt()` (for example permission for `tr_write_file`),
    it moves to **Needs you** and the question shows there, in the Inbox and in the
    overlay. Answer it in any of them and the run resumes.
 4. When the task finishes it moves to **Finished** with its full answer, you get a
    focus-aware OS banner, and the reply arrives in the chat that started it.
+
+To check the steps really arrive while a task runs, rather than all at the end, run
+`.venv/bin/python scripts/verify_background_steps.py --port <daemon port>`, then start
+a task with a few steps. It prints each step as it appears, then PASS or FAIL.
 
 ### 3d. The master sees the result on its next turn
 
@@ -303,5 +307,5 @@ The master sees them automatically — there's no extra config on our side.
 * Backend Python: `yuyutsava/async_subagents/` (host, mirror, watcher, cap, remote, session_origin)
 * CLI side: `yuyutsava/cli/async_hitl.py`, `yuyutsava/cli/remote_attach.py`, `yuyutsava/cli/commands/attach.py`
 * Daemon side: `yuyutsava/daemon/cli_remote_channel.py`, `yuyutsava/daemon/web/routers/cli_attach.py`
-* Electron: `electron-app/src/renderer/components/background-tasks/`, modified `proposals/AskCard.jsx`, `hooks/useSSE.jsx`
+* Electron: `electron-app/src/renderer/components/tasks/`, `components/asks/AskCard.jsx`, `hooks/useSSE.jsx`
 * Tests: `test/async_subagents/test_unit.py`; manual end-to-end run: `scripts/async_subagents_e2e.py`

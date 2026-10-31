@@ -23,6 +23,20 @@ export function useFollowOutput(deps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, atBottom])
 
+  // The box changes size too: a popup opening above the composer, a window being
+  // resized. Someone following the output stays with it.
+  const following = useRef(atBottom)
+  following.current = atBottom
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return undefined
+    const stay = new ResizeObserver(() => {
+      if (following.current) el.scrollTop = el.scrollHeight
+    })
+    stay.observe(el)
+    return () => stay.disconnect()
+  }, [])
+
   const jumpToLatest = useCallback(() => {
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight

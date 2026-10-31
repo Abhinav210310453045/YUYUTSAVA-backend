@@ -56,9 +56,10 @@ describe('toolWord', () => {
   })
 
   it('never takes a word from a prefix for an MCP tool', () => {
-    // A server called tr_files must not read as one of ours.
-    expect(toolWord('tr_files__read')).toBe('tr_files__read')
-    expect(toolWord('ws_search__find')).toBe('ws_search__find')
+    // A server whose name starts like a family of ours must not read as one.
+    expect(toolWord('db_main__query')).toBe('db_main__query')
+    expect(toolWord('todo_app__list')).toBe('todo_app__list')
+    expect(toolTarget('db_main__query', { query: 'x', title: 'y' })).toBe('x')
   })
 
   it('follows the backend’s rule for what counts as MCP', () => {

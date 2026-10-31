@@ -187,7 +187,7 @@ chat's, and now includes `thread_id` too.
 |---|---|---|
 | `log` | `text` | one-line status message |
 | `token` | `text` | streaming AI text chunk |
-| `tool_call` | `name`, `args{}` | model called a tool |
+| `tool_call` | `name`, `args{}` | model called a tool (see Tool frames for the socket's extra fields) |
 | `tool_result` | `name`, `preview` | tool returned (preview pre-truncated) |
 | `timeline` | `line`, `cls`, `ts` | structured timeline row; `cls` is a CSS-ish class hint (`event-action`, `event-error`, …) |
 | `http_log` | `method`, `path`, `status`, `duration_ms`, `ts` | daemon HTTP access log (path only, never query strings) |
@@ -334,6 +334,17 @@ lives in a different database file from `llm_usage`, so a joined query would
 work on Postgres only. A row with no matching session keeps its thread id and
 an empty title; calls made outside any conversation appear once under
 `thread_id: ""` with the title `unattributed`.
+
+### Tool frames (`WS /ws/converse`)
+
+`tool_call` carries `name`, `args` and `id`. `tool_result` carries `name`, `preview`,
+`id` (the call it answers), `error` (true when the tool failed) and `full` (the whole
+output). Pair results by `id`: parallel calls can share a name.
+
+`GET /sessions/{id}/messages?tools=true` adds the same events to a text chat's rows
+as `events`, with `kind` set to `tool_call` or `tool_result`. A turn of tool calls
+alone gets a row with empty `text`. Each long text is cut to 4,000 characters, and a
+JSON output stays valid JSON. Without the option the response is plain prose.
 
 ### Live context telemetry (`WS /ws/converse`)
 
