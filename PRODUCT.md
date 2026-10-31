@@ -17,13 +17,14 @@ The two are served by layering, not by two modes. The default view is plain. Tec
 
 ## Product Purpose
 
-YUYUTSAVA is a personal AI agent that runs on the user's own computer. People talk to it by chat or voice, and it works on their files with their tools. It keeps working in the background, remembers them, and leaves behind things they can open again.
+YUYUTSAVA is an AI agent that runs on the user's own computer, or on a company's own server for a whole team. People talk to it by chat or voice, and it works on their files with their tools. It keeps working in the background, remembers them, and leaves behind things they can open again.
 
 Success is someone with no technical background opening the app, understanding what to do, and getting real work done without help.
 
 ## Positioning
 
 - **Runs on your computer.** Local-first: the user's files, tools and data stay on their machine.
+- **Or on your company's server.** A major selling point: the backend can be deployed on any company's server, the desktop app connects to it, and many users share it. The company keeps its data on its own infrastructure.
 - **Remembers you.** It carries what it knows about the user across chat, voice and the board.
 - **Works while you're away.** It runs background tasks and watches files and events without being asked.
 - **Your choice of model.** Any provider or a local model, switched per chat.
@@ -34,6 +35,7 @@ Success is someone with no technical background opening the app, understanding w
 - People move between chat, voice, an inbox of questions the agent is waiting on, a board of todos, a history of conversations, and a library of artifacts the agent has made.
 - Several things happen at once: a background task can run for one chat while the user works in another, and each needs to stay visible without interrupting.
 - The same agent is also used from a terminal CLI, which shares sessions with the app.
+- Two ways to run: everything on one computer, or the desktop app connected to a shared company server. The server may be remote, so the backend's machine is not always the user's machine.
 
 ## Capabilities and Constraints
 
@@ -42,6 +44,7 @@ Success is someone with no technical background opening the app, understanding w
 - Chat messages carry text only for now. File attachments in chat are planned, and the button exists before the backend does.
 - Thinking output is stripped by the server, so it cannot be shown.
 - Some model costs are unknown. An unpriced model is unknown, never free.
+- **Company server, not built yet.** The backend can listen on a network behind one shared bearer token. The desktop app only connects to `127.0.0.1` and sends no token, and no data is separated per user. Screens must not claim this works until it does, and must not assume the backend runs on the user's machine.
 
 ## Brand Commitments
 
