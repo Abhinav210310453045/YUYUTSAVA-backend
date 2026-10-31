@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { fetchText } from '../../../api/client'
 import { blockSrc, bundleSrc, primaryName } from './src'
 import { getPair } from '../../../lib/themeStore'
+import { Alert, Segmented } from '../../ui'
 
 // Phase-7 JSX/HTML sandbox block. Interactive artifacts render inside an iframe
 // with an opaque origin (sandbox="allow-scripts" ONLY — no same-origin, no top
@@ -144,7 +145,13 @@ ${escScript(compiled)}
 </script></body></html>`
 }
 
-export default function SandboxBlock({ attachment, cardId, expanded }) {
+const VIEWS = [
+  { value: 'run', label: 'Preview' },
+  { value: 'source', label: 'Code' },
+]
+
+// `preview` is the thumbnail on the Artifacts page: the page alone, with no controls.
+export default function SandboxBlock({ attachment, cardId, expanded, preview = false }) {
   const [doc, setDoc] = useState(null) // srcDoc — the inlined modes only
   const [source, setSource] = useState(null)
   const [error, setError] = useState(null)
@@ -180,38 +187,28 @@ export default function SandboxBlock({ attachment, cardId, expanded }) {
     }
   }, [src, frameSrc, isJsx])
 
-  if (error) {
+  if (error) return <Alert title="This page could not be opened.">{error}</Alert>
+  if (preview) {
+    if (!frameSrc && doc == null) return null
     return (
-      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--neon-red)' }}>
-        {`> ${error}`}
-      </div>
+      <iframe
+        sandbox="allow-scripts"
+        referrerPolicy="no-referrer"
+        tabIndex={-1}
+        aria-hidden
+        {...(frameSrc ? { src: frameSrc } : { srcDoc: doc })}
+        title={attachment.title || 'artifact preview'}
+      />
     )
   }
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-        {['run', 'source'].map((mode) => (
-          <button
-            key={mode}
-            onClick={() => setShowSource(mode === 'source')}
-            style={{
-              fontSize: 11,
-              padding: '2px 8px',
-              borderRadius: 8,
-              cursor: 'pointer',
-              fontFamily: 'var(--font-mono)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-              background:
-                (mode === 'source') === showSource ? 'rgba(var(--ink-rgb),0.12)' : 'transparent',
-              color: (mode === 'source') === showSource ? 'var(--text-info)' : 'var(--text-dim)',
-              border: `1px solid ${(mode === 'source') === showSource ? 'rgba(var(--ink-rgb),0.25)' : 'var(--border-subtle)'}`,
-            }}
-          >
-            {mode}
-          </button>
-        ))}
-      </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+      <Segmented
+        label="View"
+        options={VIEWS}
+        value={showSource ? 'source' : 'run'}
+        onChange={(view) => setShowSource(view === 'source')}
+      />
       {showSource ? (
         <pre
           style={{
@@ -219,12 +216,9 @@ export default function SandboxBlock({ attachment, cardId, expanded }) {
             padding: '8px 10px',
             maxHeight: expanded ? '78vh' : 280,
             overflow: 'auto',
-            background: 'var(--bg-card)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: 6,
-            fontFamily: 'var(--font-mono)',
-            fontSize: 11,
-            color: 'var(--text-primary)',
+            borderRadius: 10,
+            background: 'var(--surface-1)',
+            font: '400 12px/1.6 var(--mono)',
             whiteSpace: 'pre-wrap',
             wordBreak: 'break-word',
           }}
@@ -232,9 +226,7 @@ export default function SandboxBlock({ attachment, cardId, expanded }) {
           {source == null ? 'loading…' : source}
         </pre>
       ) : !frameSrc && doc == null ? (
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-dim)' }}>
-          loading sandbox…
-        </div>
+        <p style={{ color: 'var(--text-3)' }}>Loading</p>
       ) : (
         <iframe
           sandbox="allow-scripts"
@@ -244,9 +236,9 @@ export default function SandboxBlock({ attachment, cardId, expanded }) {
           style={{
             width: '100%',
             height: expanded ? '78vh' : 280,
-            border: '1px solid var(--border-subtle)',
-            borderRadius: 6,
-            background: 'var(--bg-card)',
+            border: 0,
+            borderRadius: 10,
+            background: 'var(--surface-1)',
           }}
         />
       )}

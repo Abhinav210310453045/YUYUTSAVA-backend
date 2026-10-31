@@ -76,6 +76,19 @@ class _VisualStoreContract:
         rows = await self.store.list_for_thread(self.thread)
         self.assertEqual([r.visual_id for r in rows][:2], [b.visual_id, a.visual_id])
 
+    async def test_list_recent_spans_threads_newest_first(self) -> None:
+        other = f"{self.thread}-other"
+        first = await self.store.save(_result(), self.thread)
+        second = await self.store.save(_result(), other)
+        third = await self.store.save(_result(), self.thread)
+        rows = await self.store.list_recent(limit=50)
+        ids = [r.visual_id for r in rows]
+        self.assertEqual(
+            [i for i in ids if i in {first.visual_id, second.visual_id, third.visual_id}],
+            [third.visual_id, second.visual_id, first.visual_id],
+        )
+        self.assertEqual(len(await self.store.list_recent(limit=1)), 1)
+
     async def test_list_for_thread_isolates_threads(self) -> None:
         await self.store.save(_result(), self.thread)
         await self.store.save(_result(), self.thread + "-other")

@@ -1,90 +1,39 @@
 import React, { useState } from 'react'
-import { visualUrl, deleteVisual, fetchBlob } from '../../api/client'
+import { Check, Copy, DownloadSimple, Trash } from '@phosphor-icons/react'
+import { deleteVisual, fetchBlob, visualUrl } from '../../api/client'
+import { Tile } from '../ui'
+import { copyBlob, saveBlob, slug } from './save'
 
 // Copy / Download / Delete toolbar shared by every artifact surface (the
-// Artifacts gallery cards, the inline chat/voice images, and the full-screen
-// Lightbox). Kept compact and glassy so it reads as an accent, not clutter.
+// Artifacts page, the inline chat/voice images, and the full-screen Lightbox).
 //
 //   • Copy     — puts the image on the clipboard (PNG); falls back to the URL.
 //   • Download — native "save as" dialog, then writes the bytes where you pick.
 //   • Delete   — two-tap confirm, then erases it everywhere the agent saved it
 //                (row + on-disk image). Your downloaded copy is untouched.
 //
-// props: { visual, onDeleted, dark }
+// props: { visual, onDeleted }
 //   visual   = { visual_id, url, kind, title, mime }
 //   onDeleted(visual_id) — parent removes it from its list / closes the zoom.
 
 const EXT_BY_MIME = { 'image/png': 'png', 'image/svg+xml': 'svg', 'image/jpeg': 'jpg' }
+const FLASH_MS = 1500
 
-function slug(s) {
-  return (
-    (s || 'visual')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 48) || 'visual'
-  )
-}
-
-function IconCopy() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect x="9" y="9" width="11" height="11" rx="2" />
-      <path d="M5 15V5a2 2 0 0 1 2-2h10" />
-    </svg>
-  )
-}
-function IconDownload() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M12 3v12" />
-      <path d="M7 10l5 5 5-5" />
-      <path d="M4 20h16" />
-    </svg>
-  )
-}
-function IconTrash() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M4 7h16" />
-      <path d="M9 7V4h6v3" />
-      <path d="M6 7l1 13h10l1-13" />
-    </svg>
-  )
+function useFlash() {
+  const [on, setOn] = useState(false)
+  const flash = () => {
+    setOn(true)
+    setTimeout(() => setOn(false), FLASH_MS)
+  }
+  return [on, flash]
 }
 
-export default function VisualActions({ visual, onDeleted, dark = false }) {
-  const [copied, setCopied] = useState(false)
-  const [saved, setSaved] = useState(false)
+export default function VisualActions({ visual, onDeleted }) {
+  const [copied, flashCopied] = useFlash()
+  const [saved, flashSaved] = useFlash()
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
+  const url = visualUrl(visual.url)
 
   const stop = (e) => {
     e.stopPropagation()
@@ -94,49 +43,20 @@ export default function VisualActions({ visual, onDeleted, dark = false }) {
   const onCopy = async (e) => {
     stop(e)
     try {
-      const blob = await fetchBlob(visualUrl(visual.url))
-      // Chromium's clipboard only reliably writes PNG; for anything else (SVG)
-      // fall through to copying the URL as text.
-      if (blob.type === 'image/png' && window.ClipboardItem) {
-        await navigator.clipboard.write([new window.ClipboardItem({ [blob.type]: blob })])
-      } else {
-        await navigator.clipboard.writeText(visualUrl(visual.url))
-      }
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1400)
+      await copyBlob(await fetchBlob(url), url)
+      flashCopied()
     } catch {
-      try {
-        await navigator.clipboard.writeText(visualUrl(visual.url))
-        setCopied(true)
-        setTimeout(() => setCopied(false), 1400)
-      } catch {
-        /* ignore */
-      }
+      /* clipboard blocked — silently ignore */
     }
   }
 
   const onDownload = async (e) => {
     stop(e)
     try {
-      const blob = await fetchBlob(visualUrl(visual.url))
+      const blob = await fetchBlob(url)
       const ext = EXT_BY_MIME[visual.mime || blob.type] || 'png'
-      const name = `${slug(visual.title || visual.kind)}.${ext}`
-      if (window.electronAPI?.saveFile) {
-        const data = new Uint8Array(await blob.arrayBuffer())
-        const path = await window.electronAPI.saveFile(name, data)
-        if (path) {
-          setSaved(true)
-          setTimeout(() => setSaved(false), 1600)
-        }
-      } else {
-        // Browser dev fallback: trigger a normal download.
-        const a = document.createElement('a')
-        a.href = URL.createObjectURL(blob)
-        a.download = name
-        a.click()
-        URL.revokeObjectURL(a.href)
-        setSaved(true)
-        setTimeout(() => setSaved(false), 1600)
+      if (await saveBlob(blob, `${slug(visual.title || visual.kind, 'visual')}.${ext}`)) {
+        flashSaved()
       }
     } catch {
       /* ignore */
@@ -160,61 +80,24 @@ export default function VisualActions({ visual, onDeleted, dark = false }) {
     }
   }
 
-  const base = {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    height: 26,
-    padding: '0 9px',
-    borderRadius: 8,
-    cursor: 'pointer',
-    fontFamily: 'var(--font-mono)',
-    fontSize: 11,
-    lineHeight: 1,
-    background: dark ? 'rgba(var(--ink-rgb),0.10)' : 'var(--glass-bg)',
-    // Longhands, not the `border` shorthand: the accent below overrides only
-    // the colour, and React cannot remove a longhand cleanly from a shorthand.
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: 'var(--glass-border)',
-    color: 'var(--text-secondary)',
-    transition: 'background 0.15s, color 0.15s, border-color 0.15s',
-  }
-  // `${c}66` appended an alpha to a CSS variable — invalid, so it never applied.
-  const accent = (c) => ({ color: c, borderColor: `color-mix(in srgb, ${c} 40%, transparent)` })
-
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }} onClick={stop}>
-      <button
-        className="tap-pop"
-        title="Copy image"
-        onClick={onCopy}
-        style={{ ...base, ...(copied ? accent('var(--neon-green)') : {}) }}
-      >
-        {copied ? '✓' : <IconCopy />}
-      </button>
-      <button
-        className="tap-pop"
-        title="Download (choose where to save)"
-        onClick={onDownload}
-        style={{ ...base, ...(saved ? accent('var(--neon-cyan)') : {}) }}
-      >
-        {saved ? '✓ saved' : <IconDownload />}
-      </button>
-      <button
-        className="tap-pop"
-        title="Delete everywhere the agent saved it"
-        onClick={onDelete}
+    <div style={{ display: 'flex', flex: 'none', gap: 6 }} onClick={stop}>
+      <Tile variant="quiet" size="s" square aria-label="Copy image" onClick={onCopy}>
+        {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+      </Tile>
+      <Tile variant="quiet" size="s" square aria-label="Download" onClick={onDownload}>
+        {saved ? <Check aria-hidden /> : <DownloadSimple aria-hidden />}
+      </Tile>
+      <Tile
+        variant="quiet"
+        size="s"
+        square={!confirming}
+        aria-label="Delete everywhere the agent saved it"
         disabled={busy}
-        style={{
-          ...base,
-          ...(confirming ? accent('var(--neon-red)') : {}),
-          opacity: busy ? 0.5 : 1,
-        }}
+        onClick={onDelete}
       >
-        {confirming ? 'delete?' : <IconTrash />}
-      </button>
+        {confirming ? 'Delete?' : <Trash aria-hidden />}
+      </Tile>
     </div>
   )
 }

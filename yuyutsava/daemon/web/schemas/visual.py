@@ -11,6 +11,7 @@ from yuyutsava.visuals.store import VisualRecord
 
 class VisualOut(BaseModel):
     visual_id: str
+    thread_id: str
     kind: str
     title: str | None
     mime: str
@@ -21,6 +22,7 @@ class VisualOut(BaseModel):
     def from_record(cls, r: VisualRecord) -> "VisualOut":
         return cls(
             visual_id=r.visual_id,
+            thread_id=r.thread_id,
             kind=r.kind,
             title=r.title,
             mime=r.mime,

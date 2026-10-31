@@ -151,6 +151,14 @@ then resume `GET /v1/stream?task_id=`:
 `404` unknown task. Note: the ring is in-memory — empty after a daemon
 restart and evicted oldest-task-first past 64 tracked tasks.
 
+### Visuals
+
+#### `GET /v1/visuals?limit=200` — rendered visuals from every chat
+
+Newest first, for the Artifacts page. Each has `visual_id`, `thread_id`, `kind`,
+`title`, `mime`, `url` and `created_ts`. `GET /v1/sessions/{id}/visuals` lists one
+chat's, and now includes `thread_id` too.
+
 ### Live stream (SSE)
 
 #### `GET /v1/stream?token=&task_id=&session_id=`

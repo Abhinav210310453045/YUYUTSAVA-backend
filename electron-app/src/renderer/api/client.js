@@ -80,6 +80,7 @@ export const listFeedback = (sessionId = null) =>
 // <img> tag (Artifacts grid + inline chat) points at.
 export const listVisuals = (sessionId) =>
   _json('GET', `/sessions/${encodeURIComponent(sessionId)}/visuals`)
+export const listAllVisuals = (limit = 200) => _json('GET', `/visuals?limit=${limit}`)
 export const visualUrl = (url) => `${_base}${url}`
 // Delete a visual everywhere the agent saved it (DB row + on-disk image). A
 // copy the user downloaded via the Download button lives elsewhere and survives.

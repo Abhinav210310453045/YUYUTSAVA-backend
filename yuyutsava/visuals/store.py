@@ -65,6 +65,10 @@ class VisualStore(ABC):
         """Records for a thread, newest first."""
 
     @abstractmethod
+    async def list_recent(self, *, limit: int = DEFAULT_LIST_LIMIT) -> list[VisualRecord]:
+        """Records from every thread, newest first."""
+
+    @abstractmethod
     async def delete(self, visual_id: str) -> bool:
         """Delete one visual everywhere the agent stored it — the metadata row
         and the image file on disk (``rec.path``). A user's own downloaded copy

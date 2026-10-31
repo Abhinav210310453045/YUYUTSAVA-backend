@@ -190,6 +190,15 @@ class UnifiedVisualStore(VisualStore):
             rows = await cur.fetchall()
         return [_row_to_record(r) for r in rows]
 
+    async def list_recent(self, *, limit: int = DEFAULT_LIST_LIMIT) -> list[VisualRecord]:
+        async with self._d.reading() as conn:
+            cur = await conn.execute(
+                f"{self._select()} ORDER BY created_ts DESC LIMIT {self._d.ph()}",
+                (limit,),
+            )
+            rows = await cur.fetchall()
+        return [_row_to_record(r) for r in rows]
+
     async def _paths_then_delete(self, where: str, params: tuple) -> int:
         """Read paths, delete rows atomically, then unlink the files.
 

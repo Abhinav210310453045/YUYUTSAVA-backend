@@ -53,7 +53,6 @@ export default function Lightbox({ v, onClose, onDeleted }) {
               onDeleted?.(id)
               onClose?.()
             }}
-            dark
           />
         </div>
         <img

@@ -1,9 +1,8 @@
 import React, { useState } from 'react'
 import { visualUrl } from '../../api/client'
-import { kindAccent } from '../artifacts/kinds'
+import '../artifacts/inline.css'
 import Lightbox from '../artifacts/Lightbox'
 import VisualActions from '../artifacts/VisualActions'
-import { alpha } from '../../lib/color'
 
 // Inline rendering of a message's rendered artifacts (charts/diagrams/tables/…)
 // right inside the chat/voice bubble — Claude-Desktop style. Click to zoom.
@@ -19,79 +18,22 @@ export default function MessageImages({ images }) {
   if (shown.length === 0) return null
 
   return (
-    <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 10 }}>
-      {shown.map((img) => {
-        const accent = kindAccent(img.kind)
-        return (
-          <figure
-            key={img.visual_id}
-            className="hover-bulge"
-            style={{
-              margin: 0,
-              borderRadius: 12,
-              overflow: 'hidden',
-              border: `1px solid ${alpha(accent, 27)}`,
-              background: 'var(--bg-deep)',
-              boxShadow: `0 2px 14px rgba(var(--shadow-rgb),0.4)`,
-              '--bulge-glow': `${alpha(accent, 33)}`,
-              animation: 'bubble-pop 0.28s cubic-bezier(0.34,1.56,0.64,1)',
-              maxWidth: 380,
-            }}
-          >
-            <img
-              src={visualUrl(img.url)}
-              alt={img.title || img.kind}
-              loading="lazy"
-              onClick={() => setZoomed(img)}
-              style={{
-                display: 'block',
-                width: '100%',
-                maxHeight: 260,
-                objectFit: 'contain',
-                background: 'var(--bg-deep)',
-                cursor: 'zoom-in',
-              }}
-            />
-            <figcaption
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '6px 10px',
-                borderTop: `1px solid ${alpha(accent, 13)}`,
-              }}
-            >
-              <span
-                style={{
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: 11,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.06em',
-                  color: accent,
-                  border: `1px solid ${alpha(accent, 33)}`,
-                  borderRadius: 6,
-                  padding: '1px 6px',
-                }}
-              >
-                {img.kind}
-              </span>
-              <span
-                style={{
-                  fontSize: 11,
-                  color: 'var(--text-secondary)',
-                  overflow: 'hidden',
-                  whiteSpace: 'nowrap',
-                  textOverflow: 'ellipsis',
-                  flex: 1,
-                }}
-              >
-                {img.title || 'visual'}
-              </span>
-              <VisualActions visual={img} onDeleted={onDeleted} />
-            </figcaption>
-          </figure>
-        )
-      })}
+    <div className="msg-art-list">
+      {shown.map((img) => (
+        <figure key={img.visual_id} className="msg-art">
+          <img
+            data-zoom
+            src={visualUrl(img.url)}
+            alt={img.title || img.kind}
+            loading="lazy"
+            onClick={() => setZoomed(img)}
+          />
+          <figcaption>
+            <span>{img.title || img.kind}</span>
+            <VisualActions visual={img} onDeleted={onDeleted} />
+          </figcaption>
+        </figure>
+      ))}
       <Lightbox v={zoomed} onClose={() => setZoomed(null)} onDeleted={onDeleted} />
     </div>
   )

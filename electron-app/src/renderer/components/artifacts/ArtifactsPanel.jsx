@@ -1,232 +1,176 @@
-import React, { useEffect, useState, useCallback } from 'react'
-import {
-  listSessions,
-  listVisuals,
-  visualUrl,
-  listArtifacts,
-  listAllAttachments,
-} from '../../api/client'
-import { kindAccent, humanAge } from './kinds'
-import { resolveBlock } from '../todos/artifactBlocks'
-import Lightbox from './Lightbox'
-import ArtifactModal from './ArtifactModal'
-import VisualActions from './VisualActions'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { File, Image as ImageIcon, Link, MusicNote, Note, Browser } from '@phosphor-icons/react'
+import { listAllAttachments, listAllVisuals, listArtifacts, listSessions } from '../../api/client'
 import { useNav } from '../../nav/NavProvider'
-import { useViewState, useScrollRestore } from '../../nav/useViewState'
+import { useScrollRestore, useViewState } from '../../nav/useViewState'
+import { PageShell, Row, Section, Segmented } from '../ui'
+import ArtifactModal from './ArtifactModal'
+import ArtifactPreview from './ArtifactPreview'
+import { captionOf, FILTERS, shapeFeed, toFeed } from './feed'
+import VisualActions from './VisualActions'
 import './ArtifactsPanel.css'
 
-// A gallery of everything the agent has produced. Two feeds:
-//   • Visuals (charts/diagrams/tables/…) served from /visuals, session-scoped.
-//   • Artifacts & board files — general artifact_create outputs (/artifacts) and
-//     every TODO card's attachments (/todos/attachments), rendered through the
-//     shared block registry so an interactive HTML/JSX app, a doc, an audio clip
-//     or a code file all show here and open big (ArtifactModal). Global, not
-//     session-scoped, since general artifacts and card files aren't filed under
-//     the visuals' session ids.
-
-const BLOCK_ACCENT = {
-  image: 'var(--text-info)',
-  diagram: 'var(--text-info)',
-  artifact: 'var(--text-info)',
-  link: 'var(--text-lavender)',
-  file: 'var(--ink)',
-  video: 'var(--ink)',
-  audio: 'var(--ink)',
+const POLL_MS = 15000
+const ROW_ICONS = {
+  page: Browser,
+  image: ImageIcon,
+  document: Note,
+  sound: MusicNote,
+  link: Link,
+  file: File,
 }
 
-function VisualCard({ v, onOpen, onDeleted }) {
-  const accent = kindAccent(v.kind)
+const shortDate = (seconds) =>
+  new Date(seconds * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' })
+
+function Tile({ item, caption, onOpen }) {
+  const [w, h] = item.shape
   return (
-    <div className="hover-bulge visual-card" style={{ '--kind': accent }}>
-      <img
-        src={visualUrl(v.url)}
-        alt={v.title || v.kind}
-        loading="lazy"
-        onClick={() => onOpen(v)}
-        title={v.title || v.kind}
-        className="visual-card-image"
-      />
-      <div className="visual-card-caption">
-        <span className="artifact-kind">{v.kind}</span>
-        <span className="artifact-name">{v.title || '—'}</span>
-        <span className="artifact-meta">{humanAge(v.created_ts)}</span>
+    <button
+      type="button"
+      className="art"
+      data-type={item.type}
+      style={{ '--w': w, '--h': h }}
+      onClick={() => onOpen(item)}
+    >
+      <div className="art__view">
+        <ArtifactPreview item={item} />
       </div>
-      <VisualActions visual={v} onDeleted={onDeleted} />
+      <div className="art__cap">
+        <b>{item.title}</b>
+        <span>{caption}</span>
+      </div>
+    </button>
+  )
+}
+
+function Mosaic({ items, titles, onOpen }) {
+  return (
+    <div className="art-grid">
+      {items.map((item) => (
+        <Tile key={item.id} item={item} caption={captionOf(item, titles)} onOpen={onOpen} />
+      ))}
     </div>
   )
 }
 
-// One general artifact or card attachment, rendered by the block the registry
-// resolves for it. `item._cardId` is set for card attachments (so blocks fetch
-// from the card's attachment route); general artifacts carry no cardId and the
-// block resolves bytes from their `url`.
-function ArtifactTile({ item, onExpand }) {
-  const Block = resolveBlock(item)
-  const accent = BLOCK_ACCENT[item.kind] || 'var(--text-info)'
-  const source = item._cardId ? 'TODOs' : 'chat'
-  return (
-    <figure className="artifact-tile" style={{ '--kind': accent }}>
-      <figcaption className="artifact-tile-caption">
-        <span className="artifact-kind">{item.kind}</span>
-        <span className="artifact-name">{item.title || item.mime || 'artifact'}</span>
-        <span
-          className="artifact-meta artifact-meta--source"
-          title={item._cardId ? 'from a TODO card' : 'from chat/voice'}
-        >
-          {source}
-        </span>
-        <span className="artifact-meta">{humanAge(item.created_ts)}</span>
-        <button
-          onClick={() => onExpand(item)}
-          title="open big view"
-          className="artifact-tile-expand"
-        >
-          ⤢
-        </button>
-      </figcaption>
-      <div className="artifact-tile-body">
-        <Block attachment={item} cardId={item._cardId} />
-      </div>
-    </figure>
-  )
+function useFeed() {
+  const [items, setItems] = useState(null)
+  const [titles, setTitles] = useState({})
+
+  const refresh = useCallback(() => {
+    Promise.all([
+      listArtifacts().catch(() => []),
+      listAllAttachments().catch(() => []),
+      listAllVisuals().catch(() => []),
+      listSessions(null, 200).catch(() => []),
+    ]).then(([artifacts, attachments, visuals, sessions]) => {
+      setItems(toFeed({ artifacts, attachments, visuals }))
+      setTitles(Object.fromEntries(sessions.map((s) => [s.thread_id, s.title])))
+    })
+  }, [])
+
+  useEffect(() => {
+    refresh()
+    const timer = setInterval(refresh, POLL_MS)
+    return () => clearInterval(timer)
+  }, [refresh])
+
+  return { items, titles, refresh }
 }
 
-const SectionTitle = ({ children }) => <span className="artifacts-title">{children}</span>
+function summary(count) {
+  if (count === 0) return 'Nothing yet.'
+  return `${count} thing${count === 1 ? '' : 's'} your agents have made for you.`
+}
 
+// Everything agents have made, from any chat or TODO, in one place.
 export default function ArtifactsPanel() {
-  const { params, push, pop } = useNav()
-  const [sessions, setSessions] = useState([])
-  const [sessionId, setSessionId] = useViewState('sessionId', null)
-  const [visuals, setVisuals] = useState([])
-  const [items, setItems] = useState([]) // general artifacts + card attachments
-  const [loading, setLoading] = useState(false)
-  const [loadingItems, setLoadingItems] = useState(false)
-  // Which item is open big is a depth level, so the back arrow closes the
-  // modal exactly like Esc does — and a reload reopens it.
-  const zoomed = params.visualId
-    ? visuals.find((v) => v.visual_id === params.visualId) || null
-    : null
-  const expanded = params.artifactId
-    ? items.find((i) => i.attachment_id === params.artifactId) || null
-    : null
-  const openVisual = useCallback((v) => push({ visualId: v.visual_id }), [push])
-  const openArtifact = useCallback((it) => push({ artifactId: it.attachment_id }), [push])
-  const scrollRef = useScrollRestore(!loadingItems)
+  const { params, push, pop, switchTab } = useNav()
+  const { items, titles, refresh } = useFeed()
+  const [filter, setFilter] = useViewState('filter', 'all')
+  const scrollRef = useScrollRestore(items !== null)
 
-  const onDeleted = useCallback(
-    (visualId) => {
-      setVisuals((cur) => cur.filter((v) => v.visual_id !== visualId))
-      // The lightbox was showing what just got deleted — step back out of it.
-      if (params.visualId === visualId) pop()
-    },
-    [params.visualId, pop],
+  const shown = useMemo(
+    () => (items || []).filter((item) => filter === 'all' || item.type === filter),
+    [items, filter],
   )
+  const { latest, week, earlier } = useMemo(() => shapeFeed(shown), [shown])
 
-  const refreshItems = useCallback(() => {
-    setLoadingItems(true)
-    Promise.all([listArtifacts().catch(() => []), listAllAttachments().catch(() => [])])
-      .then(([arts, atts]) => {
-        const merged = [
-          ...arts.map((a) => ({ ...a })),
-          ...atts.map((a) => ({ ...a, _cardId: a.card_id })),
-        ].sort((x, y) => (y.created_ts || 0) - (x.created_ts || 0))
-        setItems(merged)
-      })
-      .finally(() => setLoadingItems(false))
-  }, [])
-
-  useEffect(() => {
-    listSessions(null, 100)
-      .then((rows) => {
-        setSessions(rows)
-        if (rows.length) setSessionId((cur) => cur || rows[0].id)
-      })
-      .catch(() => {})
-    refreshItems()
-  }, [refreshItems, setSessionId])
-
-  const refresh = useCallback((id) => {
-    if (!id) return
-    setLoading(true)
-    listVisuals(id)
-      .then(setVisuals)
-      .catch(() => setVisuals([]))
-      .finally(() => setLoading(false))
-  }, [])
-
-  useEffect(() => {
-    refresh(sessionId)
-  }, [sessionId, refresh])
+  // Which item is open big is a depth level, so the back arrow closes it exactly
+  // like Esc does, and a reload reopens it.
+  const openId = params.artifactId || params.visualId
+  const open = (items || []).find((item) => item.id === openId) || null
+  const onOpen = useCallback(
+    (item) => push(item.visual ? { visualId: item.id } : { artifactId: item.id }),
+    [push],
+  )
+  const onOpenChat = (threadId) => {
+    pop()
+    switchTab('chat', { resumeId: threadId })
+  }
 
   return (
-    <div className="artifacts">
-      <div className="artifacts-bar">
-        <SectionTitle>Artifacts</SectionTitle>
-      </div>
+    <PageShell
+      wide
+      title="Artifacts"
+      summary={items && summary(items.length)}
+      scrollRef={scrollRef}
+      actions={<Segmented label="Show" options={FILTERS} value={filter} onChange={setFilter} />}
+    >
+      {items && shown.length === 0 && (
+        <p className="ui-empty">
+          {filter === 'all'
+            ? 'Charts, pages and files your agents make will show up here.'
+            : 'Nothing of this kind yet.'}
+        </p>
+      )}
+      {latest.length > 0 && (
+        <Section>
+          <Mosaic items={latest} titles={titles} onOpen={onOpen} />
+        </Section>
+      )}
+      {week.length > 0 && (
+        <Section title="This week">
+          <Mosaic items={week} titles={titles} onOpen={onOpen} />
+        </Section>
+      )}
+      {earlier.length > 0 && (
+        <Section title="Earlier">
+          {earlier.map((item) => {
+            const Icon = ROW_ICONS[item.type]
+            return (
+              <Row
+                key={item.id}
+                icon={<Icon aria-hidden />}
+                title={item.title}
+                detail={captionOf(item, titles)}
+                meta={shortDate(item.created_ts)}
+                onClick={() => onOpen(item)}
+              />
+            )
+          })}
+        </Section>
+      )}
 
-      <div ref={scrollRef} className="artifacts-body">
-        {/* ── general artifacts + board attachments (global) ────────── */}
-        <div className="artifacts-section">
-          <SectionTitle>Documents, interactive & board files</SectionTitle>
-          <button
-            onClick={refreshItems}
-            title="Refresh"
-            className="artifacts-refresh artifacts-refresh--end"
-          >
-            ↻
-          </button>
-        </div>
-        {loadingItems && <div className="artifacts-note">loading…</div>}
-        {!loadingItems && items.length === 0 && (
-          <div className="artifacts-note artifacts-note--empty-items">
-            {'> no documents, interactive artifacts, or board files yet'}
-          </div>
-        )}
-        {!loadingItems && items.length > 0 && (
-          <div className="artifacts-grid artifacts-grid--items">
-            {items.map((it) => (
-              <ArtifactTile key={it.attachment_id} item={it} onExpand={openArtifact} />
-            ))}
-          </div>
-        )}
-
-        {/* ── visuals (session-scoped) ──────────────────────────────── */}
-        <div className="artifacts-section">
-          <SectionTitle>Visuals</SectionTitle>
-          <select
-            value={sessionId || ''}
-            onChange={(e) => setSessionId(e.target.value)}
-            className="artifacts-session"
-          >
-            {sessions.length === 0 && <option value="">no sessions</option>}
-            {sessions.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.workspace.split('/').filter(Boolean).pop() || s.id} · {s.id.slice(0, 8)} ·{' '}
-                {s.origin}
-              </option>
-            ))}
-          </select>
-          <button onClick={() => refresh(sessionId)} title="Refresh" className="artifacts-refresh">
-            ↻
-          </button>
-        </div>
-        {loading && <div className="artifacts-note">loading…</div>}
-        {!loading && visuals.length === 0 && (
-          <div className="artifacts-note artifacts-note--empty-visuals">
-            {'> no visuals yet — ask the agent to chart or diagram something'}
-          </div>
-        )}
-        {!loading && visuals.length > 0 && (
-          <div className="artifacts-grid artifacts-grid--visuals">
-            {visuals.map((v) => (
-              <VisualCard key={v.visual_id} v={v} onOpen={openVisual} onDeleted={onDeleted} />
-            ))}
-          </div>
-        )}
-      </div>
-
-      <Lightbox v={zoomed} onClose={pop} onDeleted={onDeleted} />
-      <ArtifactModal attachment={expanded} cardId={expanded?._cardId} onClose={pop} />
-    </div>
+      <ArtifactModal
+        attachment={open?.record || null}
+        cardId={open?.cardId}
+        caption={open ? captionOf(open, titles) : ''}
+        onClose={pop}
+        onOpenChat={open?.threadId ? () => onOpenChat(open.threadId) : null}
+        actions={
+          open?.visual ? (
+            <VisualActions
+              visual={open.record}
+              onDeleted={() => {
+                pop()
+                refresh()
+              }}
+            />
+          ) : null
+        }
+      />
+    </PageShell>
   )
 }

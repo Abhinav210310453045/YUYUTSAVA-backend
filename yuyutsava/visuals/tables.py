@@ -60,7 +60,7 @@ def render_table(spec: dict[str, Any]) -> RenderResult:
             cell.set_text_props(color=theme.TEXT)
         # highlight is expressed in data coords (0-based); table row 0 is header
         if hl[0] is not None and row == hl[0] + 1 and col == hl[1]:
-            cell.set_facecolor("#1c3a2a")
+            cell.set_facecolor(theme.HIGHLIGHT)
             cell.set_text_props(color=theme.ACCENTS[0], fontweight="bold")
 
     if spec.get("title"):

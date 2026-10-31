@@ -2,7 +2,8 @@
 
 Three surfaces over the same :class:`~yuyutsava.visuals.store.VisualStore`:
 
-  * ``GET /sessions/{id}/visuals``      — list a session's visuals (Artifacts panel)
+  * ``GET /sessions/{id}/visuals``      — list a session's visuals
+  * ``GET /visuals``                    — list every session's visuals (Artifacts page)
   * ``GET /visuals/{visual_id}``        — serve one image by its globally-unique id
   * ``POST /visuals/render``            — render + persist directly (standalone REST use)
 
@@ -17,7 +18,7 @@ import logging
 import os
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from yuyutsava.daemon.web.deps import get_session_store, get_visual_store
@@ -47,6 +48,18 @@ async def list_session_visuals(
         raise HTTPException(status_code=404, detail=f"no session with id {session_id!r}") from exc
     records = await visuals.list_for_thread(session.thread_id)
     return [VisualOut.from_record(r) for r in records]
+
+
+@router.get(
+    "/visuals",
+    response_model=list[VisualOut],
+    summary="List rendered visuals from every session, newest first",
+)
+async def list_recent_visuals(
+    limit: int = Query(200, ge=1, le=1000),
+    visuals=Depends(get_visual_store),
+) -> list[VisualOut]:
+    return [VisualOut.from_record(r) for r in await visuals.list_recent(limit=limit)]
 
 
 @router.get("/visuals/{visual_id}", summary="Serve a rendered visual image")

@@ -1,27 +1,29 @@
-"""Shared dark palette so every visual matches the app's neon UI.
+"""Shared black-and-white palette for every rendered visual.
 
-Colours mirror the renderer's ``globals.css`` custom properties (neon green /
-amber / red / blue on a near-black card). Renderers call :func:`apply_matplotlib`
-once per figure; the diagram/code backends read the hex values directly.
+An image can't follow the app's colour pair, so it uses neutrals that sit on any
+of them. Renderers call :func:`apply_matplotlib` once per figure; the diagram/code
+backends read the hex values directly.
 """
 
 from __future__ import annotations
 
 # Core palette (hex) — kept in one place so charts, tables, code and math agree.
-BG_DEEP = "#0a0e12"
-BG_CARD = "#121820"
-GRID = "#243040"
-TEXT = "#e6edf3"
-TEXT_MUTED = "#8b98a5"
+BG_DEEP = "#0b0b0b"
+BG_CARD = "#141414"
+GRID = "#303030"
+TEXT = "#f2f2f2"
+TEXT_MUTED = "#a3a3a3"
+HIGHLIGHT = "#2c2c2c"
 
-# Neon accents, used in order for multi-series charts.
+# Used in order for multi-series charts. With no hue to tell series apart, each
+# step jumps in lightness, so neighbours in a legend stay distinct.
 ACCENTS = [
-    "#00ff88",  # green
-    "#78a0ff",  # blue
-    "#ffb000",  # amber
-    "#ff3366",  # red
-    "#b47bff",  # violet
-    "#2ee6d6",  # teal
+    "#ffffff",
+    "#7a7a7a",
+    "#c8c8c8",
+    "#555555",
+    "#a0a0a0",
+    "#e4e4e4",
 ]
 
 # Pygments style name for code-to-image (dark, ships with pygments).
@@ -42,3 +44,4 @@ def apply_matplotlib(fig, ax_list) -> None:
         ax.xaxis.label.set_color(TEXT_MUTED)
         ax.yaxis.label.set_color(TEXT_MUTED)
         ax.grid(True, color=GRID, linewidth=0.5, alpha=0.6)
+        ax.set_axisbelow(True)  # white bars would show the grid through them

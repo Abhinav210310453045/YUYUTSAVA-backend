@@ -9,6 +9,10 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- **Artifacts is a mosaic**, not a shelf of tiles: everything agents have made, from
+  any chat or TODO, sized by what it is, grouped by time and labelled with its source
+  chat. Live page previews are capped, and the big view has Copy, Download and Open
+  chat. `GET /v1/visuals` lists rendered visuals across every chat.
 - **History is one timeline** (Today, Yesterday, This week, Earlier) with search and
   filters for typed, voice and terminal chats, in place of three columns.
 - **The Inbox shows one question at a time**, with the rest listed below it. Questions
@@ -90,6 +94,7 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   being written (`cli/render/prose_frame.py`).
 
 ### Changed
+- Rendered charts, tables and timelines are black and white, matching the app.
 - **A new frame for the desktop app.** A sidebar holds navigation, recent chats and
   your name. A top bar holds where you are, Tasks and Voice. Events and logs move
   to a panel along the bottom, folded by default, which opens with `⌘J` and shows
