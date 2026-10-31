@@ -77,7 +77,7 @@ export default function Titlebar({
           textTransform: 'uppercase',
         }}
       >
-        YUYUTSAVA Terminal
+        YUYUTSAVA
       </span>
 
       <span

@@ -2,7 +2,7 @@
 // machine, with the user watching.
 //
 // What ships in the installer is source — `yuyutsava/`, `pyproject.toml`,
-// `uv.lock`, `scripts/` (see electron-builder.config.js `extraResources`). The
+// `uv.lock`, `scripts/` (see electron-builder.js `extraResources`). The
 // `.venv` the daemon runs in has to be made here. Before this existed the app
 // just ran `uv run` against an environment someone was assumed to have built in
 // a terminal, and when that assumption was wrong the ENOENT went to a log
@@ -16,7 +16,8 @@ const { BrowserWindow, dialog } = require('electron')
 const { spawn, spawnSync } = require('child_process')
 const fs = require('fs')
 const path = require('path')
-const { backendRoot, spawnPath } = require('./daemon')
+const { envPython } = require('./backendPaths')
+const { backendRoot, paths, spawnPath } = require('./daemon')
 
 // scripts/install.py exits 3 for "a repair exists, ask the user yourself", and
 // prints the command on a `heal:` line. Consent for anything that touches the
@@ -58,16 +59,10 @@ function hasUv(env) {
   }
 }
 
-function venvPython(root) {
-  return process.platform === 'win32'
-    ? path.join(root, '.venv', 'Scripts', 'python.exe')
-    : path.join(root, '.venv', 'bin', 'python')
-}
-
 // Enough to know whether `uv run` has something to run. Whether that
 // environment matches the lock is the daemon's own start-up check.
-function backendReady(root) {
-  return fs.existsSync(venvPython(root))
+function backendReady(envDir) {
+  return fs.existsSync(envPython(envDir))
 }
 
 // A window that exists before anything else does: plain HTML beside this file,
@@ -215,9 +210,10 @@ function lastProblem(output) {
  */
 async function ensure(parent) {
   const root = backendRoot()
-  const env = { ...process.env, PATH: spawnPath() }
+  const where = paths()
+  const env = { ...process.env, ...where.env, PATH: spawnPath() }
 
-  if (hasUv(env) && backendReady(root)) return { ok: true, skipped: true }
+  if (hasUv(env) && backendReady(where.envDir)) return { ok: true, skipped: true }
 
   if (!fs.existsSync(path.join(root, 'scripts', 'install.py'))) {
     return {
@@ -257,4 +253,4 @@ function nextStep(root) {
   return `Run this in a terminal to see the whole story: python scripts/install.py --doctor (in ${root})`
 }
 
-module.exports = { ensure, backendReady, pinnedPython, hasUv, lastProblem, venvPython }
+module.exports = { ensure, backendReady, pinnedPython, hasUv, lastProblem }

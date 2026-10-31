@@ -172,7 +172,7 @@ async function onReady() {
 
   // First run builds the backend environment before anything asks the daemon to
   // start; every failure on the way is reported, not logged into the void.
-  if (!reachable && daemon.isManaged()) await startup.bringUp(win, port)
+  if (!reachable && daemon.isManaged()) await startup.bringUp(win)
 
   // Keep the tray menu's daemon status accurate, including daemons started or
   // stopped externally (CLI / a prior session). isAlive() also consults the
@@ -247,7 +247,7 @@ app.on('before-quit', async (event) => {
   const w = win || BrowserWindow.getAllWindows()[0]
   const { response } = await dialog.showMessageBox(w || null, {
     type: 'question',
-    title: 'YUYUTSAVA Terminal',
+    title: 'YUYUTSAVA',
     message: 'What should happen to the YUYUTSAVA daemon?',
     detail: 'The daemon is currently running and watching your files.',
     buttons: ['Stop Daemon & Quit', 'Keep Daemon Running', 'Cancel'],

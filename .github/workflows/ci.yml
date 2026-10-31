@@ -190,6 +190,15 @@ jobs:
         working-directory: electron-app
         run: npm run build
 
+      # With no config found, electron-builder still succeeds, and the app has no
+      # backend inside. So package it and look.
+      - name: Package, and check the backend is inside
+        working-directory: electron-app
+        run: |
+          npx electron-builder --dir
+          test -f dist/app/linux-unpacked/resources/backend/pyproject.toml
+          test -f dist/app/linux-unpacked/resources/backend/.python-version
+
   hygiene:
     name: Repo hygiene
     runs-on: ubuntu-latest

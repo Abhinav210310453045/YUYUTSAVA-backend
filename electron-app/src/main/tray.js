@@ -27,7 +27,7 @@ function init(win, daemonModule) {
   }
 
   _tray = new Tray(icon)
-  _tray.setToolTip('YUYUTSAVA Terminal')
+  _tray.setToolTip('YUYUTSAVA')
   _daemonRunning = _daemon ? _daemon.isRunning() : false
   refreshMenu()
 
@@ -146,7 +146,7 @@ function setBadge(n) {
     app.dock.setBadge(n > 0 ? String(n) : '')
   }
   if (_tray) {
-    _tray.setToolTip(`YUYUTSAVA Terminal${n > 0 ? ` — ${n} pending` : ''}`)
+    _tray.setToolTip(`YUYUTSAVA${n > 0 ? ` — ${n} pending` : ''}`)
   }
 }
 

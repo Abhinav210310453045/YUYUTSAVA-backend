@@ -214,7 +214,7 @@ How capability grows "for any system without duplication":
 - **TTS fallback**: `io/tts.py` `tts_from_env` — darwin→`say`, win32→`pyttsx3`/SAPI,
   else Piper; keeps zero-config voice on Windows.
 - **Electron packaging**: add `win:` (nsis + portable, x64/arm64) + `.ico` to
-  `electron-app/electron-builder.config.js`; main process already `isPosix`-guarded; verify
+  `electron-app/electron-builder.js`; main process already `isPosix`-guarded; verify
   `_spawnPath` covers Windows `uv` locations.
 - Windows daemon spawn in `daemon/main.py` `_open_electron_when_ready` via
   `platform.process.spawn_detached`.

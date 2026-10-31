@@ -142,6 +142,14 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   ignored, not rejected) and every keyword the watchers pass the SDK.
 
 ### Fixed
+- **`npm run dist` builds an app that starts.** electron-builder never read its
+  config, because the file had a name it does not look for, so a packaged app had
+  no backend, icons or targets inside it. The config is now `electron-builder.js`.
+  A packaged app also keeps its Python environment, workspace and working files
+  in the user's data folder rather than inside the installed app, where an update
+  would have wiped them. A test and a CI step check the backend is in the build.
+- **The first launch just starts.** The app no longer asks whether to start the
+  daemon. It is called YUYUTSAVA everywhere, without "Terminal".
 - **The langgraph-api notice no longer says `pip install -U`.** That moves one
   package off `uv.lock` and cannot reach a supported minor on its own. It now
   says to upgrade through the lock; CONTRIBUTING.md has the commands.

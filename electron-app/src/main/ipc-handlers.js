@@ -92,7 +92,7 @@ function register(win) {
     if (!started.ok) {
       await dialog.showMessageBox(win, {
         type: 'error',
-        title: 'YUYUTSAVA Terminal',
+        title: 'YUYUTSAVA',
         message: started.problem,
         detail: [started.fix, started.detail].filter(Boolean).join('\n\n'),
         buttons: ['OK'],

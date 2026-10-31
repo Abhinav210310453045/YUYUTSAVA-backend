@@ -1,12 +1,12 @@
 module.exports = {
   appId: 'com.yuyutsava.terminal',
-  productName: 'YUYUTSAVA Terminal',
+  productName: 'YUYUTSAVA',
   directories: {
     output: 'dist/app',
     buildResources: 'assets',
   },
   mac: {
-    category: 'public.app-category.developer-tools',
+    category: 'public.app-category.productivity',
     target: [{ target: 'dmg', arch: ['arm64', 'x64'] }],
     icon: 'assets/icon.icns',
     darkModeSupport: true,

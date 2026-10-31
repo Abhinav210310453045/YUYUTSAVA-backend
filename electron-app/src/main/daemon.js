@@ -4,6 +4,7 @@ const http = require('http')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
+const { backendPaths } = require('./backendPaths')
 const { readSettings } = require('./settings')
 const { DEFAULT_DAEMON_PORT, daemonUrl } = require('./config')
 
@@ -114,7 +115,7 @@ function _log(line) {
 //   • Dev checkout: this file is <root>/electron-app/src/main/daemon.js, so the
 //     backend is three levels up.
 //   • Packaged app: the backend is bundled to resources/backend (see
-//     electron-builder.config.js `extraResources`); __dirname is inside the
+//     electron-builder.js `extraResources`); __dirname is inside the
 //     asar, three levels up is NOT the backend, and process.cwd() (Start-Menu
 //     launch) is often System32 — so neither of those can be trusted.
 // This is the P0 fix for the packaged Windows/macOS app: without it `uv run`
@@ -122,6 +123,17 @@ function _log(line) {
 function backendRoot() {
   if (app && app.isPackaged) return path.join(process.resourcesPath, 'backend')
   return path.resolve(__dirname, '../../..')
+}
+
+// This run's environment folder, workspace and the variables that point the
+// backend at them. main/setup.js builds the environment from the same answer.
+function paths() {
+  const packaged = !!(app && app.isPackaged)
+  return backendPaths({
+    packaged,
+    root: backendRoot(),
+    userData: packaged ? app.getPath('userData') : '',
+  })
 }
 
 // PATH that finds `uv` regardless of how Electron was launched (shell vs Dock/
@@ -193,15 +205,22 @@ async function start(workspacePath) {
   // so it can't block the new daemon's singleton lock or fool the guard above.
   _unlinkStaleFiles()
 
-  // `uv run` MUST start in the backend dir (has pyproject.toml). The agent
-  // workspace (--workspace) can be a caller-chosen dir in a dev checkout, but a
-  // packaged launch passes process.cwd() (System32 on Windows), which is not a
-  // usable workspace — fall back to the backend root there.
+  // `uv run` is told where the project is (pyproject.toml) rather than started
+  // there, because a packaged app's working directory must stay out of the
+  // installed app. The agent workspace (--workspace) can be a caller-chosen dir
+  // in a dev checkout, but a packaged launch passes process.cwd() (System32 on
+  // Windows), which is not a usable workspace — it gets its own folder in the
+  // user's data instead.
   const codeRoot = backendRoot()
   const packaged = !!(app && app.isPackaged)
-  const workspace = !packaged && workspacePath ? workspacePath : codeRoot
+  const where = paths()
+  const workspace = !packaged && workspacePath ? workspacePath : where.workspace
+  if (packaged) {
+    fs.mkdirSync(workspace, { recursive: true })
+    fs.mkdirSync(where.cwd, { recursive: true })
+  }
   const settings = readSettings()
-  const env = { ...process.env, ...Object.fromEntries(Object.entries(settings)) }
+  const env = { ...process.env, ...Object.fromEntries(Object.entries(settings)), ...where.env }
   env.PATH = _spawnPath()
 
   // detached:true puts the child in its own process group on POSIX so we can
@@ -209,9 +228,10 @@ async function start(workspacePath) {
   // Without this, SIGTERM reaches `uv` but not the python process it spawns.
   // (Windows has no process groups; _killGroup uses taskkill /T instead.)
   const isPosix = process.platform !== 'win32'
-  _proc = spawn('uv', ['run', 'yuyutsava', 'daemon', '--no-app', '--workspace', workspace], {
+  const command = ['run', '--project', codeRoot, 'yuyutsava', 'daemon', '--no-app']
+  _proc = spawn('uv', [...command, '--workspace', workspace], {
     env,
-    cwd: codeRoot,
+    cwd: where.cwd,
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: isPosix,
   })
@@ -394,6 +414,7 @@ module.exports = {
   // main/setup.js builds the backend environment in the same place, and has to
   // find uv the same way this does.
   backendRoot,
+  paths,
   spawnPath: _spawnPath,
   isRestarting,
   isRunning,

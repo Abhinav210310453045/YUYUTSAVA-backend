@@ -62,7 +62,7 @@ export default [
 
   // Main process, preload, launch script and build config: CommonJS under Node.
   {
-    files: ['src/main/**/*.js', 'scripts/**/*.js', 'electron-builder.config.js'],
+    files: ['src/main/**/*.js', 'scripts/**/*.js', 'electron-builder.js'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'commonjs',

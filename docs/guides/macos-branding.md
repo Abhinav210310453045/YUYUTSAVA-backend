@@ -26,9 +26,9 @@ dev. **The packaging step is what makes the name stick.**
 - `app.setName('YUYUTSAVA')` is called before `app.whenReady()` —
   [electron-app/src/main/index.js:2](../../electron-app/src/main/index.js#L2).
 - Packager is fully configured —
-  [electron-app/electron-builder.config.js](../../electron-app/electron-builder.config.js):
+  [electron-app/electron-builder.js](../../electron-app/electron-builder.js):
   - `appId: 'com.yuyutsava.terminal'`
-  - `productName: 'YUYUTSAVA Terminal'`
+  - `productName: 'YUYUTSAVA'`
   - `mac.icon: 'assets/icon.icns'`
 - `package.json` has top-level `productName: "YUYUTSAVA"` and a `dist` script:
   `vite build && electron-builder`.
@@ -40,14 +40,14 @@ dev. **The packaging step is what makes the name stick.**
 cd electron-app
 npm run dist        # → vite build && electron-builder, output in dist/app/
 ```
-Launch the produced `dist/app/**/YUYUTSAVA Terminal.app`. The dock tooltip and
-Finder name will read **"YUYUTSAVA Terminal"** (from `productName`). No further
+Launch the produced `dist/app/**/YUYUTSAVA.app`. The dock tooltip and
+Finder name will read **"YUYUTSAVA"** (from `productName`). No further
 plist hacking is needed for packaged builds — electron-builder writes the
 Info.plist correctly.
 
-> Decide the exact name: `productName` is currently `"YUYUTSAVA Terminal"` in
-> electron-builder.config.js but `"YUYUTSAVA"` in package.json. Pick one and make
-> them consistent so the dock/Finder/menu-bar all match.
+> Keep the config file named `electron-builder.js`. electron-builder only looks
+> for that name, and with no config it still builds, silently, an app with no
+> backend inside. `src/main/backendPaths.test.js` and CI both check for this.
 
 ### 2. Add a custom application menu (menu-bar label)
 The bold app menu next to the Apple logo comes from the **application menu**, not
@@ -100,6 +100,6 @@ unaffected.
 | Concern | File |
 |---|---|
 | Runtime app name | [electron-app/src/main/index.js](../../electron-app/src/main/index.js) (`app.setName`) |
-| Packaged name / appId / icon | [electron-app/electron-builder.config.js](../../electron-app/electron-builder.config.js) |
+| Packaged name / appId / icon | [electron-app/electron-builder.js](../../electron-app/electron-builder.js) |
 | Dev-mode dock workaround | [electron-app/scripts/launch-electron.js](../../electron-app/scripts/launch-electron.js) |
 | Build command | `npm run dist` (in `electron-app/`) |
