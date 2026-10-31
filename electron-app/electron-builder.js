@@ -43,6 +43,9 @@ module.exports = {
         'README.md',
         'LICENSE',
         'NOTICE',
+        // Whatever this checkout has compiled. The app compiles its own, elsewhere.
+        '!**/__pycache__/**',
+        '!**/*.pyc',
       ],
     },
   ],

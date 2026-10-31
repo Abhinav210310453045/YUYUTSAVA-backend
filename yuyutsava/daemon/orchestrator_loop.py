@@ -592,7 +592,7 @@ class OrchestratorLoop:
         await self._channels.post_event(
             ChannelEvent(
                 payload=TimelinePayload(
-                    line=f"orchestrator: {final_text[:120]}",
+                    line=f"Replied: {final_text[:120]}",
                     cls="event-action",
                 ),
                 task_id=task_id or None,

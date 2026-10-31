@@ -60,6 +60,13 @@ describe('electron-builder config', () => {
     )
   })
 
+  it('leaves out what this checkout has compiled', async () => {
+    const found = await lookup(path.resolve(__dirname, '..', '..'))
+    expect(found?.result.extraResources[0].filter).toEqual(
+      expect.arrayContaining(['!**/__pycache__/**', '!**/*.pyc']),
+    )
+  })
+
   it('finds nothing in a folder with no config, so the check above can fail', async () => {
     const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'yy-builder-'))
     try {
