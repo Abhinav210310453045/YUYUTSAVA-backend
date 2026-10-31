@@ -18,7 +18,7 @@ export default function DiagramBlock({ attachment, cardId, expanded }) {
         maxHeight: expanded ? '82vh' : 260,
         objectFit: 'contain',
         borderRadius: 6,
-        background: '#fff', // Kroki/mpl output assumes a light canvas
+        background: '#fff', // colour-ok: Kroki/mpl output assumes a light canvas
       }}
     />
   )

@@ -174,9 +174,9 @@ export default function TodoCardView({ cardId }) {
                 color: 'var(--neon-red)',
                 margin: '12px 24px',
                 padding: '6px 10px',
-                border: '1px solid rgba(255,51,102,0.25)',
+                border: '1px solid rgba(var(--danger-rgb),0.25)',
                 borderRadius: 6,
-                background: 'rgba(255,51,102,0.05)',
+                background: 'rgba(var(--danger-rgb),0.05)',
               }}
             >
               {`> card: ${error}`}

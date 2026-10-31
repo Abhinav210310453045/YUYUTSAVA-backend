@@ -43,7 +43,7 @@ export default function DownloadTile({ attachment, cardId }) {
         >
           {name}
         </div>
-        <div style={{ color: 'var(--text-dim)', fontSize: 10 }}>
+        <div style={{ color: 'var(--text-dim)', fontSize: 11 }}>
           {attachment.kind}
           {attachment.mime ? ` · ${attachment.mime}` : ''}
           {size ? ` · ${size}` : ''}
@@ -53,7 +53,7 @@ export default function DownloadTile({ attachment, cardId }) {
         href={blockSrc(attachment, cardId, { download: true })}
         download
         style={{
-          fontSize: 10,
+          fontSize: 11,
           padding: '3px 9px',
           color: 'var(--neon-green)',
           border: '1px solid rgba(var(--accent-rgb),0.25)',

@@ -8,7 +8,7 @@ export const NOTE_DND = 'application/x-yy-note'
 
 export const btnStyle = (color, borderColor) => ({
   ...mono,
-  fontSize: 10,
+  fontSize: 11,
   padding: '3px 9px',
   background: 'transparent',
   color,

@@ -9,7 +9,6 @@
   flex-direction: column;
   gap: 10px;
   box-shadow: var(--shadow-card);
-  backdrop-filter: blur(8px);
   /* The card pulses while it waits. (It used to also name card-enter, but the
      pulse's longhands overrode it, so it never ran; this is what rendered.) */
   animation: neon-pulse 3s ease-in-out infinite;
@@ -29,10 +28,10 @@
 
 .proposal-agent {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--neon-cyan);
-  background: rgba(0, 212, 255, 0.08);
-  border: 1px solid rgba(0, 212, 255, 0.2);
+  background: rgba(var(--ink-rgb), 0.08);
+  border: 1px solid rgba(var(--ink-rgb), 0.2);
   border-radius: 3px;
   padding: 2px 6px;
   text-transform: uppercase;
@@ -41,23 +40,23 @@
 
 .proposal-topic {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
   font-family: var(--font-mono);
 }
 
 .proposal-path {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-secondary);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(var(--ink-rgb), 0.04);
+  border: 1px solid rgba(var(--ink-rgb), 0.08);
   border-radius: 3px;
   padding: 2px 6px;
 }
 
 .proposal-session {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-dim);
 }
 
@@ -79,7 +78,6 @@
 
 .proposal-dot--on {
   background: var(--neon-green);
-  box-shadow: 0 0 4px var(--neon-green);
 }
 
 .proposal-summary {
@@ -89,7 +87,7 @@
 }
 
 .proposal-label {
-  font-size: 9px;
+  font-size: 11px;
   font-family: var(--font-mono);
   color: var(--text-muted);
   text-transform: uppercase;
@@ -102,7 +100,7 @@
   font-size: 12px;
   line-height: 1.6;
   color: var(--text-code);
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(var(--shadow-rgb), 0.4);
   border: 1px solid rgba(var(--accent-rgb), 0.1);
   border-radius: 4px;
   padding: 8px 10px;
@@ -121,7 +119,7 @@
   font-size: 12px;
   line-height: 1.6;
   color: var(--text-code);
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(var(--shadow-rgb), 0.4);
   border: 1px solid var(--border-focus);
   border-radius: 4px;
   padding: 8px 10px;
@@ -145,7 +143,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-muted);
   font-family: var(--font-mono);
 }
@@ -165,7 +163,7 @@
 }
 
 .proposal-btn--small {
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .proposal-btn--approve {
@@ -176,20 +174,20 @@
 
 .proposal-btn--remember {
   color: var(--neon-cyan);
-  border-color: rgba(0, 212, 255, 0.3);
-  background: rgba(0, 212, 255, 0.06);
+  border-color: rgba(var(--ink-rgb), 0.3);
+  background: rgba(var(--ink-rgb), 0.06);
 }
 
 .proposal-btn--modify {
   color: var(--neon-purple);
-  border-color: rgba(139, 92, 246, 0.3);
-  background: rgba(139, 92, 246, 0.06);
+  border-color: rgba(var(--ink-rgb), 0.3);
+  background: rgba(var(--ink-rgb), 0.06);
 }
 
 .proposal-btn--skip {
   color: var(--neon-red);
-  border-color: rgba(255, 51, 102, 0.3);
-  background: rgba(255, 51, 102, 0.06);
+  border-color: rgba(var(--danger-rgb), 0.3);
+  background: rgba(var(--danger-rgb), 0.06);
 }
 
 /* Forget and Cancel keep the button's own background */

@@ -17,7 +17,7 @@ const ATT_MIN = 180
 
 const btnStyle = (color, borderColor) => ({
   ...mono,
-  fontSize: 10,
+  fontSize: 11,
   padding: '3px 9px',
   background: 'transparent',
   color,
@@ -28,16 +28,20 @@ const btnStyle = (color, borderColor) => ({
 
 // Per-kind badge tint — image/diagram lean blue (visual), link violet.
 const KIND_COLOR = {
-  image: { fg: 'var(--text-info)', bg: 'rgba(120,160,255,0.12)', border: 'rgba(120,160,255,0.25)' },
+  image: {
+    fg: 'var(--text-info)',
+    bg: 'rgba(var(--ink-rgb),0.12)',
+    border: 'rgba(var(--ink-rgb),0.25)',
+  },
   diagram: {
     fg: 'var(--text-info)',
-    bg: 'rgba(120,160,255,0.12)',
-    border: 'rgba(120,160,255,0.25)',
+    bg: 'rgba(var(--ink-rgb),0.12)',
+    border: 'rgba(var(--ink-rgb),0.25)',
   },
   link: {
     fg: 'var(--text-lavender)',
-    bg: 'rgba(167,139,250,0.12)',
-    border: 'rgba(167,139,250,0.25)',
+    bg: 'rgba(var(--ink-rgb),0.12)',
+    border: 'rgba(var(--ink-rgb),0.25)',
   },
 }
 const KIND_NEUTRAL = { fg: 'var(--text-muted)', bg: 'transparent', border: 'var(--border-card)' }
@@ -67,7 +71,7 @@ function AttachmentTile({ attachment, cardId, onDeleted, onExpand }) {
   return (
     <div
       style={{
-        background: 'var(--bg-elevated, #1a1a2e)',
+        background: 'var(--bg-elevated)',
         border: '1px solid var(--border-card)',
         borderRadius: 8,
         padding: '10px 12px',
@@ -82,7 +86,7 @@ function AttachmentTile({ attachment, cardId, onDeleted, onExpand }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span
           style={{
-            fontSize: 9,
+            fontSize: 11,
             padding: '1px 6px',
             borderRadius: 8,
             background: kind.bg,
@@ -98,12 +102,12 @@ function AttachmentTile({ attachment, cardId, onDeleted, onExpand }) {
           <span
             title={`attached on objective “${onObjective}”`}
             style={{
-              fontSize: 9,
+              fontSize: 11,
               padding: '1px 6px',
               borderRadius: 8,
-              background: 'rgba(167,139,250,0.10)',
+              background: 'rgba(var(--ink-rgb),0.10)',
               color: 'var(--text-lavender)',
-              border: '1px solid rgba(167,139,250,0.25)',
+              border: '1px solid rgba(var(--ink-rgb),0.25)',
               maxWidth: 120,
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -118,7 +122,7 @@ function AttachmentTile({ attachment, cardId, onDeleted, onExpand }) {
             flex: 1,
             minWidth: 0,
             color: 'var(--text-muted)',
-            fontSize: 10,
+            fontSize: 11,
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
@@ -126,20 +130,20 @@ function AttachmentTile({ attachment, cardId, onDeleted, onExpand }) {
         >
           {attachment.title || ''}
         </span>
-        <span style={{ color: 'var(--text-dim)', fontSize: 10, whiteSpace: 'nowrap' }}>
+        <span style={{ color: 'var(--text-dim)', fontSize: 11, whiteSpace: 'nowrap' }}>
           {humanAge(attachment.created_ts)}
         </span>
         <button
           onClick={() => onExpand?.(attachment)}
           title="open big view"
-          style={btnStyle('var(--text-info)', 'rgba(120,160,255,0.3)')}
+          style={btnStyle('var(--text-info)', 'rgba(var(--ink-rgb),0.3)')}
         >
           ⤢
         </button>
         <button
           onClick={onDelete}
           disabled={busy}
-          style={btnStyle('var(--neon-red)', 'rgba(255,51,102,0.25)')}
+          style={btnStyle('var(--neon-red)', 'rgba(var(--danger-rgb),0.25)')}
         >
           {busy ? '...' : 'Delete'}
         </button>
@@ -233,7 +237,7 @@ export default function AttachmentsDrawer({
           <span
             style={{
               ...mono,
-              fontSize: 10,
+              fontSize: 11,
               color: 'var(--neon-green)',
               background: 'rgba(var(--accent-rgb),0.08)',
               border: '1px solid rgba(var(--accent-rgb),0.2)',
@@ -245,10 +249,10 @@ export default function AttachmentsDrawer({
           </span>
         )}
         {uploading > 0 && (
-          <span style={{ ...mono, fontSize: 10, color: 'var(--neon-amber)' }}>uploading…</span>
+          <span style={{ ...mono, fontSize: 11, color: 'var(--neon-amber)' }}>uploading…</span>
         )}
         <span style={{ flex: 1 }} />
-        <span style={{ ...mono, fontSize: 9, color: 'var(--text-dim)' }}>
+        <span style={{ ...mono, fontSize: 11, color: 'var(--text-dim)' }}>
           drop files anywhere on the board — onto an objective to tag it
         </span>
         <input
@@ -269,7 +273,7 @@ export default function AttachmentsDrawer({
           disabled={uploading > 0}
           style={{
             ...mono,
-            fontSize: 10,
+            fontSize: 11,
             padding: '3px 10px',
             background: 'rgba(var(--accent-rgb),0.08)',
             color: 'var(--neon-green)',

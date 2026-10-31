@@ -7,28 +7,28 @@ import React from 'react'
 // glow) so board cards read like the rest of the app's card surfaces.
 export const STATUS_ACCENT = {
   inbox: {
-    bar: '#7aa2ff',
-    border: 'rgba(120, 160, 255, 0.34)',
-    glow: 'rgba(120, 160, 255, 0.12)',
-    hover: 'rgba(120, 160, 255, 0.32)',
+    bar: 'var(--ink)',
+    border: 'rgba(var(--ink-rgb), 0.34)',
+    glow: 'rgba(var(--ink-rgb), 0.12)',
+    hover: 'rgba(var(--ink-rgb), 0.32)',
   },
   active: {
-    bar: '#00ff88',
-    border: 'rgba(0, 255, 136, 0.30)',
-    glow: 'rgba(0, 255, 136, 0.10)',
-    hover: 'rgba(0, 255, 136, 0.28)',
+    bar: 'var(--ink)',
+    border: 'rgba(var(--ink-rgb), 0.30)',
+    glow: 'rgba(var(--ink-rgb), 0.10)',
+    hover: 'rgba(var(--ink-rgb), 0.28)',
   },
   done: {
-    bar: '#facc15',
-    border: 'rgba(250, 204, 21, 0.30)',
-    glow: 'rgba(250, 204, 21, 0.10)',
-    hover: 'rgba(250, 204, 21, 0.28)',
+    bar: 'var(--danger)',
+    border: 'rgba(var(--danger-rgb), 0.30)',
+    glow: 'rgba(var(--danger-rgb), 0.10)',
+    hover: 'rgba(var(--danger-rgb), 0.28)',
   },
   archived: {
-    bar: '#8888a0',
-    border: 'rgba(136, 136, 160, 0.30)',
-    glow: 'rgba(136, 136, 160, 0.10)',
-    hover: 'rgba(136, 136, 160, 0.28)',
+    bar: 'var(--ink)',
+    border: 'rgba(var(--ink-rgb), 0.30)',
+    glow: 'rgba(var(--ink-rgb), 0.10)',
+    hover: 'rgba(var(--ink-rgb), 0.28)',
   },
 }
 
@@ -39,40 +39,40 @@ export const PHASES = ['thinking', 'planning', 'doing', 'completed', 'blocked', 
 
 export const PHASE_ACCENT = {
   thinking: {
-    bar: '#c4b5fd',
-    border: 'rgba(167, 139, 250, 0.34)',
-    glow: 'rgba(167, 139, 250, 0.12)',
-    hover: 'rgba(167, 139, 250, 0.32)',
+    bar: 'var(--ink)',
+    border: 'rgba(var(--ink-rgb), 0.34)',
+    glow: 'rgba(var(--ink-rgb), 0.12)',
+    hover: 'rgba(var(--ink-rgb), 0.32)',
   },
   planning: {
-    bar: '#7aa2ff',
-    border: 'rgba(120, 160, 255, 0.34)',
-    glow: 'rgba(120, 160, 255, 0.12)',
-    hover: 'rgba(120, 160, 255, 0.32)',
+    bar: 'var(--ink)',
+    border: 'rgba(var(--ink-rgb), 0.34)',
+    glow: 'rgba(var(--ink-rgb), 0.12)',
+    hover: 'rgba(var(--ink-rgb), 0.32)',
   },
   doing: {
-    bar: '#fbbf24',
-    border: 'rgba(251, 191, 36, 0.34)',
-    glow: 'rgba(251, 191, 36, 0.12)',
-    hover: 'rgba(251, 191, 36, 0.32)',
+    bar: 'var(--danger)',
+    border: 'rgba(var(--danger-rgb), 0.34)',
+    glow: 'rgba(var(--danger-rgb), 0.12)',
+    hover: 'rgba(var(--danger-rgb), 0.32)',
   },
   completed: {
-    bar: '#00ff88',
-    border: 'rgba(0, 255, 136, 0.30)',
-    glow: 'rgba(0, 255, 136, 0.10)',
-    hover: 'rgba(0, 255, 136, 0.28)',
+    bar: 'var(--ink)',
+    border: 'rgba(var(--ink-rgb), 0.30)',
+    glow: 'rgba(var(--ink-rgb), 0.10)',
+    hover: 'rgba(var(--ink-rgb), 0.28)',
   },
   blocked: {
-    bar: '#ff5c7a',
-    border: 'rgba(255, 92, 122, 0.34)',
-    glow: 'rgba(255, 92, 122, 0.12)',
-    hover: 'rgba(255, 92, 122, 0.32)',
+    bar: 'var(--danger)',
+    border: 'rgba(var(--danger-rgb), 0.34)',
+    glow: 'rgba(var(--danger-rgb), 0.12)',
+    hover: 'rgba(var(--danger-rgb), 0.32)',
   },
   abandoned: {
-    bar: '#8888a0',
-    border: 'rgba(136, 136, 160, 0.30)',
-    glow: 'rgba(136, 136, 160, 0.10)',
-    hover: 'rgba(136, 136, 160, 0.28)',
+    bar: 'var(--ink)',
+    border: 'rgba(var(--ink-rgb), 0.30)',
+    glow: 'rgba(var(--ink-rgb), 0.10)',
+    hover: 'rgba(var(--ink-rgb), 0.28)',
   },
 }
 
@@ -93,12 +93,12 @@ export function TagChips({ tags }) {
           key={t}
           style={{
             fontFamily: 'var(--font-mono)',
-            fontSize: 9,
+            fontSize: 11,
             padding: '1px 6px',
             borderRadius: 8,
-            background: 'rgba(120, 160, 255, 0.12)',
-            color: '#9bb8ff',
-            border: '1px solid rgba(120, 160, 255, 0.25)',
+            background: 'rgba(var(--ink-rgb), 0.12)',
+            color: 'var(--ink)',
+            border: '1px solid rgba(var(--ink-rgb), 0.25)',
           }}
         >
           {t}
@@ -109,7 +109,7 @@ export function TagChips({ tags }) {
 }
 
 // 12px pin glyph for pinned cards.
-export function PinIcon({ color = '#facc15' }) {
+export function PinIcon({ color = 'var(--danger)' }) {
   return (
     <svg
       width="12"

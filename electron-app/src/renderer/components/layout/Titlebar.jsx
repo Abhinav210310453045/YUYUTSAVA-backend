@@ -42,7 +42,7 @@ export default function Titlebar({
   voiceSaving,
   onToggleVoice,
 }) {
-  const { theme, setTheme, themes } = useTheme()
+  const { pair, presets, setPair } = useTheme()
   return (
     <div
       style={{
@@ -54,7 +54,6 @@ export default function Titlebar({
         WebkitAppRegion: 'drag',
         borderBottom: '1px solid var(--border-subtle)',
         background: 'var(--bg-titlebar)',
-        backdropFilter: 'blur(20px)',
         flexShrink: 0,
         gap: 12,
       }}
@@ -73,7 +72,6 @@ export default function Titlebar({
           fontWeight: 'var(--fw-semibold)',
           letterSpacing: '0.15em',
           color: 'var(--neon-green)',
-          textShadow: 'var(--title-glow)',
           textTransform: 'uppercase',
         }}
       >
@@ -85,7 +83,7 @@ export default function Titlebar({
           display: 'flex',
           alignItems: 'center',
           gap: 5,
-          fontSize: 10,
+          fontSize: 11,
           color: connected ? 'var(--neon-green)' : 'var(--text-muted)',
           fontFamily: 'var(--font-mono)',
           WebkitAppRegion: 'no-drag',
@@ -98,7 +96,7 @@ export default function Titlebar({
             height: 5,
             borderRadius: '50%',
             background: connected ? 'var(--neon-green)' : 'var(--text-muted)',
-            boxShadow: connected ? '0 0 6px var(--neon-green)' : 'none',
+            boxShadow: connected ? 'none' : 'none',
             flexShrink: 0,
             transition: 'all 0.3s',
           }}
@@ -151,8 +149,8 @@ export default function Titlebar({
                       height: 12,
                       borderRadius: 6,
                       background: 'var(--neon-red)',
-                      color: '#fff',
-                      fontSize: 8,
+                      color: 'var(--ground)',
+                      fontSize: 11,
                       fontWeight: 700,
                       fontFamily: 'var(--font-mono)',
                       display: 'flex',
@@ -200,7 +198,7 @@ export default function Titlebar({
             background: voiceOn ? 'rgba(var(--accent-rgb),0.08)' : 'transparent',
             border: `1px solid ${voiceOn ? 'rgba(var(--accent-rgb),0.2)' : 'var(--border-subtle)'}`,
             fontFamily: 'var(--font-mono)',
-            fontSize: 10,
+            fontSize: 11,
             letterSpacing: '0.1em',
             textTransform: 'uppercase',
             cursor: voiceSaving ? 'progress' : 'pointer',
@@ -214,26 +212,26 @@ export default function Titlebar({
 
         <span style={{ width: 1, height: 18, background: 'var(--border-subtle)' }} />
 
-        {/* Color theme picker — themes live in styles/theme.css + useTheme. */}
+        {/* Colour pair picker — pairs live in theme/pairs.js. */}
         <select
-          value={theme}
-          onChange={(e) => setTheme(e.target.value)}
-          title="Color theme"
+          value={pair.id}
+          onChange={(e) => setPair(presets.find((p) => p.id === e.target.value))}
+          title="Colours"
           style={{
             background: 'var(--bg-panel)',
             color: 'var(--text-secondary)',
             border: '1px solid var(--border-subtle)',
             borderRadius: 4,
             fontFamily: 'var(--font-mono)',
-            fontSize: 10,
+            fontSize: 11,
             padding: '3px 6px',
             cursor: 'pointer',
             letterSpacing: '0.08em',
           }}
         >
-          {themes.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.label}
+          {presets.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
             </option>
           ))}
         </select>
@@ -270,7 +268,7 @@ export default function Titlebar({
             border: '1px solid var(--border-subtle)',
             borderRadius: 4,
             fontFamily: 'var(--font-mono)',
-            fontSize: 10,
+            fontSize: 11,
             padding: '3px 6px',
             cursor: 'pointer',
             letterSpacing: '0.08em',
@@ -292,7 +290,7 @@ export default function Titlebar({
             border: `1px solid ${logsEnabled ? 'var(--neon-green)' : 'var(--border-subtle)'}`,
             borderRadius: 4,
             fontFamily: 'var(--font-mono)',
-            fontSize: 10,
+            fontSize: 11,
             padding: '3px 8px',
             cursor: 'pointer',
             letterSpacing: '0.1em',

@@ -30,6 +30,10 @@ const STOP_KEYWORDS = [
 // turns so a follow-up question never needs a re-wake — any speech/reply/token
 // activity resets this timer (see resetIdle below).
 const IDLE_MS = 110000
+
+// The thinking ring. A mask only reads alpha, so this black never shows.
+const RING_MASK =
+  'radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px))' // colour-ok: mask
 // Exit-animation duration before the window is actually hidden.
 const EXIT_MS = 240
 
@@ -53,8 +57,8 @@ function isStopPhrase(text) {
 // looking at the label: dim while idle, bright cyan while listening, amber
 // (sweeping ring) while thinking, soft blue (breathing) while speaking.
 const STATE_ACCENT = {
-  idle: '#8494c4',
-  listening: '#7cd0ff',
+  idle: 'var(--ink)',
+  listening: 'var(--ink)',
   thinking: 'var(--neon-amber)',
   speaking: 'var(--text-info)',
 }
@@ -129,9 +133,8 @@ function OverlayMic({ listening, speaking, busy }) {
             inset: 3,
             borderRadius: '50%',
             background: `conic-gradient(from 0deg, ${alpha(accent, 0)} 0%, ${alpha(accent, 0)} 60%, ${accent} 100%)`,
-            WebkitMask:
-              'radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px))',
-            mask: 'radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px))',
+            WebkitMask: RING_MASK,
+            mask: RING_MASK,
             animation: 'voice-think 0.9s linear infinite',
           }}
         />
@@ -143,7 +146,7 @@ function OverlayMic({ listening, speaking, busy }) {
           borderRadius: '50%',
           display: 'grid',
           placeItems: 'center',
-          background: `radial-gradient(circle at 50% 38%, ${alpha(accent, 27)}, ${alpha(accent, 5)})`,
+          background: alpha(accent, 12),
           border: `1.5px solid ${accent}`,
           color: accent,
           animation: DISC_ANIM[state],
@@ -302,21 +305,16 @@ export default function VoiceOverlay() {
           gap: 14,
           padding: '18px 20px',
           borderRadius: 22,
-          // Layered glass: a deep tinted base plus a state-tinted wash, so the
-          // panel takes on the mic's hue instead of just outlining it.
-          background: `linear-gradient(160deg, rgba(26,26,46,0.90), rgba(10,10,15,0.92)),
-                     radial-gradient(80% 120% at 12% 0%, ${alpha(accent, 13)}, transparent 70%)`,
-          backdropFilter: 'blur(26px)',
-          WebkitBackdropFilter: 'blur(26px)',
+          background: 'var(--amb-float)',
           border: `1px solid ${alpha(accent, 27)}`,
-          boxShadow: `0 12px 48px rgba(0,0,0,0.58), 0 0 34px ${alpha(accent, 15)}`,
+          boxShadow: `0 12px 48px rgba(var(--shadow-rgb),0.58)`,
           transition: 'border-color 0.35s ease, box-shadow 0.35s ease, background 0.35s ease',
           animation: `${phase === 'out' ? 'overlay-out' : 'overlay-in'} ${EXIT_MS}ms ease`,
           animationFillMode: 'both',
           overflow: 'hidden',
         }}
       >
-        {/* top shine — the hairline that sells the glass */}
+        {/* top hairline */}
         <span
           aria-hidden
           style={{
@@ -325,7 +323,7 @@ export default function VoiceOverlay() {
             left: 16,
             right: 16,
             height: 1,
-            background: `linear-gradient(90deg, transparent, ${alpha(accent, 53)}, transparent)`,
+            background: alpha(accent, 30),
             transition: 'background 0.35s ease',
           }}
         />
@@ -347,7 +345,7 @@ export default function VoiceOverlay() {
               gap: 6,
               alignSelf: 'flex-start',
               fontFamily: 'var(--font-mono)',
-              fontSize: 9,
+              fontSize: 11,
               fontWeight: 'var(--fw-semibold)',
               letterSpacing: '0.12em',
               textTransform: 'uppercase',
@@ -365,7 +363,7 @@ export default function VoiceOverlay() {
                 height: 5,
                 borderRadius: '50%',
                 background: accent,
-                boxShadow: `0 0 8px ${accent}`,
+                boxShadow: 'none',
                 animation: state === 'idle' ? 'none' : 'voice-idle 1.6s ease-in-out infinite',
               }}
             />
@@ -397,7 +395,7 @@ export default function VoiceOverlay() {
                 overflowY: 'auto',
                 wordBreak: 'break-word',
                 whiteSpace: 'pre-wrap',
-                background: 'rgba(255,255,255,0.035)',
+                background: 'rgba(var(--ink-rgb),0.035)',
                 border: '1px solid var(--border-subtle)',
                 borderRadius: 12,
                 padding: '9px 11px',
@@ -423,13 +421,13 @@ export default function VoiceOverlay() {
                     alignItems: 'center',
                     gap: 5,
                     fontFamily: 'var(--font-mono)',
-                    fontSize: 10,
+                    fontSize: 11,
                     padding: '4px 11px',
                     borderRadius: 999,
                     cursor: 'pointer',
-                    background: 'rgba(120,160,255,0.12)',
+                    background: 'rgba(var(--ink-rgb),0.12)',
                     color: 'var(--text-info)',
-                    border: '1px solid rgba(120,160,255,0.3)',
+                    border: '1px solid rgba(var(--ink-rgb),0.3)',
                     maxWidth: 180,
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
@@ -458,7 +456,7 @@ export default function VoiceOverlay() {
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
-            background: 'rgba(255,255,255,0.05)',
+            background: 'rgba(var(--ink-rgb),0.05)',
             border: '1px solid var(--glass-border)',
             borderRadius: '50%',
             color: 'var(--text-muted)',

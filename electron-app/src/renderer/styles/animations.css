@@ -8,16 +8,6 @@
   }
 }
 
-@keyframes neon-pulse-amber {
-  0%,
-  100% {
-    border-color: rgba(251, 191, 36, 0.2);
-  }
-  50% {
-    border-color: rgba(251, 191, 36, 0.5);
-  }
-}
-
 @keyframes card-enter {
   from {
     opacity: 0;
@@ -84,17 +74,7 @@
     color: var(--neon-red);
   }
   50% {
-    color: rgba(255, 51, 102, 0.5);
-  }
-}
-
-@keyframes glow-pulse {
-  0%,
-  100% {
-    box-shadow: var(--glow-green);
-  }
-  50% {
-    box-shadow: none;
+    color: rgba(var(--danger-rgb), 0.5);
   }
 }
 
@@ -119,8 +99,8 @@
   }
 }
 
-/* Voice mic — heart-beat scale + a bluish aura that breathes outward. Runs
-   only while the mic is listening (applied via inline animation in VoicePanel). */
+/* Voice mic — heart-beat scale + a ring that breathes outward. Runs only while
+   the mic is listening (applied via inline animation in VoicePanel). */
 @keyframes voice-beat {
   0%,
   100% {
@@ -138,29 +118,23 @@
 }
 @keyframes voice-aura {
   0% {
-    box-shadow:
-      0 0 0 0 rgba(120, 160, 255, 0.45),
-      0 0 24px 4px rgba(120, 160, 255, 0.35);
+    box-shadow: 0 0 0 0 rgba(var(--ink-rgb), 0.45);
   }
   70% {
-    box-shadow:
-      0 0 0 22px rgba(120, 160, 255, 0),
-      0 0 40px 10px rgba(120, 160, 255, 0.18);
+    box-shadow: 0 0 0 22px rgba(var(--ink-rgb), 0);
   }
   100% {
-    box-shadow:
-      0 0 0 0 rgba(120, 160, 255, 0),
-      0 0 24px 4px rgba(120, 160, 255, 0);
+    box-shadow: 0 0 0 0 rgba(var(--ink-rgb), 0);
   }
 }
-/* Gentle idle shimmer when not listening so the mic still feels alive. */
+/* Gentle idle ring when not listening so the mic still feels alive. */
 @keyframes voice-idle {
   0%,
   100% {
-    box-shadow: 0 0 16px 2px rgba(120, 160, 255, 0.12);
+    box-shadow: 0 0 0 2px rgba(var(--ink-rgb), 0.12);
   }
   50% {
-    box-shadow: 0 0 26px 6px rgba(120, 160, 255, 0.22);
+    box-shadow: 0 0 0 6px rgba(var(--ink-rgb), 0.2);
   }
 }
 /* Soft equaliser bars while the agent is speaking. */
@@ -182,17 +156,17 @@
     transform: rotate(360deg);
   }
 }
-/* Overlay "speaking" state — the disc breathes with a warmer, wider glow than
-   the listening beat so the two states read differently at a glance. */
+/* Overlay "speaking" state — the disc breathes with a wider ring than the
+   listening beat so the two states read differently at a glance. */
 @keyframes voice-speak {
   0%,
   100% {
     transform: scale(1);
-    box-shadow: 0 0 18px 2px rgba(120, 160, 255, 0.28);
+    box-shadow: 0 0 0 2px rgba(var(--ink-rgb), 0.28);
   }
   50% {
     transform: scale(1.05);
-    box-shadow: 0 0 32px 9px rgba(120, 160, 255, 0.45);
+    box-shadow: 0 0 0 9px rgba(var(--ink-rgb), 0.2);
   }
 }
 
@@ -229,14 +203,14 @@
     opacity: 1;
   }
 }
-/* Live "working" node on the task timeline — a soft pulsing glow. */
+/* Live "working" node on the task timeline — a pulsing ring. */
 @keyframes task-node-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.5);
+    box-shadow: 0 0 0 0 rgba(var(--ink-rgb), 0.5);
   }
   70% {
-    box-shadow: 0 0 0 8px rgba(34, 211, 238, 0);
+    box-shadow: 0 0 0 8px rgba(var(--ink-rgb), 0);
   }
 }
 
@@ -248,14 +222,10 @@
 }
 @keyframes proposal-flash {
   0% {
-    box-shadow:
-      0 0 0 2px var(--neon-green),
-      0 0 18px rgba(var(--accent-rgb), 0.55);
+    box-shadow: 0 0 0 2px var(--ink);
   }
   60% {
-    box-shadow:
-      0 0 0 2px rgba(var(--accent-rgb), 0.4),
-      0 0 8px rgba(var(--accent-rgb), 0.25);
+    box-shadow: 0 0 0 2px rgba(var(--ink-rgb), 0.4);
   }
   100% {
     box-shadow: 0 0 0 0 transparent;
@@ -314,46 +284,6 @@
   }
 }
 
-/* Animated gradient position — used for gradient borders / mesh / send button. */
-@keyframes gradient-shift {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
-}
-.grad-animated {
-  background-size: 200% 200%;
-  animation: gradient-shift 6s ease infinite;
-}
-
-/* Sweep of light across streaming text. */
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
-/* Slow drift for the background gradient mesh behind the message thread. */
-@keyframes mesh-drift {
-  0% {
-    transform: translate(0, 0) scale(1);
-  }
-  50% {
-    transform: translate(-2%, 1.5%) scale(1.04);
-  }
-  100% {
-    transform: translate(0, 0) scale(1);
-  }
-}
-
 /* Quick tap feedback for icon buttons (copy / reactions). */
 @keyframes tap-pop {
   0% {
@@ -386,10 +316,9 @@
   animation: react-pulse 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* Respect the OS "reduce motion" setting: keep entrance opacity but drop the
-   bold/looping animations that could distract or nauseate. */
+/* Respect the OS "reduce motion" setting: state changes land at once, and nothing
+   loops or travels. */
 @media (prefers-reduced-motion: reduce) {
-  .grad-animated,
   .typing-dots > i {
     animation: none !important;
   }
@@ -398,5 +327,11 @@
   *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }

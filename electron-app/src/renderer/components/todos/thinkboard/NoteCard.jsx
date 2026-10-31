@@ -15,10 +15,14 @@ const AUTHOR_COLOR = {
   },
   tinker: {
     fg: 'var(--text-info)',
-    bg: 'rgba(120,160,255,0.12)',
-    border: 'rgba(120,160,255,0.25)',
+    bg: 'rgba(var(--ink-rgb),0.12)',
+    border: 'rgba(var(--ink-rgb),0.25)',
   },
-  master: { fg: 'var(--neon-amber)', bg: 'rgba(251,191,36,0.10)', border: 'rgba(251,191,36,0.25)' },
+  master: {
+    fg: 'var(--neon-amber)',
+    bg: 'rgba(var(--danger-rgb),0.10)',
+    border: 'rgba(var(--danger-rgb),0.25)',
+  },
 }
 
 export default function NoteCard({
@@ -101,7 +105,7 @@ export default function NoteCard({
         })
       }}
       style={{
-        background: 'var(--bg-elevated, #1a1a2e)',
+        background: 'var(--bg-elevated)',
         border: fileOver
           ? '1px dashed rgba(var(--accent-rgb),0.6)'
           : `1px solid ${selected ? accent?.bar || 'var(--text-info)' : 'var(--border-card)'}`,
@@ -126,7 +130,7 @@ export default function NoteCard({
         )}
         <span
           style={{
-            fontSize: 8,
+            fontSize: 11,
             padding: '1px 5px',
             borderRadius: 8,
             background: author.bg,
@@ -138,7 +142,7 @@ export default function NoteCard({
         >
           {note.author}
         </span>
-        <span style={{ color: 'var(--text-dim)', fontSize: 9 }}>{humanAge(note.updated_ts)}</span>
+        <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>{humanAge(note.updated_ts)}</span>
         <span style={{ flex: 1 }} />
         {!editing && (
           <>
@@ -148,14 +152,14 @@ export default function NoteCard({
                 setEditing(true)
               }}
               disabled={busy}
-              style={btnStyle('var(--text-info)', 'rgba(120,160,255,0.3)')}
+              style={btnStyle('var(--text-info)', 'rgba(var(--ink-rgb),0.3)')}
             >
               ✎
             </button>
             <button
               onClick={onDelete}
               disabled={busy}
-              style={btnStyle('var(--neon-red)', 'rgba(255,51,102,0.25)')}
+              style={btnStyle('var(--neon-red)', 'rgba(var(--danger-rgb),0.25)')}
             >
               {busy ? '…' : '✕'}
             </button>

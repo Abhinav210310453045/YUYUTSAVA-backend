@@ -161,7 +161,7 @@ export default function TinkerPane({
                   onSelect={onSelectChat}
                   onRefresh={loadChats}
                 />
-                <NewSessionButton label="New chat" color="var(--text-info)" onClick={onNewChat} />
+                <NewSessionButton onClick={onNewChat} />
               </>
             }
           />

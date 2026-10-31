@@ -80,8 +80,7 @@ export default function AskOverlay() {
           position: 'absolute',
           inset: 0,
           borderRadius: 22,
-          background:
-            'radial-gradient(70% 55% at 50% 100%, rgba(251,191,36,0.10), transparent 70%)',
+          background: 'none',
           pointerEvents: 'none',
         }}
       />
@@ -94,16 +93,15 @@ export default function AskOverlay() {
             alignItems: 'center',
             gap: 6,
             fontFamily: 'var(--font-mono)',
-            fontSize: 9,
+            fontSize: 11,
             fontWeight: 'var(--fw-semibold)',
             letterSpacing: '0.1em',
             textTransform: 'uppercase',
             color: 'var(--text-muted)',
-            background: 'rgba(255,255,255,0.05)',
+            background: 'rgba(var(--ink-rgb),0.05)',
             border: '1px solid var(--glass-border)',
             borderRadius: 999,
             padding: '4px 10px',
-            backdropFilter: 'blur(10px)',
             position: 'relative',
           }}
         >
@@ -132,7 +130,7 @@ export default function AskOverlay() {
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                background: 'rgba(255,255,255,0.05)',
+                background: 'rgba(var(--ink-rgb),0.05)',
                 border: '1px solid var(--glass-border)',
                 color: 'var(--text-muted)',
                 cursor: 'pointer',

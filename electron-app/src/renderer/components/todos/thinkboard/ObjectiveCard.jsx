@@ -94,7 +94,7 @@ export default function ObjectiveCard({
         }
       }}
       style={{
-        background: 'var(--bg-elevated, #1a1a2e)',
+        background: 'var(--bg-elevated)',
         borderWidth: '1px 1px 1px 3px',
         borderStyle: `${edgeStyle} ${edgeStyle} ${edgeStyle} solid`,
         borderColor: `${edgeColor} ${edgeColor} ${edgeColor} ${a.bar}`,
@@ -138,7 +138,7 @@ export default function ObjectiveCard({
           title={collapsed ? 'expand' : 'collapse'}
           style={{
             ...mono,
-            fontSize: 10,
+            fontSize: 11,
             width: 18,
             height: 18,
             padding: 0,
@@ -180,7 +180,7 @@ export default function ObjectiveCard({
           }}
         />
         {notes.length > 0 && (
-          <span style={{ ...mono, fontSize: 9, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+          <span style={{ ...mono, fontSize: 11, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
             {notes.length} ✎
           </span>
         )}
@@ -192,7 +192,7 @@ export default function ObjectiveCard({
           title="move to phase"
           style={{
             ...mono,
-            fontSize: 9,
+            fontSize: 11,
             background: a.glow,
             color: a.bar,
             border: `1px solid ${a.border}`,
@@ -211,7 +211,7 @@ export default function ObjectiveCard({
           onClick={onDelete}
           disabled={busy}
           title="delete objective"
-          style={btnStyle('var(--neon-red)', 'rgba(255,51,102,0.25)')}
+          style={btnStyle('var(--neon-red)', 'rgba(var(--danger-rgb),0.25)')}
         >
           {busy ? '…' : '✕'}
         </button>

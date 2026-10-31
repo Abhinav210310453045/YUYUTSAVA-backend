@@ -11,7 +11,7 @@ export default function ColumnHeader({ label, accentColor, count }) {
       <span
         style={{
           ...mono,
-          fontSize: 10,
+          fontSize: 11,
           color: accentColor,
           textTransform: 'uppercase',
           letterSpacing: '0.08em',
@@ -19,7 +19,9 @@ export default function ColumnHeader({ label, accentColor, count }) {
       >
         {label}
       </span>
-      {count > 0 && <span style={{ ...mono, fontSize: 9, color: 'var(--text-dim)' }}>{count}</span>}
+      {count > 0 && (
+        <span style={{ ...mono, fontSize: 11, color: 'var(--text-dim)' }}>{count}</span>
+      )}
     </div>
   )
 }

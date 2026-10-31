@@ -45,7 +45,7 @@ export default function WakeWordsEditor({ value, threshold, onChange }) {
   const chipBtn = (extra) => ({
     padding: '3px 10px',
     borderRadius: 'var(--radius-btn)',
-    fontSize: 10,
+    fontSize: 11,
     fontFamily: 'var(--font-mono)',
     fontWeight: 'var(--fw-semibold)',
     letterSpacing: '0.06em',
@@ -81,8 +81,8 @@ export default function WakeWordsEditor({ value, threshold, onChange }) {
             onClick={() => remove(w)}
             style={chipBtn({
               textTransform: 'uppercase',
-              border: '1px solid rgba(255,51,102,0.3)',
-              background: 'rgba(255,51,102,0.06)',
+              border: '1px solid rgba(var(--danger-rgb),0.3)',
+              background: 'rgba(var(--danger-rgb),0.06)',
               color: 'var(--neon-red)',
             })}
           >
@@ -135,8 +135,8 @@ export default function WakeWordsEditor({ value, threshold, onChange }) {
             key={p}
             onClick={() => add(p)}
             style={chipBtn({
-              border: '1px solid rgba(120,160,255,0.3)',
-              background: 'rgba(120,160,255,0.08)',
+              border: '1px solid rgba(var(--ink-rgb),0.3)',
+              background: 'rgba(var(--ink-rgb),0.08)',
               color: 'var(--text-info)',
             })}
           >

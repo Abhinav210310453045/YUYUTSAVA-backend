@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
+import AppearanceSettings from './AppearanceSettings'
 import SettingsSection from './SettingsSection'
 import WatchedDirsEditor from './WatchedDirsEditor'
 import { VoiceModeSettings, SubagentSettings } from './RuntimeToggles'
@@ -241,6 +242,10 @@ export default function SettingsPanel() {
         onStop={stopDaemon}
         onRestart={restartDaemon}
       />
+
+      <SettingsSection title="Appearance" defaultOpen={true}>
+        <AppearanceSettings />
+      </SettingsSection>
 
       {/* Hot toggles — applied immediately, no Save, no restart. */}
       <SettingsSection title="Models" defaultOpen={true}>

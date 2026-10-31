@@ -17,7 +17,7 @@ const STATUS_STYLES = {
 }
 
 const NODE_COLORS = {
-  user: 'var(--neon-purple, #a78bfa)',
+  user: 'var(--neon-purple)',
   assistant: 'var(--neon-green, var(--neon-green))',
   tool_call: 'var(--neon-amber, var(--neon-amber))',
   tool_result: 'var(--neon-cyan, var(--text-cyan))',
@@ -73,10 +73,7 @@ function TimelineItem({ msg, isLast }) {
     <div className="task-step">
       {/* left rail: node dot + connecting line */}
       <div className="task-step-rail">
-        <span
-          className="task-step-dot"
-          style={{ background: nodeColor, boxShadow: `0 0 8px ${nodeColor}` }}
-        />
+        <span className="task-step-dot" style={{ background: nodeColor, boxShadow: 'none' }} />
         {!isLast && <span className="task-step-line" />}
       </div>
 
@@ -86,11 +83,9 @@ function TimelineItem({ msg, isLast }) {
         onMouseLeave={() => setHover(false)}
         className="task-step-card"
         style={{
-          border: `1px solid ${hover ? nodeColor : 'rgba(255,255,255,0.08)'}`,
+          border: `1px solid ${hover ? nodeColor : 'rgba(var(--ink-rgb),0.08)'}`,
           transform: hover ? 'translateY(-2px) scale(1.01)' : 'none',
-          boxShadow: hover
-            ? `0 6px 20px rgba(0,0,0,0.35), 0 0 12px ${alpha(nodeColor, 13)}`
-            : 'none',
+          boxShadow: hover ? `0 6px 20px rgba(var(--shadow-rgb),0.35)` : 'none',
         }}
       >
         <div
@@ -170,7 +165,7 @@ export default function TaskDetail({ task, onClose }) {
         <div className="task-detail-head">
           <span
             className={`task-detail-status-dot${isLive ? ' task-detail-status-dot--live' : ''}`}
-            style={{ background: style.color, boxShadow: `0 0 8px ${style.color}` }}
+            style={{ background: style.color, boxShadow: 'none' }}
           />
           <div className="task-detail-titles">
             <div className="task-detail-row">

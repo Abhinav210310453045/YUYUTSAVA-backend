@@ -26,7 +26,7 @@ export default function SettingsField({
         }}
       >
         {label}
-        <span style={{ color: 'var(--text-dim)', marginLeft: 6, fontSize: 10 }}>{envKey}</span>
+        <span style={{ color: 'var(--text-dim)', marginLeft: 6, fontSize: 11 }}>{envKey}</span>
       </label>
 
       {type === 'select' && options ? (

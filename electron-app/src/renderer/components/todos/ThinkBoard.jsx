@@ -242,7 +242,7 @@ export default function ThinkBoard({
               <div
                 style={{
                   ...mono,
-                  fontSize: 9,
+                  fontSize: 11,
                   color: a.bar,
                   textTransform: 'uppercase',
                   letterSpacing: '0.1em',

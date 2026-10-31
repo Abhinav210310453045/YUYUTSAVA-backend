@@ -144,7 +144,7 @@ export const NAV_ITEMS = [
   // Asks + proposals both land here — "Inbox" is what it actually is.
   { id: 'proposals', label: 'Inbox' },
   { id: 'sessions', label: 'Sessions' },
-  { id: 'todos', label: 'Todos' },
+  { id: 'todos', label: 'TODOs' },
   { id: 'artifacts', label: 'Artifacts' },
   { id: 'settings', label: 'Settings' },
   { id: 'chat', label: 'Chat' },

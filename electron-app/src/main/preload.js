@@ -109,6 +109,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('overlay:command', handler)
   },
 
+  // The colour pair. Other windows hear about a change from main, not the store.
+  setThemePair: (pair) => ipcRenderer.send('theme:set', pair),
+  onThemeChanged: (cb) => {
+    const handler = (_event, pair) => cb(pair)
+    ipcRenderer.on('theme:changed', handler)
+    return () => ipcRenderer.removeListener('theme:changed', handler)
+  },
+
   // Daemon log stream
   onDaemonLog: (cb) => {
     ipcRenderer.on('daemon:log', (_event, line) => cb(line))

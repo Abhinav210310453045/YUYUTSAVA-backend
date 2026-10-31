@@ -30,19 +30,19 @@ export default function InWindowToast() {
             pointerEvents: 'auto',
             cursor: t.action ? 'default' : 'pointer',
             maxWidth: 360,
-            background: 'rgba(20,22,28,0.95)',
+            background: 'rgba(var(--ground-rgb),0.95)',
             border: '1px solid rgba(var(--accent-rgb),0.25)',
             borderRadius: 6,
             padding: '10px 12px',
             fontFamily: 'var(--font-mono)',
             color: 'var(--text-primary)',
-            boxShadow: '0 6px 24px rgba(0,0,0,0.45)',
+            boxShadow: '0 6px 24px rgba(var(--shadow-rgb),0.45)',
           }}
         >
           <div
             style={{
-              fontSize: 10,
-              color: t.kind === 'ask' ? 'var(--neon-orange, #ffa040)' : 'var(--neon-green)',
+              fontSize: 11,
+              color: t.kind === 'ask' ? 'var(--neon-orange)' : 'var(--neon-green)',
               textTransform: 'uppercase',
               letterSpacing: '0.08em',
               marginBottom: 4,
@@ -80,7 +80,7 @@ export default function InWindowToast() {
                 }}
                 style={{
                   fontFamily: 'var(--font-mono)',
-                  fontSize: 10,
+                  fontSize: 11,
                   cursor: 'pointer',
                   padding: '4px 10px',
                   borderRadius: 6,
@@ -99,7 +99,7 @@ export default function InWindowToast() {
                 }}
                 style={{
                   fontFamily: 'var(--font-mono)',
-                  fontSize: 10,
+                  fontSize: 11,
                   fontWeight: 'var(--fw-semibold)',
                   cursor: 'pointer',
                   padding: '4px 10px',

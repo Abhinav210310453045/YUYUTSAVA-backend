@@ -67,8 +67,8 @@ export default function PlaybackButton() {
         height: 28,
         padding: '0 4px 0 2px',
         borderRadius: 6,
-        border: '1px solid rgba(120,160,255,0.30)',
-        background: 'rgba(120,160,255,0.10)',
+        border: '1px solid rgba(var(--ink-rgb),0.30)',
+        background: 'rgba(var(--ink-rgb),0.10)',
         animation: 'fade-in 0.2s ease',
       }}
     >
@@ -100,7 +100,7 @@ export default function PlaybackButton() {
           padding: 0,
           color: 'var(--text-info)',
           fontFamily: 'var(--font-mono)',
-          fontSize: 10,
+          fontSize: 11,
           letterSpacing: '0.08em',
           textTransform: 'uppercase',
           cursor: 'pointer',

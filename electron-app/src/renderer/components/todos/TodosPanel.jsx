@@ -49,7 +49,7 @@ function TodoCard({ card, onOpen, onDeleted }) {
       style={{
         border: `1px solid ${accent.border}`,
         borderLeft: `3px solid ${accent.bar}`,
-        boxShadow: `0 2px 10px rgba(0, 0, 0, 0.45), 0 0 16px ${accent.glow}`,
+        boxShadow: `0 2px 10px rgba(var(--shadow-rgb), 0.45)`,
         '--bulge-glow': accent.hover,
       }}
     >
@@ -211,7 +211,7 @@ export default function TodosPanel() {
   return (
     <div className="todos">
       <div className="todos-bar">
-        <span className="todos-title">Todos — board</span>
+        <span className="todos-title">TODOs</span>
         <input
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}

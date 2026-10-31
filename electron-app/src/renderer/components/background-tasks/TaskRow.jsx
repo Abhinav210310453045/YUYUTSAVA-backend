@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react'
 import { getTaskLogs } from '../../api/client'
-import { alpha } from '../../lib/color'
 
 function fmtElapsed(seconds) {
   if (seconds < 60) return `${Math.floor(seconds)}s`
@@ -65,16 +64,14 @@ export default function TaskRow({ task, onOpen }) {
       onMouseLeave={() => setHover(false)}
       style={{
         borderRadius: 4,
-        background: 'rgba(255,255,255,0.02)',
-        border: `1px solid ${hover ? style.color : 'rgba(255,255,255,0.06)'}`,
+        background: 'rgba(var(--ink-rgb),0.02)',
+        border: `1px solid ${hover ? style.color : 'rgba(var(--ink-rgb),0.06)'}`,
         fontFamily: 'var(--font-mono)',
         fontSize: 11,
         lineHeight: 1.45,
         transition: 'transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease',
         transform: hover ? 'translateY(-2px) scale(1.01)' : 'none',
-        boxShadow: hover
-          ? `0 6px 18px rgba(0,0,0,0.35), 0 0 10px ${alpha(style.color, 13)}`
-          : 'none',
+        boxShadow: hover ? `0 6px 18px rgba(var(--shadow-rgb),0.35)` : 'none',
       }}
     >
       <div
@@ -123,13 +120,13 @@ export default function TaskRow({ task, onOpen }) {
               cursor: 'pointer',
               color: 'var(--neon-cyan, var(--text-cyan))',
               fontFamily: 'var(--font-mono)',
-              fontSize: 10,
+              fontSize: 11,
             }}
           >
             {open ? '▾ hide quick logs' : '▸ quick logs'}
           </button>
           {onOpen && (
-            <span style={{ color: 'var(--text-dim)', fontSize: 10, marginLeft: 10 }}>
+            <span style={{ color: 'var(--text-dim)', fontSize: 11, marginLeft: 10 }}>
               ⤢ open detail
             </span>
           )}
@@ -144,7 +141,7 @@ export default function TaskRow({ task, onOpen }) {
       {open && (
         <div
           style={{
-            borderTop: '1px solid rgba(255,255,255,0.06)',
+            borderTop: '1px solid rgba(var(--ink-rgb),0.06)',
             padding: '6px 8px',
             maxHeight: 240,
             overflowY: 'auto',
@@ -169,7 +166,7 @@ export default function TaskRow({ task, onOpen }) {
                 cursor: 'pointer',
                 color: 'var(--text-dim)',
                 fontFamily: 'var(--font-mono)',
-                fontSize: 10,
+                fontSize: 11,
               }}
             >
               ⟳ refresh

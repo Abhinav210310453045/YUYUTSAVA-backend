@@ -1,5 +1,4 @@
 import React, { useState } from 'react'
-import { alpha } from '../../lib/color'
 
 // A standalone row for something the system needs to say — the model returned
 // nothing, a history was repaired. Not a bubble: it is not something the agent
@@ -31,7 +30,7 @@ function ActionButton({ action, color, onAction }) {
         alignItems: 'center',
         gap: 5,
         fontFamily: 'var(--font-mono)',
-        fontSize: 10,
+        fontSize: 11,
         letterSpacing: '0.08em',
         textTransform: 'uppercase',
         fontWeight: 'var(--fw-semibold)',
@@ -42,7 +41,7 @@ function ActionButton({ action, color, onAction }) {
         padding: '3px 9px',
         cursor: 'pointer',
         transition: 'background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease',
-        boxShadow: hover ? `0 0 10px ${alpha(color, 40)}` : 'none',
+        boxShadow: hover ? 'none' : 'none',
       }}
     >
       <span style={{ fontSize: 11, lineHeight: 1 }}>{GLYPHS[action.id] || '›'}</span>
@@ -64,7 +63,7 @@ export default function NoticeRow({ m, actions = [], onAction = null }) {
         padding: '8px 12px',
         borderRadius: 'var(--radius-card)',
         border: `1px solid ${tone.bd}`,
-        background: 'rgba(255,255,255,0.03)',
+        background: 'rgba(var(--ink-rgb),0.03)',
         fontSize: 12,
         lineHeight: 1.6,
         color: tone.fg,

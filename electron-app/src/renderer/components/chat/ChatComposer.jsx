@@ -36,7 +36,7 @@ export default function ChatComposer({
             borderRadius: 'var(--radius-card)',
             flexShrink: 0,
             border: '1px solid var(--border-amber)',
-            background: 'rgba(255,255,255,0.03)',
+            background: 'rgba(var(--ink-rgb),0.03)',
             display: 'flex',
             alignItems: 'center',
             gap: 10,
@@ -63,7 +63,7 @@ export default function ChatComposer({
               borderRadius: 'var(--radius-btn)',
               cursor: 'pointer',
               fontFamily: 'var(--font-mono)',
-              fontSize: 10,
+              fontSize: 11,
               background: 'rgba(var(--accent-rgb), 0.12)',
               border: '1px solid rgba(var(--accent-rgb), 0.3)',
               color: 'var(--neon-green)',
@@ -124,7 +124,6 @@ export default function ChatComposer({
             fontSize: 13,
             fontFamily: 'var(--font-ui)',
             maxHeight: 120,
-            backdropFilter: 'blur(var(--glass-blur))',
             outline: 'none',
           }}
         />
@@ -146,7 +145,7 @@ export default function ChatComposer({
           <button
             onClick={onSubmit}
             disabled={!draft.trim()}
-            className="grad-animated tap-pop"
+            className="tap-pop"
             style={sendStyle(!!draft.trim())}
           >
             send
@@ -158,7 +157,7 @@ export default function ChatComposer({
           style={{
             padding: '0 24px 10px',
             fontFamily: 'var(--font-mono)',
-            fontSize: 10,
+            fontSize: 11,
             position: 'relative',
             zIndex: 1,
             color: speaking ? 'var(--neon-green)' : 'var(--neon-amber)',
@@ -178,8 +177,8 @@ function btnStyle(primary) {
     cursor: 'pointer',
     padding: '8px 14px',
     borderRadius: 10,
-    background: primary ? 'rgba(var(--accent-rgb),0.1)' : 'rgba(255,51,102,0.08)',
-    border: `1px solid ${primary ? 'rgba(var(--accent-rgb),0.3)' : 'rgba(255,51,102,0.3)'}`,
+    background: primary ? 'rgba(var(--accent-rgb),0.1)' : 'rgba(var(--danger-rgb),0.08)',
+    border: `1px solid ${primary ? 'rgba(var(--accent-rgb),0.3)' : 'rgba(var(--danger-rgb),0.3)'}`,
     color: primary ? 'var(--neon-green)' : 'var(--neon-red)',
   }
 }
@@ -194,7 +193,7 @@ function sendStyle(enabled) {
     borderRadius: 22,
     border: 'none',
     background: enabled ? 'var(--grad-accent)' : 'var(--glass-bg)',
-    color: enabled ? '#04120a' : 'var(--text-dim)',
+    color: enabled ? 'var(--ground)' : 'var(--text-dim)',
     opacity: enabled ? 1 : 0.6,
     boxShadow: enabled ? '0 2px 14px rgba(var(--accent-rgb),0.3)' : 'none',
   }
@@ -207,8 +206,8 @@ function micBtnStyle(active) {
     cursor: 'pointer',
     padding: '8px 12px',
     borderRadius: 22,
-    background: active ? 'rgba(120,160,255,0.18)' : 'rgba(120,160,255,0.06)',
-    border: `1px solid rgba(120,160,255,${active ? 0.5 : 0.3})`,
+    background: active ? 'rgba(var(--ink-rgb),0.18)' : 'rgba(var(--ink-rgb),0.06)',
+    border: `1px solid rgba(var(--ink-rgb), ${active ? 0.5 : 0.3})`,
     color: 'var(--text-info)',
   }
 }

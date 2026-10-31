@@ -145,20 +145,6 @@ export default function VoicePanel({
       >
         {needsOnboarding && <WakeWordOnboarding save={save} onDone={() => {}} />}
 
-        {/* drifting gradient mesh — one continuous surface behind the thread */}
-        <div
-          aria-hidden
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background: 'var(--grad-mesh)',
-            opacity: 0.7,
-            pointerEvents: 'none',
-            animation: 'mesh-drift 18s ease-in-out infinite',
-            zIndex: 0,
-          }}
-        />
-
         <VoiceHeader
           connected={connected}
           usage={usage}

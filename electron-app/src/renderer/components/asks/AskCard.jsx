@@ -82,27 +82,27 @@ function Chip({ children, title, tone = 'neutral', glow = false }) {
   const tones = {
     neutral: {
       color: 'var(--text-muted)',
-      bg: 'rgba(255,255,255,0.05)',
-      bd: 'rgba(255,255,255,0.10)',
+      bg: 'rgba(var(--ink-rgb),0.05)',
+      bd: 'rgba(var(--ink-rgb),0.10)',
       g: 'transparent',
     },
     amber: {
       color: 'var(--neon-amber)',
-      bg: 'rgba(251,191,36,0.10)',
-      bd: 'rgba(251,191,36,0.35)',
-      g: 'rgba(251,191,36,0.25)',
+      bg: 'rgba(var(--danger-rgb),0.10)',
+      bd: 'rgba(var(--danger-rgb),0.35)',
+      g: 'rgba(var(--danger-rgb),0.25)',
     },
     cyan: {
       color: 'var(--text-cyan)',
-      bg: 'rgba(34,211,238,0.10)',
-      bd: 'rgba(34,211,238,0.35)',
-      g: 'rgba(34,211,238,0.22)',
+      bg: 'rgba(var(--ink-rgb),0.10)',
+      bd: 'rgba(var(--ink-rgb),0.35)',
+      g: 'rgba(var(--ink-rgb),0.22)',
     },
     red: {
       color: 'var(--neon-red)',
-      bg: 'rgba(255,51,102,0.10)',
-      bd: 'rgba(255,51,102,0.35)',
-      g: 'rgba(255,51,102,0.22)',
+      bg: 'rgba(var(--danger-rgb),0.10)',
+      bd: 'rgba(var(--danger-rgb),0.35)',
+      g: 'rgba(var(--danger-rgb),0.22)',
     },
   }
   const t = tones[tone] || tones.neutral
@@ -113,7 +113,7 @@ function Chip({ children, title, tone = 'neutral', glow = false }) {
         display: 'inline-flex',
         alignItems: 'center',
         fontFamily: 'var(--font-mono)',
-        fontSize: 9,
+        fontSize: 11,
         fontWeight: 'var(--fw-semibold)',
         letterSpacing: '0.1em',
         textTransform: 'uppercase',
@@ -126,7 +126,7 @@ function Chip({ children, title, tone = 'neutral', glow = false }) {
         overflow: 'hidden',
         textOverflow: 'ellipsis',
         minWidth: 0,
-        boxShadow: glow ? `0 0 14px ${t.g}` : 'none',
+        boxShadow: glow ? 'none' : 'none',
       }}
     >
       {children}
@@ -146,7 +146,7 @@ function WaitingDot({ color = 'var(--neon-amber)' }) {
         borderRadius: '50%',
         flexShrink: 0,
         background: color,
-        boxShadow: `0 0 10px ${color}`,
+        boxShadow: 'none',
         animation: 'voice-idle 1.8s ease-in-out infinite',
       }}
     />
@@ -160,7 +160,7 @@ function DetailRow({ label, children }) {
       <span
         style={{
           fontFamily: 'var(--font-mono)',
-          fontSize: 9,
+          fontSize: 11,
           color: 'var(--text-dim)',
           textTransform: 'uppercase',
           letterSpacing: '0.1em',
@@ -175,7 +175,7 @@ function DetailRow({ label, children }) {
         className="selectable"
         style={{
           fontFamily: 'var(--font-mono)',
-          fontSize: 10,
+          fontSize: 11,
           color: 'var(--text-secondary)',
           wordBreak: 'break-word',
           whiteSpace: 'pre-wrap',
@@ -255,7 +255,7 @@ export default function AskCard({
         border: '1px solid rgba(var(--accent-rgb),0.55)',
         background: 'rgba(var(--accent-rgb),0.16)',
         color: 'var(--neon-green)',
-        boxShadow: '0 0 16px rgba(var(--accent-rgb),0.18)',
+        boxShadow: 'none',
       }
     }
     if (meta.affirmative) {
@@ -269,8 +269,8 @@ export default function AskCard({
     return {
       ...btnBase,
       color: 'var(--neon-red)',
-      borderColor: 'rgba(255,51,102,0.30)',
-      background: 'rgba(255,51,102,0.07)',
+      borderColor: 'rgba(var(--danger-rgb),0.30)',
+      background: 'rgba(var(--danger-rgb),0.07)',
     }
   }
 
@@ -281,14 +281,14 @@ export default function AskCard({
         // Opaque on purpose. The overlay window is transparent, so a translucent
         // card would read as washed out against the desktop and let whatever
         // shares the window show through it.
-        background: 'linear-gradient(160deg, #1c1c30 0%, #121220 100%)',
-        border: '1px solid rgba(251,191,36,0.22)',
+        background: 'var(--amb-float)',
+        border: '1px solid rgba(var(--danger-rgb),0.22)',
         borderRadius: 18,
         padding: dense ? '14px 16px 15px' : '16px 18px',
         display: 'flex',
         flexDirection: 'column',
         gap: dense ? 10 : 12,
-        boxShadow: '0 10px 40px rgba(0,0,0,0.55), 0 0 30px rgba(251,191,36,0.07)',
+        boxShadow: '0 10px 40px rgba(var(--shadow-rgb),0.55)',
         overflow: 'hidden',
       }}
     >
@@ -301,7 +301,7 @@ export default function AskCard({
           left: 14,
           right: 14,
           height: 1,
-          background: 'linear-gradient(90deg, transparent, rgba(251,191,36,0.55), transparent)',
+          background: 'var(--line-strong)',
         }}
       />
       {/* header — who is asking, and what for */}
@@ -337,13 +337,13 @@ export default function AskCard({
               display: 'inline-flex',
               alignItems: 'center',
               gap: 4,
-              background: 'rgba(255,255,255,0.05)',
+              background: 'rgba(var(--ink-rgb),0.05)',
               border: '1px solid var(--glass-border)',
               borderRadius: 999,
               cursor: 'pointer',
               color: expanded ? 'var(--text-secondary)' : 'var(--text-muted)',
               fontFamily: 'var(--font-mono)',
-              fontSize: 9,
+              fontSize: 11,
               letterSpacing: '0.08em',
               textTransform: 'uppercase',
               padding: dense ? 0 : '4px 10px',
@@ -384,7 +384,7 @@ export default function AskCard({
             fontSize: dense ? 11 : 11,
             color: 'var(--text-secondary)',
             lineHeight: 1.5,
-            background: 'rgba(0,0,0,0.28)',
+            background: 'rgba(var(--shadow-rgb),0.28)',
             border: '1px solid var(--border-subtle)',
             borderRadius: 10,
             padding: '8px 10px',
@@ -403,8 +403,8 @@ export default function AskCard({
             display: 'flex',
             flexDirection: 'column',
             gap: 7,
-            background: 'rgba(0,0,0,0.34)',
-            border: '1px solid rgba(251,191,36,0.14)',
+            background: 'rgba(var(--shadow-rgb),0.34)',
+            border: '1px solid rgba(var(--danger-rgb),0.14)',
             borderRadius: 12,
             padding: '10px 12px',
             maxHeight: dense ? 190 : 320,
@@ -462,7 +462,7 @@ export default function AskCard({
               flex: 1,
               fontFamily: 'var(--font-mono)',
               fontSize: 11,
-              background: 'rgba(0,0,0,0.35)',
+              background: 'rgba(var(--shadow-rgb),0.35)',
               color: 'var(--text-primary)',
               border: '1px solid var(--glass-border)',
               borderRadius: 999,
@@ -479,7 +479,7 @@ export default function AskCard({
               border: '1px solid rgba(var(--accent-rgb),0.55)',
               background: 'rgba(var(--accent-rgb),0.16)',
               color: 'var(--neon-green)',
-              boxShadow: '0 0 16px rgba(var(--accent-rgb),0.18)',
+              boxShadow: 'none',
             }}
           >
             Send

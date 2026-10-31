@@ -19,7 +19,7 @@ export default function ContextChips({ chips, onRemoveChip, onClearChips }) {
       <span
         style={{
           fontFamily: 'var(--font-mono)',
-          fontSize: 9,
+          fontSize: 11,
           color: 'var(--text-dim)',
           textTransform: 'uppercase',
           letterSpacing: '0.08em',
@@ -36,12 +36,12 @@ export default function ContextChips({ chips, onRemoveChip, onClearChips }) {
             alignItems: 'center',
             gap: 5,
             fontFamily: 'var(--font-mono)',
-            fontSize: 10,
+            fontSize: 11,
             padding: '2px 8px',
             borderRadius: 10,
-            background: chip.accent?.glow || 'rgba(120,160,255,0.10)',
+            background: chip.accent?.glow || 'rgba(var(--ink-rgb),0.10)',
             color: chip.accent?.bar || 'var(--text-info)',
-            border: `1px solid ${chip.accent?.border || 'rgba(120,160,255,0.3)'}`,
+            border: `1px solid ${chip.accent?.border || 'rgba(var(--ink-rgb),0.3)'}`,
             maxWidth: 220,
           }}
         >
@@ -57,7 +57,7 @@ export default function ContextChips({ chips, onRemoveChip, onClearChips }) {
               color: 'inherit',
               cursor: 'pointer',
               padding: 0,
-              fontSize: 10,
+              fontSize: 11,
               lineHeight: 1,
             }}
           >
@@ -70,7 +70,7 @@ export default function ContextChips({ chips, onRemoveChip, onClearChips }) {
           onClick={() => onClearChips?.()}
           style={{
             fontFamily: 'var(--font-mono)',
-            fontSize: 9,
+            fontSize: 11,
             padding: '2px 8px',
             background: 'transparent',
             color: 'var(--text-muted)',

@@ -64,8 +64,8 @@ export default function WatchedDirsEditor() {
       {error && (
         <div
           style={{
-            background: 'rgba(255,51,102,0.06)',
-            border: '1px solid rgba(255,51,102,0.25)',
+            background: 'rgba(var(--danger-rgb),0.06)',
+            border: '1px solid rgba(var(--danger-rgb),0.25)',
             borderRadius: 'var(--radius-card)',
             padding: '6px 10px',
             fontSize: 11,
@@ -115,13 +115,13 @@ export default function WatchedDirsEditor() {
             style={{
               padding: '3px 10px',
               borderRadius: 'var(--radius-btn)',
-              fontSize: 10,
+              fontSize: 11,
               fontFamily: 'var(--font-mono)',
               fontWeight: 'var(--fw-semibold)',
               letterSpacing: '0.06em',
               textTransform: 'uppercase',
-              border: '1px solid rgba(255,51,102,0.3)',
-              background: 'rgba(255,51,102,0.06)',
+              border: '1px solid rgba(var(--danger-rgb),0.3)',
+              background: 'rgba(var(--danger-rgb),0.06)',
               color: 'var(--neon-red)',
               cursor: busy ? 'not-allowed' : 'pointer',
               opacity: busy ? 0.5 : 1,

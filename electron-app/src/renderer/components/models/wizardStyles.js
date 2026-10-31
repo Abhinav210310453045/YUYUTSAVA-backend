@@ -7,8 +7,7 @@ export const overlay = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  background: 'rgba(0,0,0,0.55)',
-  backdropFilter: 'blur(4px)',
+  background: 'rgba(var(--shadow-rgb),0.55)',
 }
 export const sheet = {
   width: 'min(640px, 92vw)',

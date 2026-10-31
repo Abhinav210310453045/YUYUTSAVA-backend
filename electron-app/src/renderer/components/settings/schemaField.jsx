@@ -22,7 +22,7 @@ export function renderField(v, settings, onChange) {
           }}
         >
           {v.label}
-          <span style={{ color: 'var(--text-dim)', marginLeft: 6, fontSize: 10 }}>{v.key}</span>
+          <span style={{ color: 'var(--text-dim)', marginLeft: 6, fontSize: 11 }}>{v.key}</span>
         </label>
         <WakeWordsEditor
           value={settings.WAKE_WORDS}

@@ -6,6 +6,7 @@ const daemon = require('./daemon')
 const tray = require('./tray')
 const { DAEMON_HOST } = require('./config')
 const notifications = require('./notifications')
+const theme = require('./theme')
 
 function _daemonRequest(method, path, body) {
   return new Promise((resolve, reject) => {
@@ -64,6 +65,8 @@ function register(win) {
   })
 
   // Daemon lifecycle
+  ipcMain.on('theme:set', (event, pair) => theme.setTheme(pair, event.sender, win))
+
   ipcMain.handle('daemon:port', () => daemon.getPort())
   ipcMain.handle('daemon:status', async () => {
     const port = daemon.getPort()

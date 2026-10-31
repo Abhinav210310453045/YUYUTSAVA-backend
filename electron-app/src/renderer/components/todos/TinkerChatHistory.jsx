@@ -33,13 +33,13 @@ export default function TinkerChatHistory({ chats, activeId, onSelect, onRefresh
           alignItems: 'center',
           gap: 5,
           fontFamily: 'var(--font-mono)',
-          fontSize: 10,
+          fontSize: 11,
           letterSpacing: '0.08em',
           textTransform: 'uppercase',
           fontWeight: 'var(--fw-semibold)',
           color,
-          background: hover || open ? 'rgba(120,160,255,0.14)' : 'transparent',
-          border: '1px solid rgba(120,160,255,0.3)',
+          background: hover || open ? 'rgba(var(--ink-rgb),0.14)' : 'transparent',
+          border: '1px solid rgba(var(--ink-rgb),0.3)',
           borderRadius: 6,
           padding: '4px 10px',
           cursor: 'pointer',
@@ -64,10 +64,10 @@ export default function TinkerChatHistory({ chats, activeId, onSelect, onRefresh
               width: 280,
               maxHeight: 320,
               overflowY: 'auto',
-              background: 'var(--bg-elevated, #1a1a2e)',
+              background: 'var(--bg-elevated)',
               border: '1px solid var(--border-card)',
               borderRadius: 8,
-              boxShadow: '0 8px 30px rgba(0,0,0,0.5)',
+              boxShadow: '0 8px 30px rgba(var(--shadow-rgb),0.5)',
               padding: 4,
               display: 'flex',
               flexDirection: 'column',
@@ -78,7 +78,7 @@ export default function TinkerChatHistory({ chats, activeId, onSelect, onRefresh
               <div
                 style={{
                   fontFamily: 'var(--font-mono)',
-                  fontSize: 10,
+                  fontSize: 11,
                   color: 'var(--text-dim)',
                   padding: '10px 12px',
                 }}
@@ -108,7 +108,7 @@ export default function TinkerChatHistory({ chats, activeId, onSelect, onRefresh
                     background: isActive
                       ? 'rgba(var(--accent-rgb),0.10)'
                       : isHover
-                        ? 'var(--bg-hover, rgba(255,255,255,0.04))'
+                        ? 'var(--bg-hover, rgba(var(--ink-rgb),0.04))'
                         : 'transparent',
                     border: 'none',
                     borderRadius: 6,
@@ -134,7 +134,7 @@ export default function TinkerChatHistory({ chats, activeId, onSelect, onRefresh
                   <span
                     style={{
                       fontFamily: 'var(--font-mono)',
-                      fontSize: 9,
+                      fontSize: 11,
                       color: 'var(--text-dim)',
                     }}
                   >

@@ -129,7 +129,7 @@ const menu = {
   borderRadius: 'var(--radius-card)',
   border: '1px solid var(--border-card)',
   background: 'var(--bg-elevated)',
-  boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+  boxShadow: '0 8px 24px rgba(var(--shadow-rgb),0.35)',
 }
 const item = (current) => ({
   padding: '6px 10px',

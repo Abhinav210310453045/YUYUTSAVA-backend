@@ -37,7 +37,7 @@ function ColumnHeader({ title, count }) {
         <span
           style={{
             fontFamily: 'var(--font-mono)',
-            fontSize: 10,
+            fontSize: 11,
             color: 'var(--neon-green)',
             background: 'rgba(var(--accent-rgb),0.08)',
             border: '1px solid rgba(var(--accent-rgb),0.2)',
@@ -88,9 +88,9 @@ function SessionColumn({ col, sessions, loaded, error, onDeleted, onOpenSession 
               fontSize: 11,
               color: 'var(--neon-red)',
               padding: '6px 10px',
-              border: '1px solid rgba(255,51,102,0.25)',
+              border: '1px solid rgba(var(--danger-rgb),0.25)',
               borderRadius: 6,
-              background: 'rgba(255,51,102,0.05)',
+              background: 'rgba(var(--danger-rgb),0.05)',
             }}
           >
             {`> sessions endpoint: ${error}`}

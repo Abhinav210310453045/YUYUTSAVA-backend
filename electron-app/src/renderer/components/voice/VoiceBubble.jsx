@@ -39,9 +39,7 @@ export default function VoiceBubble({ m, playing, onReplay, noticeActions, onNot
         style={{
           maxWidth: '82%',
           background: isUser ? 'var(--grad-user)' : 'var(--glass-bg)',
-          backdropFilter: 'blur(var(--glass-blur))',
-          WebkitBackdropFilter: 'blur(var(--glass-blur))',
-          border: `1px solid ${m.error ? 'var(--border-red)' : isUser ? 'rgba(120,160,255,0.28)' : 'var(--glass-border)'}`,
+          border: `1px solid ${m.error ? 'var(--border-red)' : isUser ? 'rgba(var(--ink-rgb),0.28)' : 'var(--glass-border)'}`,
           borderRadius: 16,
           padding: '10px 14px',
           color: m.error ? 'var(--neon-red)' : 'var(--text-primary)',
@@ -50,7 +48,7 @@ export default function VoiceBubble({ m, playing, onReplay, noticeActions, onNot
           fontFamily: 'var(--font-ui)',
           wordBreak: 'break-word',
           animation: 'bubble-pop 0.28s cubic-bezier(0.34,1.56,0.64,1)',
-          '--bulge-glow': 'rgba(120,160,255,0.25)',
+          '--bulge-glow': 'rgba(var(--ink-rgb),0.25)',
           boxShadow: 'var(--shadow-card)',
         }}
       >
@@ -69,10 +67,10 @@ export default function VoiceBubble({ m, playing, onReplay, noticeActions, onNot
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              background: playing ? 'rgba(120,160,255,0.30)' : 'rgba(120,160,255,0.12)',
-              border: `1px solid rgba(120,160,255,${playing ? 0.6 : 0.35})`,
+              background: playing ? 'rgba(var(--ink-rgb),0.30)' : 'rgba(var(--ink-rgb),0.12)',
+              border: `1px solid rgba(var(--ink-rgb), ${playing ? 0.6 : 0.35})`,
               color: BLUE,
-              boxShadow: playing ? '0 0 10px rgba(120,160,255,0.5)' : 'none',
+              boxShadow: playing ? 'none' : 'none',
               transition: 'background 0.2s, box-shadow 0.2s',
             }}
           >

@@ -29,9 +29,9 @@ const BLOCK_ACCENT = {
   diagram: 'var(--text-info)',
   artifact: 'var(--text-info)',
   link: 'var(--text-lavender)',
-  file: '#8fa1c7',
-  video: '#f0a3c0',
-  audio: '#7ee0c0',
+  file: 'var(--ink)',
+  video: 'var(--ink)',
+  audio: 'var(--ink)',
 }
 
 function VisualCard({ v, onOpen, onDeleted }) {
@@ -63,7 +63,7 @@ function VisualCard({ v, onOpen, onDeleted }) {
 function ArtifactTile({ item, onExpand }) {
   const Block = resolveBlock(item)
   const accent = BLOCK_ACCENT[item.kind] || 'var(--text-info)'
-  const source = item._cardId ? 'board' : 'chat'
+  const source = item._cardId ? 'TODOs' : 'chat'
   return (
     <figure className="artifact-tile" style={{ '--kind': accent }}>
       <figcaption className="artifact-tile-caption">
@@ -71,7 +71,7 @@ function ArtifactTile({ item, onExpand }) {
         <span className="artifact-name">{item.title || item.mime || 'artifact'}</span>
         <span
           className="artifact-meta artifact-meta--source"
-          title={source === 'board' ? 'from a TODO card' : 'from chat/voice'}
+          title={item._cardId ? 'from a TODO card' : 'from chat/voice'}
         >
           {source}
         </span>

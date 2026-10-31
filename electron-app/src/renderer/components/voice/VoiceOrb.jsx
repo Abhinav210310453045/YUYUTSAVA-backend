@@ -1,16 +1,15 @@
 import React, { useEffect, useRef } from 'react'
 import { audioPlayer } from '../../audio'
+import { getPair } from '../../lib/themeStore'
+import { hexToRgb } from '../../theme/pairs'
 
-// Reactive audio centerpiece for the Voice panel: a glowing gradient orb whose
-// size/glow tracks live amplitude, ringed by a radial waveform from the FFT.
+// Reactive audio centerpiece for the Voice panel: an orb in the ink colour whose
+// size tracks live amplitude, ringed by a radial waveform from the FFT.
 // It reads the mic analyser while `listening`, the TTS analyser while
 // `speaking`, and breathes gently when idle. Pure canvas + requestAnimationFrame
 // — no deps. The clickable MicButton sits on top (this is the backdrop).
 //
 // props: { listening, speaking, getMicAnalyser, size }
-
-const GREEN = [0, 255, 136]
-const BLUE = [120, 160, 255]
 
 export default function VoiceOrb({ listening, speaking, getMicAnalyser, size = 200 }) {
   const canvasRef = useRef(null)
@@ -48,7 +47,6 @@ export default function VoiceOrb({ listening, speaking, getMicAnalyser, size = 2
     const draw = () => {
       const { listening: l, speaking: s } = stateRef.current
       const active = l || s
-      const accent = s ? BLUE : GREEN
       const analyser = pickAnalyser()
 
       // Amplitude 0..1 from the FFT (or a gentle idle breath).
@@ -68,7 +66,7 @@ export default function VoiceOrb({ listening, speaking, getMicAnalyser, size = 2
 
       ctx.clearRect(0, 0, size, size)
 
-      const [r, g, b] = accent
+      const [r, g, b] = hexToRgb(getPair().ink)
       const R = baseR * (1 + smoothLevel * 0.55)
 
       // Outer glow — kept within the canvas so it fades to nothing instead of

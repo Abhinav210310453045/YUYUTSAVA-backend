@@ -32,7 +32,7 @@ export default function ChatHeader({
           height: 8,
           borderRadius: '50%',
           background: connected ? 'var(--neon-green)' : 'var(--neon-red)',
-          boxShadow: connected ? '0 0 6px var(--neon-green)' : 'none',
+          boxShadow: connected ? 'none' : 'none',
         }}
       />
       <span

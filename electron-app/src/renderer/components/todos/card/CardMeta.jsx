@@ -52,7 +52,7 @@ export default function CardMeta({ card, activityOpen, onToggleActivity, events 
           onClick={onToggleActivity}
           style={{
             fontFamily: 'var(--font-mono)',
-            fontSize: 10,
+            fontSize: 11,
             padding: '2px 8px',
             background: 'transparent',
             color: 'var(--text-muted)',

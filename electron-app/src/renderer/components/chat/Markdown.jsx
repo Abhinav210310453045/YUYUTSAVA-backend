@@ -38,7 +38,7 @@ function InlineCode({ children }) {
   return (
     <code
       style={{
-        fontFamily: 'var(--font-mono)',
+        fontFamily: 'var(--mono)',
         fontSize: '0.88em',
         background: 'var(--glass-bg)',
         border: '1px solid var(--border-card)',
@@ -91,8 +91,8 @@ function CodeBlock({ node, children }) {
           justifyContent: 'space-between',
           padding: '4px 10px',
           borderBottom: '1px solid var(--border-subtle)',
-          fontFamily: 'var(--font-mono)',
-          fontSize: 10,
+          fontFamily: 'var(--mono)',
+          fontSize: 11,
           color: 'var(--text-dim)',
         }}
       >
@@ -105,8 +105,8 @@ function CodeBlock({ node, children }) {
             border: 'none',
             cursor: 'pointer',
             color: copied ? 'var(--neon-green)' : 'var(--text-muted)',
-            fontFamily: 'var(--font-mono)',
-            fontSize: 10,
+            fontFamily: 'var(--mono)',
+            fontSize: 11,
           }}
         >
           {copied ? 'copied' : 'copy'}
@@ -115,7 +115,7 @@ function CodeBlock({ node, children }) {
       <pre style={{ margin: 0, padding: '10px 12px', overflowX: 'auto' }}>
         <code
           style={{
-            fontFamily: 'var(--font-mono)',
+            fontFamily: 'var(--mono)',
             fontSize: 12,
             color: 'var(--text-secondary)',
             lineHeight: 1.55,

@@ -26,7 +26,7 @@ export function VoiceHeader({ connected, usage, ctxOpen, onToggleContext, onNewS
           height: 8,
           borderRadius: '50%',
           background: connected ? BLUE : 'var(--neon-red)',
-          boxShadow: connected ? `0 0 6px ${BLUE}` : 'none',
+          boxShadow: connected ? 'none' : 'none',
         }}
       />
       <span
@@ -37,10 +37,7 @@ export function VoiceHeader({ connected, usage, ctxOpen, onToggleContext, onNewS
           textTransform: 'uppercase',
           fontWeight: 700,
           flex: 1,
-          background: 'linear-gradient(90deg, #cdd9ff, var(--text-info) 60%, #8b5cf6)',
-          WebkitBackgroundClip: 'text',
-          backgroundClip: 'text',
-          WebkitTextFillColor: 'transparent',
+          color: 'var(--text-1)',
         }}
       >
         Voice — talk to YUYUTSAVA
@@ -65,7 +62,7 @@ export function VoiceModeNotice({ wakeOn, voiceModeOff }) {
         zIndex: 2,
         margin: '4px 24px 0',
         padding: '8px 12px',
-        background: 'rgba(140,140,150,0.08)',
+        background: 'rgba(var(--ink-rgb),0.08)',
         border: '1px solid var(--border-subtle)',
         borderRadius: 12,
         fontSize: 12,
@@ -97,8 +94,8 @@ export function WakeWordNote({ onOpenSettings, onDismiss }) {
         zIndex: 2,
         margin: '4px 24px 0',
         padding: '8px 12px',
-        background: 'rgba(120,160,255,0.06)',
-        border: '1px solid rgba(120,160,255,0.22)',
+        background: 'rgba(var(--ink-rgb),0.06)',
+        border: '1px solid rgba(var(--ink-rgb),0.22)',
         borderRadius: 12,
         fontSize: 12,
         color: 'var(--text-secondary)',

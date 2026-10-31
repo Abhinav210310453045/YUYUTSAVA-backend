@@ -73,8 +73,8 @@ function Control({ name, label, onClick, danger, children }) {
         justifyContent: 'center',
         border: 'none',
         borderRadius: 'var(--radius-card)',
-        background: hover ? (danger ? '#e81123' : 'var(--bg-elevated)') : 'transparent',
-        color: hover && danger ? '#fff' : 'var(--text-secondary)',
+        background: hover ? (danger ? 'var(--ink)' : 'var(--bg-elevated)') : 'transparent',
+        color: hover && danger ? 'var(--ground)' : 'var(--text-secondary)',
         cursor: 'pointer',
         transition: 'background 0.12s, color 0.12s',
       }}

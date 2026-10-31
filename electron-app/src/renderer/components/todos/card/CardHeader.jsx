@@ -39,7 +39,7 @@ export default function CardHeader({
         background: 'var(--bg-bar)',
       }}
     >
-      <BackButton variant="labelled" label="Board" title="back to board" />
+      <BackButton variant="labelled" label="TODOs" title="Back to TODOs" />
 
       {card && (
         <>
@@ -87,7 +87,7 @@ export default function CardHeader({
             <span
               style={{
                 fontFamily: 'var(--font-mono)',
-                fontSize: 10,
+                fontSize: 11,
                 color: 'var(--neon-green)',
                 background: 'rgba(var(--accent-rgb),0.08)',
                 border: '1px solid rgba(var(--accent-rgb),0.2)',
@@ -111,8 +111,8 @@ export default function CardHeader({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              background: card.pinned ? 'rgba(250,204,21,0.10)' : 'transparent',
-              border: `1px solid ${card.pinned ? 'rgba(250,204,21,0.3)' : 'var(--border-card)'}`,
+              background: card.pinned ? 'rgba(var(--danger-rgb),0.10)' : 'transparent',
+              border: `1px solid ${card.pinned ? 'rgba(var(--danger-rgb),0.3)' : 'var(--border-card)'}`,
               cursor: 'pointer',
             }}
           >
@@ -155,9 +155,9 @@ export default function CardHeader({
               fontFamily: 'var(--font-mono)',
               fontSize: 11,
               padding: '5px 12px',
-              background: selectMode ? 'rgba(196,181,253,0.16)' : 'transparent',
+              background: selectMode ? 'rgba(var(--ink-rgb),0.16)' : 'transparent',
               color: selectMode ? 'var(--text-lavender)' : 'var(--text-muted)',
-              border: `1px solid ${selectMode ? 'rgba(167,139,250,0.4)' : 'var(--border-card)'}`,
+              border: `1px solid ${selectMode ? 'rgba(var(--ink-rgb),0.4)' : 'var(--border-card)'}`,
               borderRadius: 6,
               cursor: 'pointer',
               whiteSpace: 'nowrap',
@@ -174,9 +174,9 @@ export default function CardHeader({
               fontFamily: 'var(--font-mono)',
               fontSize: 11,
               padding: '5px 12px',
-              background: 'rgba(250,204,21,0.08)',
+              background: 'rgba(var(--danger-rgb),0.08)',
               color: 'var(--text-warning)',
-              border: '1px solid rgba(250,204,21,0.3)',
+              border: '1px solid rgba(var(--danger-rgb),0.3)',
               borderRadius: 6,
               cursor: journeyBusy ? 'default' : 'pointer',
               opacity: journeyBusy ? 0.6 : 1,
@@ -195,9 +195,9 @@ export default function CardHeader({
               fontFamily: 'var(--font-mono)',
               fontSize: 11,
               padding: '5px 12px',
-              background: thinkOpen ? 'rgba(120,160,255,0.18)' : 'rgba(120,160,255,0.06)',
+              background: thinkOpen ? 'rgba(var(--ink-rgb),0.18)' : 'rgba(var(--ink-rgb),0.06)',
               color: 'var(--text-info)',
-              border: `1px solid rgba(120,160,255,${thinkOpen ? 0.5 : 0.3})`,
+              border: `1px solid rgba(var(--ink-rgb), ${thinkOpen ? 0.5 : 0.3})`,
               borderRadius: 6,
               cursor: 'pointer',
               whiteSpace: 'nowrap',

@@ -43,16 +43,16 @@ const ORIGIN_ACCENT = {
     hover: 'rgba(var(--accent-rgb), 0.28)',
   },
   voice: {
-    bar: '#7aa2ff',
-    border: 'rgba(120, 160, 255, 0.34)',
-    glow: 'rgba(120, 160, 255, 0.12)',
-    hover: 'rgba(120, 160, 255, 0.32)',
+    bar: 'var(--ink)',
+    border: 'rgba(var(--ink-rgb), 0.34)',
+    glow: 'rgba(var(--ink-rgb), 0.12)',
+    hover: 'rgba(var(--ink-rgb), 0.32)',
   },
   cli: {
     bar: 'var(--neon-amber)',
-    border: 'rgba(251, 191, 36, 0.30)',
-    glow: 'rgba(251, 191, 36, 0.10)',
-    hover: 'rgba(251, 191, 36, 0.28)',
+    border: 'rgba(var(--danger-rgb), 0.30)',
+    glow: 'rgba(var(--danger-rgb), 0.10)',
+    hover: 'rgba(var(--danger-rgb), 0.28)',
   },
 }
 
@@ -79,7 +79,7 @@ function CopyButton({ label, command, accent = 'var(--neon-green)' }) {
         padding: '6px 10px',
         background: copied ? 'rgba(var(--accent-rgb),0.18)' : 'rgba(var(--accent-rgb),0.06)',
         color: accent,
-        border: `1px solid ${accent === 'var(--neon-green)' ? 'rgba(var(--accent-rgb),0.25)' : 'rgba(255,200,80,0.3)'}`,
+        border: `1px solid ${accent === 'var(--neon-green)' ? 'rgba(var(--accent-rgb),0.25)' : 'rgba(var(--danger-rgb),0.3)'}`,
         borderRadius: 6,
         cursor: 'pointer',
         transition: 'background 0.15s',
@@ -147,11 +147,11 @@ export default function SessionRow({ session, onDeleted, onOpenSession }) {
         // Elevated above the page so cards read as distinct surfaces, with a
         // per-origin left accent bar + tinted border + soft glow (green=chat,
         // blue=voice, amber=cli). --bulge-glow drives the hover glow (globals.css).
-        background: 'var(--bg-elevated, #1a1a2e)',
+        background: 'var(--bg-elevated)',
         border: `1px solid ${accent.border}`,
         borderLeft: `3px solid ${accent.bar}`,
         borderRadius: 8,
-        boxShadow: `0 2px 10px rgba(0, 0, 0, 0.45), 0 0 16px ${accent.glow}`,
+        boxShadow: `0 2px 10px rgba(var(--shadow-rgb), 0.45)`,
         '--bulge-glow': accent.hover,
         padding: '12px 14px',
         fontFamily: 'var(--font-mono)',
@@ -173,7 +173,7 @@ export default function SessionRow({ session, onDeleted, onOpenSession }) {
             borderRadius: '50%',
             background: dotColor,
             flexShrink: 0,
-            boxShadow: session.status === 'running' ? `0 0 6px ${dotColor}` : 'none',
+            boxShadow: session.status === 'running' ? 'none' : 'none',
           }}
         />
         <span
@@ -200,12 +200,12 @@ export default function SessionRow({ session, onDeleted, onOpenSession }) {
         {isChat && (
           <span
             style={{
-              fontSize: 9,
+              fontSize: 11,
               padding: '1px 6px',
               borderRadius: 8,
-              background: 'rgba(120, 160, 255, 0.12)',
+              background: 'rgba(var(--ink-rgb), 0.12)',
               color: 'var(--text-info)',
-              border: '1px solid rgba(120, 160, 255, 0.25)',
+              border: '1px solid rgba(var(--ink-rgb), 0.25)',
               textTransform: 'uppercase',
               letterSpacing: '0.05em',
             }}
@@ -288,9 +288,9 @@ export default function SessionRow({ session, onDeleted, onOpenSession }) {
                 fontFamily: 'var(--font-mono)',
                 fontSize: 11,
                 padding: '6px 10px',
-                background: 'rgba(120,160,255,0.10)',
+                background: 'rgba(var(--ink-rgb),0.10)',
                 color: 'var(--text-info)',
-                border: '1px solid rgba(120,160,255,0.3)',
+                border: '1px solid rgba(var(--ink-rgb),0.3)',
                 borderRadius: 6,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
@@ -303,7 +303,7 @@ export default function SessionRow({ session, onDeleted, onOpenSession }) {
               <CopyButton
                 label="Copy CLI resume"
                 command={chatResumeCmd}
-                accent="rgba(255,200,80,0.95)"
+                accent="rgba(var(--danger-rgb),0.95)"
               />
             )}
           </>
@@ -313,7 +313,7 @@ export default function SessionRow({ session, onDeleted, onOpenSession }) {
             <CopyButton
               label="Copy CLI resume"
               command={cliResumeCmd}
-              accent="rgba(255,200,80,0.95)"
+              accent="rgba(var(--danger-rgb),0.95)"
             />
           </>
         )}
@@ -326,7 +326,7 @@ export default function SessionRow({ session, onDeleted, onOpenSession }) {
             padding: '6px 10px',
             background: 'transparent',
             color: 'var(--neon-red)',
-            border: '1px solid rgba(255,51,102,0.25)',
+            border: '1px solid rgba(var(--danger-rgb),0.25)',
             borderRadius: 6,
             cursor: deleting ? 'default' : 'pointer',
             opacity: deleting ? 0.5 : 1,

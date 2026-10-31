@@ -37,7 +37,7 @@ export default function SettingsSection({ title, children, defaultOpen = true })
         {title}
         <span
           style={{
-            fontSize: 10,
+            fontSize: 11,
             color: 'var(--text-muted)',
             transform: open ? 'rotate(90deg)' : 'rotate(0deg)',
             transition: 'transform 0.2s',

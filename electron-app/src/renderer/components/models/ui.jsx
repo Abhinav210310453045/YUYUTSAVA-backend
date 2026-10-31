@@ -1,35 +1,20 @@
 import React from 'react'
+import { Tile } from '../ui'
 
 // Small pieces the models screens share (setup wizard, Settings → Models, the
 // composer's model chip), drawn from the theme's variables so every theme fits.
 
-export function Button({ children, onClick, disabled, primary, danger, title, small }) {
-  const colour = danger
-    ? 'var(--neon-red)'
-    : primary
-      ? 'var(--neon-green)'
-      : 'var(--text-secondary)'
+export function Button({ children, onClick, disabled, primary, title, small }) {
   return (
-    <button
+    <Tile
+      variant={primary ? 'primary' : 'tile'}
+      size={small ? 's' : 'm'}
       onClick={onClick}
       disabled={disabled}
       title={title}
-      className="tap-pop"
-      style={{
-        padding: small ? '3px 10px' : '7px 16px',
-        borderRadius: 'var(--radius-btn)',
-        border: `1px solid ${primary ? 'rgba(var(--accent-rgb), 0.45)' : 'var(--border-card)'}`,
-        background: primary ? 'rgba(var(--accent-rgb), 0.12)' : 'transparent',
-        color: colour,
-        fontFamily: 'var(--font-ui)',
-        fontSize: small ? 11 : 13,
-        fontWeight: primary ? 'var(--fw-semibold)' : 400,
-        cursor: disabled ? 'default' : 'pointer',
-        opacity: disabled ? 0.45 : 1,
-      }}
     >
       {children}
-    </button>
+    </Tile>
   )
 }
 
@@ -49,7 +34,7 @@ export function TextInput({ value, onChange, placeholder, secret, autoFocus, sty
         border: '1px solid var(--border-card)',
         background: 'var(--bg-elevated)',
         color: 'var(--text-primary)',
-        fontFamily: 'var(--font-mono)',
+        fontFamily: 'var(--mono)',
         fontSize: 12,
         boxSizing: 'border-box',
         ...style,

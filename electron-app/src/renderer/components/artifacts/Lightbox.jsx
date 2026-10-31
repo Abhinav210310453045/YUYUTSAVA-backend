@@ -23,7 +23,7 @@ export default function Lightbox({ v, onClose, onDeleted }) {
       style={{
         position: 'fixed',
         inset: 0,
-        background: 'rgba(0,0,0,0.88)',
+        background: 'rgba(var(--shadow-rgb),0.88)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -31,7 +31,6 @@ export default function Lightbox({ v, onClose, onDeleted }) {
         padding: 40,
         cursor: 'zoom-out',
         animation: 'fade-in 0.15s ease',
-        backdropFilter: 'blur(4px)',
       }}
     >
       <div
@@ -65,7 +64,7 @@ export default function Lightbox({ v, onClose, onDeleted }) {
             maxHeight: 'calc(100vh - 140px)',
             objectFit: 'contain',
             borderRadius: 10,
-            boxShadow: '0 12px 60px rgba(0,0,0,0.7)',
+            boxShadow: '0 12px 60px rgba(var(--shadow-rgb),0.7)',
             animation: 'overlay-in 0.2s ease',
           }}
         />

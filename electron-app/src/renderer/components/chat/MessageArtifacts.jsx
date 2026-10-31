@@ -15,8 +15,8 @@ const KIND_ACCENT = {
   diagram: 'var(--text-info)',
   artifact: 'var(--text-info)',
   link: 'var(--text-lavender)',
-  file: '#8fa1c7',
-  video: '#f0a3c0',
+  file: 'var(--ink)',
+  video: 'var(--ink)',
 }
 const CLICK_TO_EXPAND = new Set(['image', 'diagram'])
 
@@ -39,7 +39,7 @@ export default function MessageArtifacts({ artifacts }) {
               overflow: 'hidden',
               border: `1px solid ${alpha(accent, 27)}`,
               background: 'var(--bg-deep)',
-              boxShadow: `0 2px 14px rgba(0,0,0,0.4), 0 0 18px ${alpha(accent, 9)}`,
+              boxShadow: `0 2px 14px rgba(var(--shadow-rgb),0.4)`,
               maxWidth: 440,
               animation: 'bubble-pop 0.28s cubic-bezier(0.34,1.56,0.64,1)',
             }}
@@ -56,7 +56,7 @@ export default function MessageArtifacts({ artifacts }) {
             >
               <span
                 style={{
-                  fontSize: 9,
+                  fontSize: 11,
                   textTransform: 'uppercase',
                   letterSpacing: '0.06em',
                   color: accent,

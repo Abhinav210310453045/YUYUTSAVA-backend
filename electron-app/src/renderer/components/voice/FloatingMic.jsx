@@ -176,17 +176,11 @@ export default function FloatingMic({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              background: listening
-                ? 'radial-gradient(circle at 50% 34%, rgba(120,160,255,0.30), rgba(10,14,22,0.5))'
-                : 'radial-gradient(circle at 50% 34%, rgba(120,160,255,0.14), rgba(10,14,22,0.46))',
-              border: `1.5px solid rgba(120,160,255,${listening ? 0.65 : 0.32})`,
-              backdropFilter: 'blur(4px)',
-              WebkitBackdropFilter: 'blur(4px)',
+              background: listening ? 'var(--surface-3)' : 'var(--surface-1)',
+              border: `1.5px solid rgba(var(--ink-rgb), ${listening ? 0.65 : 0.32})`,
               color: BLUE,
               transition: 'border-color 0.3s, background 0.3s',
-              boxShadow: listening
-                ? '0 0 24px rgba(120,160,255,0.4)'
-                : '0 0 14px rgba(120,160,255,0.16)',
+              boxShadow: listening ? 'none' : 'none',
             }}
           >
             <svg
@@ -226,10 +220,8 @@ export default function FloatingMic({
             borderRadius: 999,
             background: 'var(--glass-bg)',
             border: '1px solid var(--glass-border)',
-            backdropFilter: 'blur(var(--glass-blur))',
-            WebkitBackdropFilter: 'blur(var(--glass-blur))',
             fontFamily: 'var(--font-mono)',
-            fontSize: 10,
+            fontSize: 11,
             whiteSpace: 'nowrap',
             color: listening || speaking ? BLUE : 'var(--text-muted)',
           }}
@@ -243,12 +235,12 @@ export default function FloatingMic({
             className="tap-pop"
             style={{
               fontFamily: 'var(--font-mono)',
-              fontSize: 10,
+              fontSize: 11,
               cursor: 'pointer',
               padding: '5px 12px',
               borderRadius: 999,
-              background: 'rgba(255,51,102,0.1)',
-              border: '1px solid rgba(255,51,102,0.3)',
+              background: 'rgba(var(--danger-rgb),0.1)',
+              border: '1px solid rgba(var(--danger-rgb),0.3)',
               color: 'var(--neon-red)',
             }}
           >

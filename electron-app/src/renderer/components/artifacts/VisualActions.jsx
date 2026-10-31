@@ -170,17 +170,15 @@ export default function VisualActions({ visual, onDeleted, dark = false }) {
     borderRadius: 8,
     cursor: 'pointer',
     fontFamily: 'var(--font-mono)',
-    fontSize: 10,
+    fontSize: 11,
     lineHeight: 1,
-    background: dark ? 'rgba(255,255,255,0.10)' : 'var(--glass-bg)',
+    background: dark ? 'rgba(var(--ink-rgb),0.10)' : 'var(--glass-bg)',
     // Longhands, not the `border` shorthand: the accent below overrides only
     // the colour, and React cannot remove a longhand cleanly from a shorthand.
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: 'var(--glass-border)',
     color: 'var(--text-secondary)',
-    backdropFilter: 'blur(8px)',
-    WebkitBackdropFilter: 'blur(8px)',
     transition: 'background 0.15s, color 0.15s, border-color 0.15s',
   }
   // `${c}66` appended an alpha to a CSS variable — invalid, so it never applied.

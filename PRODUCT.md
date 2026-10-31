@@ -25,14 +25,14 @@ Success is someone with no technical background opening the app, understanding w
 
 - **Runs on your computer.** Local-first: the user's files, tools and data stay on their machine.
 - **Or on your company's server.** A major selling point: the backend can be deployed on any company's server, the desktop app connects to it, and many users share it. The company keeps its data on its own infrastructure.
-- **Remembers you.** It carries what it knows about the user across chat, voice and the board.
+- **Remembers you.** It carries what it knows about the user across chat, voice and TODOs.
 - **Works while you're away.** It runs background tasks and watches files and events without being asked.
 - **Your choice of model.** Any provider or a local model, switched per chat.
 
 ## Operating Context
 
 - A desktop app on macOS and Windows, with Linux expected to work. It keeps a daemon running and shows a voice overlay above other windows.
-- People move between chat, voice, an inbox of questions the agent is waiting on, a board of todos, a history of conversations, and a library of artifacts the agent has made.
+- People move between chat, voice, an inbox of questions the agent is waiting on, a list of TODOs, a history of conversations, and a library of artifacts the agent has made.
 - Several things happen at once: a background task can run for one chat while the user works in another, and each needs to stay visible without interrupting.
 - The same agent is also used from a terminal CLI, which shares sessions with the app.
 - Two ways to run: everything on one computer, or the desktop app connected to a shared company server. The server may be remote, so the backend's machine is not always the user's machine.

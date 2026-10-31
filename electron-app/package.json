@@ -2,7 +2,7 @@
   "name": "yuyutsava-terminal",
   "productName": "YUYUTSAVA",
   "version": "0.1.0",
-  "description": "YUYUTSAVA \u2014 native desktop app",
+  "description": "YUYUTSAVA — native desktop app",
   "license": "Apache-2.0",
   "author": "Abhinav",
   "repository": {
@@ -15,14 +15,16 @@
     "build": "vite build",
     "dist": "vite build && electron-builder",
     "electron": "node scripts/launch-electron.js",
-    "lint": "eslint . --max-warnings 0 && node scripts/check-max-lines-allowlist.js",
+    "lint": "eslint . --max-warnings 0 && node scripts/check-max-lines-allowlist.js && node scripts/check-colour-literals.js",
     "format": "prettier --write \"src/**/*.{js,jsx,css}\" \"scripts/**/*.js\" \"*.config.js\" electron-builder.js",
     "format:check": "prettier --check \"src/**/*.{js,jsx,css}\" \"scripts/**/*.js\" \"*.config.js\" electron-builder.js",
     "test": "vitest run"
   },
   "dependencies": {
     "@babel/standalone": "^8.0.4",
+    "@fontsource-variable/schibsted-grotesk": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.2.8",
+    "@phosphor-icons/react": "^2.1.10",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-markdown": "^10.1.0",

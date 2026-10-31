@@ -33,7 +33,7 @@ function SectionHeading({ title, count, hint }) {
         <span
           style={{
             fontFamily: 'var(--font-mono)',
-            fontSize: 10,
+            fontSize: 11,
             color: 'var(--neon-green)',
             background: 'rgba(var(--accent-rgb),0.08)',
             border: '1px solid rgba(var(--accent-rgb),0.2)',
@@ -48,7 +48,7 @@ function SectionHeading({ title, count, hint }) {
         <span
           style={{
             fontFamily: 'var(--font-mono)',
-            fontSize: 10,
+            fontSize: 11,
             color: 'var(--text-dim)',
           }}
         >
@@ -147,7 +147,7 @@ export default function ProposalsPanel({ proposals, onRemoveProposal }) {
                     cursor: 'pointer',
                     color: 'var(--text-info)',
                     fontFamily: 'var(--font-mono)',
-                    fontSize: 9,
+                    fontSize: 11,
                     letterSpacing: '0.08em',
                     textTransform: 'uppercase',
                     padding: '2px 4px',

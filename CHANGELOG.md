@@ -69,6 +69,12 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   being written (`cli/render/prose_frame.py`).
 
 ### Changed
+- **The desktop app is black and white.** A theme is now two colours, and every
+  surface and text tier is mixed from them, so pairs can be mixed and matched or
+  set by hand in Settings. A pair too low in contrast to read is refused. The six
+  old themes are gone, and a saved one moves to the closest pair. Neon, glows,
+  gradients and glass are removed, text is in Schibsted Grotesk, and code stays in
+  JetBrains Mono. The todo page is called TODOs on screen.
 - **`LLM_PROVIDER` and its provider's variables are read only until
   `models.toml` exists.** After that, YUYUTSAVA names any still set and
   `yuyutsava models clean-env` removes them from the `.env` they are in. The

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { fetchText } from '../../../api/client'
 import { blockSrc, bundleSrc, primaryName } from './src'
+import { getPair } from '../../../lib/themeStore'
 
 // Phase-7 JSX/HTML sandbox block. Interactive artifacts render inside an iframe
 // with an opaque origin (sandbox="allow-scripts" ONLY — no same-origin, no top
@@ -79,12 +80,14 @@ async function buildJsxDoc(src) {
     ],
   }).code
 
+  // A document of its own: the app's variables don't reach it, so it gets the values.
+  const { ground, ink } = getPair()
   return `<!doctype html><html><head><meta charset="utf-8">${CSP_META}
 <style>
-  html, body { margin: 0; padding: 12px; background: #10101c; color: #e8e8f0;
+  html, body { margin: 0; padding: 12px; background: ${ground}; color: ${ink};
                font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
   #root { min-height: 40px; }
-  pre.sandbox-error { color: #ff5577; white-space: pre-wrap; word-break: break-word; }
+  pre.sandbox-error { color: ${ink}; white-space: pre-wrap; word-break: break-word; }
 </style>
 </head><body><div id="root"></div>
 <script>${escScript(reactUmd.default)}</script>
@@ -192,7 +195,7 @@ export default function SandboxBlock({ attachment, cardId, expanded }) {
             key={mode}
             onClick={() => setShowSource(mode === 'source')}
             style={{
-              fontSize: 9,
+              fontSize: 11,
               padding: '2px 8px',
               borderRadius: 8,
               cursor: 'pointer',
@@ -200,9 +203,9 @@ export default function SandboxBlock({ attachment, cardId, expanded }) {
               textTransform: 'uppercase',
               letterSpacing: '0.05em',
               background:
-                (mode === 'source') === showSource ? 'rgba(120,160,255,0.12)' : 'transparent',
+                (mode === 'source') === showSource ? 'rgba(var(--ink-rgb),0.12)' : 'transparent',
               color: (mode === 'source') === showSource ? 'var(--text-info)' : 'var(--text-dim)',
-              border: `1px solid ${(mode === 'source') === showSource ? 'rgba(120,160,255,0.25)' : 'var(--border-subtle)'}`,
+              border: `1px solid ${(mode === 'source') === showSource ? 'rgba(var(--ink-rgb),0.25)' : 'var(--border-subtle)'}`,
             }}
           >
             {mode}
@@ -243,7 +246,7 @@ export default function SandboxBlock({ attachment, cardId, expanded }) {
             height: expanded ? '78vh' : 280,
             border: '1px solid var(--border-subtle)',
             borderRadius: 6,
-            background: 'var(--bg-card, #10101c)',
+            background: 'var(--bg-card)',
           }}
         />
       )}

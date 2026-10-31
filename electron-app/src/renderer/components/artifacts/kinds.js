@@ -1,12 +1,12 @@
 // Per-visual-kind accent colors, shared by the Artifacts gallery and the inline
 // chat/voice image cards so a chart is always green, a diagram always blue, etc.
 export const KIND_ACCENT = {
-  chart: '#00ff88',
-  diagram: '#78a0ff',
-  table: '#ffb000',
-  code: '#b47bff',
-  math: '#2ee6d6',
-  timeline: '#ff3366',
+  chart: 'var(--ink)',
+  diagram: 'var(--ink)',
+  table: 'var(--danger)',
+  code: 'var(--ink)',
+  math: 'var(--ink)',
+  timeline: 'var(--danger)',
 }
 
 export const kindAccent = (kind) => KIND_ACCENT[kind] || 'var(--neon-green)'

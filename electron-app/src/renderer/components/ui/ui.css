@@ -1,0 +1,399 @@
+/* The shared pieces. Sizes are in em so Settings → Text size reaches them. */
+
+/* Keycap tile: straight sides, and the lower third falling into a heavier lip. */
+.ui-tile {
+  --lip: 4px;
+  --h: 38px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: var(--h);
+  padding: 0 14px var(--lip);
+  border: 0;
+  border-radius: 9px;
+  white-space: nowrap;
+  font-family: var(--sans);
+  font-size: 0.9em;
+  font-weight: var(--fw-semibold);
+  color: var(--text-1);
+  background-color: var(--tile-face);
+  background-image: linear-gradient(
+    to bottom,
+    transparent 55%,
+    color-mix(in srgb, var(--tile-lip) 32%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px var(--tile-edge),
+    inset 0 2px 0 -1px var(--tile-sheen),
+    inset 0 calc(var(--lip) * -1 - 1px) 0 -1px var(--tile-lip);
+  transition:
+    transform 90ms ease-out,
+    box-shadow 90ms ease-out,
+    background-color 120ms ease-out;
+}
+.ui-tile:hover:not(:disabled) {
+  background-color: var(--tile-face-hover);
+}
+.ui-tile:active:not(:disabled) {
+  --lip: 1px;
+  transform: translateY(2px);
+}
+.ui-tile:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ui-tile--s {
+  --h: 32px;
+  --lip: 3px;
+  padding: 0 10px var(--lip);
+  border-radius: 8px;
+  font-size: 0.84em;
+}
+.ui-tile--l {
+  --h: 46px;
+  --lip: 5px;
+  padding: 0 18px var(--lip);
+  border-radius: 11px;
+}
+.ui-tile--square {
+  width: var(--h);
+  padding-inline: 0;
+}
+.ui-tile--primary {
+  --tile-face: var(--ink);
+  --tile-face-hover: color-mix(in srgb, var(--ink) 88%, var(--ground));
+  --tile-lip: color-mix(in srgb, var(--ink) 58%, var(--ground));
+  --tile-edge: var(--ink);
+  --tile-sheen: transparent;
+  color: var(--ground);
+}
+.ui-tile--quiet {
+  --lip: 0px;
+  background: none;
+  box-shadow: none;
+  color: var(--text-2);
+}
+.ui-tile--quiet:hover:not(:disabled) {
+  background-color: var(--hover);
+  color: var(--text-1);
+}
+
+/* One of a few choices, with the choice inverted. */
+.ui-seg {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-1);
+}
+.ui-seg button {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 7px;
+  color: var(--text-2);
+  font-size: 0.9em;
+  font-weight: 600;
+}
+.ui-seg button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+/* Depth comes from lightness: the active tab is the label, not a pill. */
+.ui-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ui-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--text-3);
+  text-align: left;
+  font-weight: 550;
+}
+.ui-tabs button:hover {
+  background: var(--hover);
+  color: var(--text-1);
+}
+.ui-tabs button[aria-selected='true'] {
+  color: var(--text-1);
+  font-weight: var(--fw-heavy);
+}
+
+.ui-toggle {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--surface-3);
+  box-shadow: inset 0 -2px 0 var(--tile-lip);
+  transition: background-color 140ms;
+}
+.ui-toggle::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 18px;
+  border-radius: 6px;
+  background: var(--text-2);
+  transition:
+    transform 180ms var(--ease),
+    background-color 140ms;
+}
+.ui-toggle[aria-checked='true'] {
+  background: var(--ink);
+}
+.ui-toggle[aria-checked='true']::after {
+  transform: translateX(18px);
+  background: var(--ground);
+}
+
+.ui-input,
+.ui-select {
+  height: 36px;
+  width: min(280px, 100%);
+  min-width: 0;
+  padding: 0 11px;
+  border-radius: 9px;
+  border-color: var(--line);
+  background: var(--surface-1);
+}
+
+/* A setting: what it is on the left, the control on the right. */
+.ui-setting {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: 28px;
+  padding: 22px 0;
+  border-top: 1px solid var(--line);
+}
+.ui-setting h3 {
+  font-size: 1em;
+  font-weight: 700;
+}
+.ui-setting__about {
+  margin-top: 3px;
+  font-size: 0.9em;
+  color: var(--text-3);
+}
+.ui-setting__control {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.ui-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+}
+.ui-field label {
+  font-weight: 550;
+}
+.ui-field small {
+  display: block;
+  font-size: 0.86em;
+  font-weight: var(--fw-body);
+  color: var(--text-3);
+}
+@container (max-width: 700px) {
+  .ui-setting {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
+/* A list row. Hairlines and space, never a stack of tiles. */
+.ui-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 13px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  transition: background-color 120ms;
+}
+button.ui-row:hover {
+  background: var(--hover);
+}
+.ui-row__body {
+  flex: 1;
+  min-width: 0;
+}
+.ui-row b,
+.ui-row small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-row b {
+  font-weight: var(--fw-semibold);
+}
+.ui-row small {
+  font-size: 0.9em;
+  color: var(--text-3);
+}
+.ui-row__meta {
+  flex: none;
+  font-size: 0.88em;
+  color: var(--text-3);
+}
+
+/* Every list page: a real title, then sections with room between them. */
+.ui-page {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  container-type: inline-size;
+}
+.ui-page__inner {
+  width: min(1040px, 100%);
+  margin-inline: auto;
+  padding: 36px 40px 72px;
+}
+.ui-page--wide .ui-page__inner {
+  width: min(1180px, 100%);
+}
+.ui-page__head {
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
+  padding-bottom: 28px;
+}
+.ui-page__head h1 {
+  font-size: 2.1em;
+  line-height: 1.1;
+  font-weight: var(--fw-heavy);
+  letter-spacing: -0.028em;
+}
+.ui-page__head p {
+  margin-top: 6px;
+  color: var(--text-2);
+}
+.ui-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+.ui-section {
+  padding-top: 40px;
+}
+.ui-page__head + .ui-section {
+  padding-top: 0;
+}
+.ui-section > h2 {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 10px 0;
+  font-size: 1.14em;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  background: var(--amb-canvas);
+}
+
+/* Things that float: the only layer with a shadow. */
+.ui-anchor {
+  position: relative;
+  display: inline-flex;
+}
+.ui-pop {
+  position: absolute;
+  z-index: 30;
+  min-width: 280px;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--amb-float);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 20px 50px -12px var(--shadow);
+  -webkit-app-region: no-drag;
+  transform-origin: bottom left;
+  animation: ui-rise 180ms var(--ease);
+}
+.ui-pop--top {
+  bottom: calc(100% + 10px);
+}
+.ui-pop--bottom {
+  top: calc(100% + 10px);
+  transform-origin: top left;
+}
+.ui-pop--left {
+  left: 0;
+}
+.ui-pop--right {
+  right: 0;
+  transform-origin: bottom right;
+}
+.ui-dialog {
+  width: min(900px, calc(100vw - 32px));
+  height: min(590px, calc(100vh - 80px));
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  color: var(--text-1);
+  background: var(--amb-float);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 40px 90px -20px var(--shadow);
+  -webkit-app-region: no-drag;
+}
+.ui-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  animation: ui-rise 240ms var(--ease);
+}
+.ui-dialog:focus {
+  outline: 0;
+}
+.ui-dialog::backdrop {
+  background: color-mix(in srgb, var(--ground) 62%, transparent);
+}
+@keyframes ui-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+
+/* Failure, in two colours: the hatch, an icon, and words that say what to do. */
+.ui-alert {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: var(--surface-1);
+  font-size: 0.93em;
+}
+.ui-alert b {
+  display: block;
+  font-weight: 700;
+}
+.ui-hazard {
+  flex: none;
+  align-self: stretch;
+  width: 8px;
+  min-height: 34px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(-45deg, var(--danger) 0 3px, transparent 3px 6px);
+}

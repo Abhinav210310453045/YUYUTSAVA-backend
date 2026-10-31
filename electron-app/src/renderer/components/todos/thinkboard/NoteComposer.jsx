@@ -85,11 +85,13 @@ export default function NoteComposer({
             title={dictation.dictating ? 'stop dictating' : 'dictate a note (speech-to-text)'}
             style={{
               ...mono,
-              fontSize: 10,
+              fontSize: 11,
               padding: '4px 10px',
-              background: dictation.dictating ? 'rgba(120,160,255,0.18)' : 'rgba(120,160,255,0.06)',
+              background: dictation.dictating
+                ? 'rgba(var(--ink-rgb),0.18)'
+                : 'rgba(var(--ink-rgb),0.06)',
               color: 'var(--text-info)',
-              border: `1px solid rgba(120,160,255,${dictation.dictating ? 0.5 : 0.3})`,
+              border: `1px solid rgba(var(--ink-rgb), ${dictation.dictating ? 0.5 : 0.3})`,
               borderRadius: 6,
               cursor: dictation.finishing ? 'default' : 'pointer',
               opacity: dictation.finishing ? 0.6 : 1,
@@ -99,7 +101,7 @@ export default function NoteComposer({
           </button>
         )}
         {withMic && dictation.dictating && (
-          <span style={{ ...mono, fontSize: 9, color: 'var(--neon-amber)' }}>listening…</span>
+          <span style={{ ...mono, fontSize: 11, color: 'var(--neon-amber)' }}>listening…</span>
         )}
         <span style={{ flex: 1 }} />
         <button
@@ -107,7 +109,7 @@ export default function NoteComposer({
           disabled={adding || !draft.trim()}
           style={{
             ...mono,
-            fontSize: 10,
+            fontSize: 11,
             padding: '4px 12px',
             background: 'rgba(var(--accent-rgb),0.08)',
             color: 'var(--neon-green)',

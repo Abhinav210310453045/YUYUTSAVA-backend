@@ -9,6 +9,7 @@ const overlay = require('./overlay')
 const settings = require('./settings')
 const startup = require('./startup')
 const { DEV_SERVER_URL } = require('./config')
+const { readTheme } = require('./theme')
 
 // Global hotkey that summons the voice UI. Overridable via VOICE_HOTKEY in the
 // daemon .env (Electron settings); falls back to a sensible default.
@@ -28,9 +29,7 @@ function createWindow() {
     frame: false,
     titleBarStyle: 'hidden',
     trafficLightPosition: { x: 16, y: 16 },
-    vibrancy: 'under-window',
-    visualEffectState: 'active',
-    backgroundColor: '#0a0a0f',
+    backgroundColor: readTheme().ground,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

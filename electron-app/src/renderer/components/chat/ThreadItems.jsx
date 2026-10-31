@@ -19,7 +19,7 @@ function ToolEvents({ events }) {
           return (
             <div
               key={i}
-              style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-muted)' }}
+              style={{ fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--text-muted)' }}
             >
               · {e.name}
               {args ? ` ${args}` : ''}
@@ -30,7 +30,7 @@ function ToolEvents({ events }) {
           return (
             <div
               key={i}
-              style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-dim)' }}
+              style={{ fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--text-dim)' }}
             >
               ↳ {e.name}: {(e.preview || '').slice(0, 80)}
             </div>
@@ -39,7 +39,7 @@ function ToolEvents({ events }) {
         return (
           <div
             key={i}
-            style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--neon-amber)' }}
+            style={{ fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--neon-amber)' }}
           >
             {e.text}
           </div>
@@ -110,8 +110,6 @@ export function Bubble({
         style={{
           maxWidth: '82%',
           background: isUser ? 'var(--grad-user)' : 'var(--glass-bg)',
-          backdropFilter: 'blur(var(--glass-blur))',
-          WebkitBackdropFilter: 'blur(var(--glass-blur))',
           border: `1px solid ${m.error ? 'var(--border-red)' : isUser ? 'transparent' : 'var(--glass-border)'}`,
           borderLeft: isUser ? undefined : m.error ? undefined : '2px solid transparent',
           borderImage: !isUser && !m.error ? 'var(--grad-accent) 1' : undefined,
@@ -123,7 +121,7 @@ export function Bubble({
           fontFamily: 'var(--font-ui)',
           wordBreak: 'break-word',
           animation: 'bubble-pop 0.28s cubic-bezier(0.34,1.56,0.64,1)',
-          '--bulge-glow': isUser ? 'rgba(var(--accent-rgb),0.28)' : 'rgba(0,212,255,0.22)',
+          '--bulge-glow': isUser ? 'rgba(var(--accent-rgb),0.28)' : 'rgba(var(--ink-rgb),0.22)',
           boxShadow: 'var(--shadow-card)',
         }}
       >
@@ -151,10 +149,10 @@ export function Bubble({
                   alignItems: 'center',
                   justifyContent: 'center',
                   background:
-                    playing && !paused ? 'rgba(120,160,255,0.30)' : 'rgba(120,160,255,0.12)',
-                  border: `1px solid rgba(120,160,255,${playing && !paused ? 0.6 : 0.35})`,
+                    playing && !paused ? 'rgba(var(--ink-rgb),0.30)' : 'rgba(var(--ink-rgb),0.12)',
+                  border: `1px solid rgba(var(--ink-rgb), ${playing && !paused ? 0.6 : 0.35})`,
                   color: 'var(--text-info)',
-                  boxShadow: playing && !paused ? '0 0 10px rgba(120,160,255,0.5)' : 'none',
+                  boxShadow: playing && !paused ? 'none' : 'none',
                   transition: 'background 0.2s, box-shadow 0.2s',
                 }}
               >
@@ -238,7 +236,7 @@ export function JumpToLatest({ onClick }) {
         borderRadius: 12,
         cursor: 'pointer',
         fontFamily: 'var(--font-mono)',
-        fontSize: 10,
+        fontSize: 11,
         background: 'var(--bg-elevated)',
         border: '1px solid var(--border-subtle)',
         color: 'var(--text-secondary)',

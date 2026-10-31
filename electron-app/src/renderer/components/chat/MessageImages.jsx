@@ -32,7 +32,7 @@ export default function MessageImages({ images }) {
               overflow: 'hidden',
               border: `1px solid ${alpha(accent, 27)}`,
               background: 'var(--bg-deep)',
-              boxShadow: `0 2px 14px rgba(0,0,0,0.4), 0 0 18px ${alpha(accent, 9)}`,
+              boxShadow: `0 2px 14px rgba(var(--shadow-rgb),0.4)`,
               '--bulge-glow': `${alpha(accent, 33)}`,
               animation: 'bubble-pop 0.28s cubic-bezier(0.34,1.56,0.64,1)',
               maxWidth: 380,
@@ -64,7 +64,7 @@ export default function MessageImages({ images }) {
               <span
                 style={{
                   fontFamily: 'var(--font-mono)',
-                  fontSize: 9,
+                  fontSize: 11,
                   textTransform: 'uppercase',
                   letterSpacing: '0.06em',
                   color: accent,

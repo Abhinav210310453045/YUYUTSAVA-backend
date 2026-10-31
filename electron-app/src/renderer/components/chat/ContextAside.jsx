@@ -53,7 +53,7 @@ function Bar({ fraction, height = 4 }) {
         flex: 1,
         height,
         borderRadius: height / 2,
-        background: 'rgba(255,255,255,0.06)',
+        background: 'rgba(var(--ink-rgb),0.06)',
         overflow: 'hidden',
       }}
     >
@@ -104,7 +104,7 @@ function SectionLabel({ children }) {
     <div
       style={{
         fontFamily: 'var(--font-mono)',
-        fontSize: 10,
+        fontSize: 11,
         letterSpacing: '0.1em',
         textTransform: 'uppercase',
         color: 'var(--text-dim)',
@@ -140,7 +140,7 @@ export function ContextMeter({ usage, onClick, open }) {
         padding: '3px 8px',
         cursor: 'pointer',
         fontFamily: 'var(--font-mono)',
-        fontSize: 10,
+        fontSize: 11,
         color: 'var(--text-secondary)',
       }}
     >
@@ -172,7 +172,7 @@ export default function ContextAside({ usage }) {
       <div
         style={{
           fontFamily: 'var(--font-mono)',
-          fontSize: 10,
+          fontSize: 11,
           letterSpacing: '0.1em',
           textTransform: 'uppercase',
           color: 'var(--neon-green)',
@@ -214,7 +214,7 @@ export default function ContextAside({ usage }) {
           </div>
           <div
             style={{
-              fontSize: 10,
+              fontSize: 11,
               color: 'var(--text-dim)',
               fontFamily: 'var(--font-mono)',
             }}
@@ -224,7 +224,7 @@ export default function ContextAside({ usage }) {
           </div>
           {usage.compact_trigger_tokens > 0 &&
             usage.used_tokens >= usage.compact_trigger_tokens && (
-              <div style={{ fontSize: 10, color: 'var(--neon-amber)' }}>
+              <div style={{ fontSize: 11, color: 'var(--neon-amber)' }}>
                 compaction imminent — older turns will be summarised
               </div>
             )}
@@ -276,7 +276,7 @@ export default function ContextAside({ usage }) {
           <div
             style={{
               marginTop: 10,
-              fontSize: 10,
+              fontSize: 11,
               color: 'var(--text-dim)',
               lineHeight: 1.6,
             }}

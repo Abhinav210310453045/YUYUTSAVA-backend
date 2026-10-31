@@ -174,21 +174,6 @@ export default function ChatPanel({
           onNewSession={newSession}
         />
 
-        {/* animated gradient mesh behind the thread */}
-        <div
-          aria-hidden
-          style={{
-            position: 'absolute',
-            inset: 0,
-            top: 50,
-            background: 'var(--grad-mesh)',
-            opacity: 0.7,
-            pointerEvents: 'none',
-            animation: 'mesh-drift 18s ease-in-out infinite',
-            zIndex: 0,
-          }}
-        />
-
         {/* messages */}
         <div
           ref={scrollRef}

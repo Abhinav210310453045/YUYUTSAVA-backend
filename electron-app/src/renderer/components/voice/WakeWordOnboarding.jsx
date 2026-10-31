@@ -57,8 +57,7 @@ export default function WakeWordOnboarding({ save, onDone }) {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: 'rgba(8,10,18,0.72)',
-        backdropFilter: 'blur(2px)',
+        background: 'rgba(var(--ground-rgb),0.72)',
         animation: 'fade-in 0.2s ease',
       }}
     >
@@ -67,10 +66,10 @@ export default function WakeWordOnboarding({ save, onDone }) {
           width: 380,
           maxWidth: '88%',
           background: 'var(--bg-card)',
-          border: '1px solid rgba(120,160,255,0.28)',
+          border: '1px solid rgba(var(--ink-rgb),0.28)',
           borderRadius: 'var(--radius-card)',
           padding: '22px 22px 18px',
-          boxShadow: '0 12px 40px rgba(0,0,0,0.5)',
+          boxShadow: '0 12px 40px rgba(var(--shadow-rgb),0.5)',
           display: 'flex',
           flexDirection: 'column',
           gap: 14,
@@ -113,8 +112,8 @@ export default function WakeWordOnboarding({ save, onDone }) {
                   borderRadius: 8,
                   cursor: busy ? 'default' : 'pointer',
                   textAlign: 'left',
-                  background: active ? 'rgba(120,160,255,0.12)' : 'var(--bg-elevated)',
-                  border: `1px solid ${active ? 'rgba(120,160,255,0.5)' : 'var(--border-card)'}`,
+                  background: active ? 'rgba(var(--ink-rgb),0.12)' : 'var(--bg-elevated)',
+                  border: `1px solid ${active ? 'rgba(var(--ink-rgb),0.5)' : 'var(--border-card)'}`,
                   color: 'var(--text-primary)',
                   fontSize: 13,
                   transition: 'all 0.15s',
@@ -128,7 +127,7 @@ export default function WakeWordOnboarding({ save, onDone }) {
                     flexShrink: 0,
                     border: `1.5px solid ${active ? BLUE : 'var(--text-muted)'}`,
                     background: active ? BLUE : 'transparent',
-                    boxShadow: active ? `0 0 6px ${BLUE}` : 'none',
+                    boxShadow: active ? 'none' : 'none',
                   }}
                 />
                 <span style={{ flex: 1 }}>“{c.label}”</span>
@@ -136,7 +135,7 @@ export default function WakeWordOnboarding({ save, onDone }) {
                   <span
                     style={{
                       fontFamily: 'var(--font-mono)',
-                      fontSize: 10,
+                      fontSize: 11,
                       color: BLUE,
                       textTransform: 'uppercase',
                       letterSpacing: '0.06em',
@@ -180,8 +179,8 @@ function btn(primary, busy) {
     borderRadius: 'var(--radius-btn)',
     cursor: busy ? 'not-allowed' : 'pointer',
     opacity: busy ? 0.6 : 1,
-    border: `1px solid ${primary ? 'rgba(120,160,255,0.5)' : 'var(--border-card)'}`,
-    background: primary ? 'rgba(120,160,255,0.12)' : 'var(--bg-elevated)',
+    border: `1px solid ${primary ? 'rgba(var(--ink-rgb),0.5)' : 'var(--border-card)'}`,
+    background: primary ? 'rgba(var(--ink-rgb),0.12)' : 'var(--bg-elevated)',
     color: primary ? BLUE : 'var(--text-muted)',
     transition: 'all 0.15s',
   }

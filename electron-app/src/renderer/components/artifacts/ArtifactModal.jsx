@@ -18,8 +18,8 @@ const KIND_ACCENT = {
   diagram: 'var(--text-info)',
   artifact: 'var(--text-info)',
   link: 'var(--text-lavender)',
-  file: '#8fa1c7',
-  video: '#f0a3c0',
+  file: 'var(--ink)',
+  video: 'var(--ink)',
 }
 
 export default function ArtifactModal({ attachment, cardId, onClose }) {
@@ -46,14 +46,13 @@ export default function ArtifactModal({ attachment, cardId, onClose }) {
       style={{
         position: 'fixed',
         inset: 0,
-        background: 'rgba(0,0,0,0.88)',
+        background: 'rgba(var(--shadow-rgb),0.88)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 200,
         padding: 32,
         animation: 'fade-in 0.15s ease',
-        backdropFilter: 'blur(4px)',
       }}
     >
       <div
@@ -64,10 +63,10 @@ export default function ArtifactModal({ attachment, cardId, onClose }) {
           flexDirection: 'column',
           width: 'min(1100px, 96vw)',
           maxHeight: '92vh',
-          background: 'var(--bg-elevated, #14141f)',
+          background: 'var(--bg-elevated)',
           border: `1px solid ${alpha(accent, 27)}`,
           borderRadius: 12,
-          boxShadow: `0 16px 70px rgba(0,0,0,0.7), 0 0 30px ${alpha(accent, 9)}`,
+          boxShadow: `0 16px 70px rgba(var(--shadow-rgb),0.7)`,
           animation: 'overlay-in 0.2s ease',
           overflow: 'hidden',
         }}
@@ -84,7 +83,7 @@ export default function ArtifactModal({ attachment, cardId, onClose }) {
         >
           <span
             style={{
-              fontSize: 9,
+              fontSize: 11,
               textTransform: 'uppercase',
               letterSpacing: '0.06em',
               color: accent,

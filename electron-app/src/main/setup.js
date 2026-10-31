@@ -18,6 +18,7 @@ const fs = require('fs')
 const path = require('path')
 const { envPython } = require('./backendPaths')
 const { backendRoot, paths, spawnPath } = require('./daemon')
+const { readTheme } = require('./theme')
 
 // scripts/install.py exits 3 for "a repair exists, ask the user yourself", and
 // prints the command on a `heal:` line. Consent for anything that touches the
@@ -75,7 +76,7 @@ function openWindow(parent) {
     width: 720,
     height: 460,
     title: 'Setting up YUYUTSAVA',
-    backgroundColor: '#0a0a0f',
+    backgroundColor: readTheme().ground,
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   })

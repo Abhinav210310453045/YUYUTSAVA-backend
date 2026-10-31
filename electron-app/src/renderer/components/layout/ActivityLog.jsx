@@ -3,7 +3,7 @@ import TaskRow from '../background-tasks/TaskRow'
 import TaskDetail from '../background-tasks/TaskDetail'
 
 const KIND_STYLE = {
-  log: { color: '#5eead4' },
+  log: { color: 'var(--ink)' },
   token: { color: 'var(--neon-green)' },
   tool_call: { color: 'var(--neon-amber)', prefix: '→ ' },
   tool_result: { color: 'var(--text-secondary)', prefix: '← ' },
@@ -58,8 +58,8 @@ function EventRow({ line, isLast }) {
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       style={{
-        fontFamily: 'var(--font-mono)',
-        fontSize: 10,
+        fontFamily: 'var(--mono)',
+        fontSize: 11,
         lineHeight: 1.5,
         padding: '1px 12px',
         display: 'flex',
@@ -71,7 +71,7 @@ function EventRow({ line, isLast }) {
         zIndex: 1,
       }}
     >
-      <span style={{ color: 'var(--text-dim)', flexShrink: 0, fontSize: 9 }}>
+      <span style={{ color: 'var(--text-dim)', flexShrink: 0, fontSize: 11 }}>
         {fmtTime(line.ts || Date.now() / 1000)}
       </span>
       {line.level && (
@@ -79,7 +79,7 @@ function EventRow({ line, isLast }) {
           title={line.level}
           style={{
             flexShrink: 0,
-            fontSize: 9,
+            fontSize: 11,
             fontWeight: 600,
             color: (LEVEL_STYLE[line.level] || LEVEL_STYLE.INFO).color,
           }}
@@ -96,7 +96,7 @@ function EventRow({ line, isLast }) {
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
-            fontSize: 9,
+            fontSize: 11,
             color: 'var(--text-dim)',
           }}
         >
@@ -119,8 +119,8 @@ function EventRow({ line, isLast }) {
         title="Copy raw event JSON"
         style={{
           flexShrink: 0,
-          fontFamily: 'var(--font-mono)',
-          fontSize: 9,
+          fontFamily: 'var(--mono)',
+          fontSize: 11,
           background: 'var(--bg-elevated)',
           border: '1px solid var(--border-subtle)',
           color: copied ? 'var(--neon-green)' : 'var(--text-muted)',
@@ -274,8 +274,8 @@ export default function ActivityLog({ events = [], logs = [], bgTasks = EMPTY_MA
               style={{
                 flex: 1,
                 padding: '8px 12px',
-                fontFamily: 'var(--font-mono)',
-                fontSize: 10,
+                fontFamily: 'var(--mono)',
+                fontSize: 11,
                 letterSpacing: '0.12em',
                 textTransform: 'uppercase',
                 background: active ? 'var(--bg-elevated)' : 'transparent',
@@ -293,7 +293,7 @@ export default function ActivityLog({ events = [], logs = [], bgTasks = EMPTY_MA
               <span>{t.label}</span>
               <span
                 style={{
-                  fontSize: 9,
+                  fontSize: 11,
                   color: active ? 'var(--neon-green)' : 'var(--text-dim)',
                   opacity: 0.7,
                 }}
@@ -332,8 +332,8 @@ export default function ActivityLog({ events = [], logs = [], bgTasks = EMPTY_MA
               borderRadius: 'var(--radius-btn)',
               padding: '2px 6px',
               color: 'var(--text-primary)',
-              fontFamily: 'var(--font-mono)',
-              fontSize: 10,
+              fontFamily: 'var(--mono)',
+              fontSize: 11,
               outline: 'none',
             }}
           />
@@ -346,8 +346,8 @@ export default function ActivityLog({ events = [], logs = [], bgTasks = EMPTY_MA
               border: '1px solid var(--border-subtle)',
               borderRadius: 'var(--radius-btn)',
               color: 'var(--text-secondary)',
-              fontFamily: 'var(--font-mono)',
-              fontSize: 10,
+              fontFamily: 'var(--mono)',
+              fontSize: 11,
               padding: '2px 4px',
             }}
           >
@@ -366,8 +366,8 @@ export default function ActivityLog({ events = [], logs = [], bgTasks = EMPTY_MA
               borderRadius: 'var(--radius-btn)',
               cursor: 'pointer',
               color: showHttp ? 'var(--neon-green)' : 'var(--text-dim)',
-              fontFamily: 'var(--font-mono)',
-              fontSize: 9,
+              fontFamily: 'var(--mono)',
+              fontSize: 11,
               padding: '2px 6px',
             }}
           >
@@ -393,8 +393,7 @@ export default function ActivityLog({ events = [], logs = [], bgTasks = EMPTY_MA
             position: 'absolute',
             inset: 0,
             pointerEvents: 'none',
-            backgroundImage:
-              'repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px)',
+            backgroundImage: 'none',
             zIndex: 0,
           }}
         />
@@ -405,7 +404,7 @@ export default function ActivityLog({ events = [], logs = [], bgTasks = EMPTY_MA
               style={{
                 padding: '20px 12px',
                 color: 'var(--text-dim)',
-                fontFamily: 'var(--font-mono)',
+                fontFamily: 'var(--mono)',
                 fontSize: 11,
               }}
             >
@@ -429,7 +428,7 @@ export default function ActivityLog({ events = [], logs = [], bgTasks = EMPTY_MA
               {doneTasks.length > 0 && activeTasks.length > 0 && (
                 <div
                   style={{
-                    borderTop: '1px solid rgba(255,255,255,0.06)',
+                    borderTop: '1px solid rgba(var(--ink-rgb),0.06)',
                     margin: '4px 0 0',
                     paddingTop: 4,
                   }}
@@ -447,7 +446,7 @@ export default function ActivityLog({ events = [], logs = [], bgTasks = EMPTY_MA
                 style={{
                   padding: '20px 12px',
                   color: 'var(--text-dim)',
-                  fontFamily: 'var(--font-mono)',
+                  fontFamily: 'var(--mono)',
                   fontSize: 11,
                 }}
               >
@@ -474,8 +473,8 @@ export default function ActivityLog({ events = [], logs = [], bgTasks = EMPTY_MA
             position: 'absolute',
             bottom: 12,
             right: 16,
-            fontSize: 10,
-            fontFamily: 'var(--font-mono)',
+            fontSize: 11,
+            fontFamily: 'var(--mono)',
             background: 'var(--bg-elevated)',
             border: '1px solid var(--border-neon)',
             color: 'var(--neon-green)',
