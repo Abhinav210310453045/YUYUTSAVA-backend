@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { commandAction, liveActions } from '../../conversations/noticeActions'
 import { groupTurns } from '../../conversations/turns'
 import { useConverse } from '../../hooks/useConverse'
-import AskCard from '../asks/AskCard'
+import AskPopup from '../asks/AskPopup'
 import AgentTurn from './AgentTurn'
 import ChatComposer from './ChatComposer'
 import ChatHeader from './ChatHeader'
@@ -10,6 +10,7 @@ import { ChatHello, ChatStarters } from './ChatHome'
 import ContextChips from './ContextChips'
 import { EmptyThread, JumpToLatest, ThreadRow } from './ThreadItems'
 import TaskChip from '../tasks/TaskChip'
+import { Tile } from '../ui'
 import { useFollowOutput } from './useFollowOutput'
 import { useGlide } from './useGlide'
 import { useStarters } from './useStarters'
@@ -96,6 +97,18 @@ export default function ChatPanel({
   const [draft, setDraft] = useState('')
   const [fb, setFb] = useState({}) // messageId -> 'up' | 'down' (local selection)
   const wasBusyRef = useRef(false)
+  // Asks hidden for now. Hiding isn't an answer: they stay pending, and a chip in
+  // the box brings them back.
+  const [hiddenAsks, setHiddenAsks] = useState(() => new Set())
+  const shownAsks = pendingAsks.filter((a) => !hiddenAsks.has(a.ask_id))
+  const hideAsk = useCallback((ask) => setHiddenAsks((set) => new Set(set).add(ask.ask_id)), [])
+  const waitingChip = shownAsks.length < pendingAsks.length && (
+    <Tile size="s" onClick={() => setHiddenAsks(new Set())}>
+      {pendingAsks.length === 1
+        ? 'A question is waiting'
+        : `${pendingAsks.length} questions waiting`}
+    </Tile>
+  )
 
   const firstUserText = messages.find((m) => m.role === 'user')?.text
   // Not `messages.length === 0`: that is also true of a resumed chat whose history
@@ -231,24 +244,6 @@ export default function ChatPanel({
 
           {/* jump back to live, when the user has scrolled away */}
           {!atBottom && <JumpToLatest onClick={jumpToLatest} />}
-
-          {/* The ask block, and the ONLY place an ask renders inline. It arrives
-            on this conversation's own channel, so it is this conversation's by
-            construction — an ask raised anywhere else reaches the user through
-            the Inbox and the overlay instead, never through someone's open
-            chat. Same card as those surfaces, so the option set (including the
-            approve/session/project consent scopes) is identical everywhere.
-            The wrapper is load-bearing: AskCard sets `overflow: hidden`, which
-            per CSS flexbox makes its automatic minimum size 0, so in a long
-            thread flexbox would crush the card to an invisible sliver. */}
-          {pendingAsks.map((ask) => (
-            <div
-              key={ask.ask_id || 'ask'}
-              style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0 }}
-            >
-              <AskCard ask={ask} onAnswer={(_ask, response) => answerAsk(response, ask.ask_id)} />
-            </div>
-          ))}
         </div>
       </div>
       {isHome && <ChatHello headline={starters?.headline || ''} />}
@@ -258,7 +253,23 @@ export default function ChatPanel({
         ref={boxRef}
         sessionId={hello?.session_id || null}
         usage={isHome ? null : usage}
-        taskChip={onOpenTasks && <TaskChip threadId={hello?.thread_id} onOpen={onOpenTasks} />}
+        taskChip={
+          <>
+            {waitingChip}
+            {onOpenTasks && <TaskChip threadId={hello?.thread_id} onOpen={onOpenTasks} />}
+          </>
+        }
+        popup={
+          shownAsks[0] && (
+            <AskPopup
+              ask={shownAsks[0]}
+              position={pendingAsks.length - shownAsks.length + 1}
+              count={pendingAsks.length}
+              onAnswer={(ask, response) => answerAsk(response, ask.ask_id)}
+              onHide={hideAsk}
+            />
+          )
+        }
         draft={draft}
         setDraft={setDraft}
         onKeyDown={onKeyDown}

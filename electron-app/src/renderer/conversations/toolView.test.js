@@ -115,6 +115,12 @@ describe('toolTarget', () => {
     expect(toolTarget('ws_exa_get_contents', { urls: ['a', 'b', 'c'] })).toBe('a +2 more')
   })
 
+  it('shows what was asked, however it was written', () => {
+    expect(toolTarget('tr_ask_user', { question: 'Which?' })).toBe('Which?')
+    expect(toolTarget('tr_ask_user', { questions: [{ question: 'Which?' }] })).toBe('Which?')
+    expect(toolTarget('tr_ask_user', { questions: [{}, {}] })).toBe('2 questions')
+  })
+
   it('finds something for a tool it has no entry for', () => {
     expect(toolTarget('x__y', { user_prompt: 'make a cube' })).toBe('make a cube')
     expect(toolTarget('x__y', { weird: 'value' })).toBe('value')

@@ -29,6 +29,7 @@ const ChatComposer = forwardRef(function ChatComposer(
     sessionId = null,
     usage = null,
     taskChip = null,
+    popup = null,
   },
   ref,
 ) {
@@ -69,6 +70,7 @@ const ChatComposer = forwardRef(function ChatComposer(
           </Tile>
         </div>
       )}
+      {popup}
       <form className="composer" ref={ref} onSubmit={submit}>
         <textarea
           ref={input}

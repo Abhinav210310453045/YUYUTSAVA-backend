@@ -24,7 +24,7 @@ export default function TaskDetail({ task, chatTitle, ask, onOpenChat, onRetry, 
 
   return (
     <>
-      <h3>{taskTitle(task)}</h3>
+      <h3 title={taskTitle(task)}>{taskTitle(task)}</h3>
       <p className="tasks__meta">{meta.filter(Boolean).join(', ')}</p>
       <div className="tasks__actions">
         {task.parent_thread_id && (

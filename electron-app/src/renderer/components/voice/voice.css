@@ -45,6 +45,13 @@
   color: var(--text-3);
 }
 
+.voice-ask {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  width: 100%;
+  max-width: 720px;
+}
 .voice-tools {
   width: 100%;
   max-width: 720px;

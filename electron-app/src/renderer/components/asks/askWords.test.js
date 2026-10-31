@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { askerOf, askHeadline, askSummary, isQuestion, optionWords, prettyBody } from './askWords'
+import {
+  askerOf,
+  askHeadline,
+  askSummary,
+  askTitle,
+  isQuestion,
+  optionWords,
+  prettyBody,
+} from './askWords'
 
 const question = { interrupt_value: { type: 'user_question', question: 'Which one?' } }
 const permission = { interrupt_value: { type: 'permission_request', command: 'rm a.txt' } }
@@ -10,6 +18,17 @@ describe('wording an ask', () => {
     expect(isQuestion(permission)).toBe(false)
     expect(askHeadline(question)).toBe('An agent has a question')
     expect(askHeadline(permission)).toBe('An agent needs your permission')
+  })
+
+  it('titles a permission plainly, and a question as the agent side gave it', () => {
+    expect(askTitle({ ...permission, title: 'Permission: EXECUTE' })).toBe('Allow this?')
+    expect(askTitle({ ...question, title: 'A question for you' })).toBe('A question for you')
+    expect(askTitle(question)).toBe('A question for you')
+  })
+
+  it('uses the chat’s word for running a command', () => {
+    const ask = { interrupt_value: { type: 'task_runner_permission', operation: 'execute' } }
+    expect(askSummary({ interrupt_value: { ...ask.interrupt_value, paths: ['x'] } })).toBe('RUN x')
   })
 
   it('keeps every consent choice, in plain words', () => {

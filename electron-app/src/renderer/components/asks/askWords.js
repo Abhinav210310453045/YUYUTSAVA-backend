@@ -17,6 +17,10 @@ export function askHeadline(ask) {
   return isQuestion(ask) ? `${who} has a question` : `${who} needs your permission`
 }
 
+// A question's title comes from the agent's side; a permission reads as what it is.
+export const askTitle = (ask) =>
+  (isQuestion(ask) ? ask.title : 'Allow this?') || 'A question for you'
+
 // Consent option metadata: plain labels + whether the option is affirmative.
 // session/project are the Claude/Cursor-style "allow for this session / project"
 // allowlist scopes — losing them would silently downgrade every permission grant
@@ -62,12 +66,18 @@ export function prettyBody(body) {
   return body
 }
 
+// The word a block uses for the same thing, so the popup and the chat agree.
+const toolVerb = (operation) => {
+  const word = String(operation || '').toUpperCase()
+  return word === 'EXECUTE' ? 'RUN' : word
+}
+
 // One-line gist: the operation and its target, not the whole multi-line body.
 export function askSummary(ask) {
   const iv = ask.interrupt_value || {}
   if (iv.type === 'task_runner_permission') {
     const paths = Array.isArray(iv.paths) ? iv.paths : iv.paths ? [iv.paths] : []
-    const op = String(iv.operation || '').toUpperCase()
+    const op = toolVerb(iv.operation)
     const first = paths[0] || ''
     const more = paths.length > 1 ? ` +${paths.length - 1} more` : ''
     return `${op} ${first}${more}`.trim()

@@ -111,13 +111,129 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.ask-card__reply {
+
+.ask-card__count {
+  color: var(--text-3);
+  font-size: 0.86em;
+  font-variant-numeric: tabular-nums;
+}
+.ask-card__why {
+  color: var(--text-2);
+  font-size: 0.94em;
+}
+
+/* A question being answered, wherever the card is. */
+.ask-form {
   display: flex;
+  outline: none;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.ask-form__tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.ask-form__tabs button {
+  padding: 6px 10px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-3);
+  font-weight: 600;
+}
+.ask-form__tabs button[data-done='true'] {
+  color: var(--text-2);
+}
+.ask-form__tabs button[aria-selected='true'] {
+  border-bottom-color: var(--ink);
+  color: var(--text-1);
+}
+.ask-form__tabs span {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: 0.86em;
+}
+.ask-form__question {
+  font-weight: 600;
+  line-height: 1.45;
+}
+.ask-form__options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ask-form__option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 9px;
+  text-align: left;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.ask-form__option:hover {
+  background: var(--hover);
+}
+.ask-form__option[aria-checked='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.ask-form__option kbd {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font: 600 11px/20px var(--mono);
+  text-align: center;
+}
+.ask-form__option[aria-checked='true'] kbd {
+  background: var(--ink);
+  color: var(--ground);
+}
+.ask-form__option b {
+  display: block;
+  font-weight: 600;
+}
+.ask-form__option small {
+  display: block;
+  margin-top: 1px;
+  color: var(--text-2);
+  font-size: 0.9em;
+}
+.ask-form .ui-input {
+  width: 100%;
+}
+.ask-form__foot {
+  display: flex;
+  justify-content: flex-end;
   gap: 8px;
 }
-.ask-card__reply .ui-input {
-  flex: 1;
-  width: auto;
+
+/* In the chat: it sits just above the box, and gives the thread back when gone. */
+.ask-popup {
+  max-height: 56vh;
+  margin-bottom: 10px;
+  overflow-y: auto;
+  border-radius: 16px;
+  outline: none;
+  box-shadow: 0 14px 40px -14px var(--shadow);
+  animation: ask-rise 180ms var(--ease);
+}
+.ask-popup .ask-card {
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+.ask-card[data-dense='true'] {
+  max-height: 100%;
+  overflow-y: auto;
+}
+@keyframes ask-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 /* A suggestion: what it wants to do, in full. */

@@ -53,10 +53,14 @@ const LIKELY_KEYS = [
   'prompt',
   'user_prompt',
   'code',
+  'questions',
 ]
 
 function fromList(key, list) {
   if (key === 'todos') return plural(list.length, 'step')
+  if (key === 'questions') {
+    return list.length > 1 ? plural(list.length, 'question') : list[0].question
+  }
   const [first, ...rest] = list
   if (typeof first !== 'string') return plural(list.length, 'item')
   return rest.length ? `${first} +${rest.length} more` : first

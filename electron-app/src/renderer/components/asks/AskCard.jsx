@@ -2,7 +2,8 @@ import React, { useState } from 'react'
 import { CaretRight } from '@phosphor-icons/react'
 import { agoFrom } from '../../lib/time'
 import { Tile } from '../ui'
-import { askerOf, askSummary, isQuestion, optionWords, prettyBody } from './askWords'
+import AskQuestions from './AskQuestions'
+import { askerOf, askSummary, askTitle, isQuestion, optionWords, prettyBody } from './askWords'
 import './askCard.css'
 
 // The one ask card. Inline in the owning chat, in the Inbox, and in the
@@ -45,31 +46,6 @@ function Details({ ask, who }) {
   )
 }
 
-function FreeReply({ ask, answering, onAnswer }) {
-  const [text, setText] = useState('')
-  const send = () => {
-    if (answering) return
-    onAnswer?.(ask, text.trim() || 'reject')
-    setText('')
-  }
-  return (
-    <div className="ask-card__reply">
-      <input
-        className="ui-input"
-        aria-label="Your reply"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && text.trim() && send()}
-        placeholder="Type a reply"
-        disabled={answering}
-      />
-      <Tile variant="primary" size="s" disabled={answering} onClick={send}>
-        Send
-      </Tile>
-    </div>
-  )
-}
-
 export default function AskCard({
   ask,
   onAnswer, // (ask, response) => Promise<boolean>
@@ -81,12 +57,16 @@ export default function AskCard({
   // Rendered top-right — the overlay's X (hide without answering).
   headerAction = null,
   defaultExpanded = false,
+  // `1 of 2`, when others are waiting behind this one.
+  count = '',
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded)
   if (!ask) return null
 
   const iv = ask.interrupt_value || {}
   const options = ask.options || []
+  // Anything with no choices is answered in words, whoever raised it.
+  const question = isQuestion(ask) || options.length === 0
   const who = askerOf(ask)
   const age = agoFrom(ask.created_ts)
   const summary = askSummary(ask)
@@ -106,6 +86,7 @@ export default function AskCard({
           </span>
         )}
         <span className="ask-card__acts">
+          {count && <span className="ask-card__count">{count}</span>}
           <Tile
             variant="quiet"
             size="s"
@@ -119,35 +100,34 @@ export default function AskCard({
         </span>
       </div>
 
-      <h3>{ask.title || 'Permission request'}</h3>
+      <h3>{askTitle(ask)}</h3>
 
-      {expanded ? (
-        <Details ask={ask} who={who} />
-      ) : (
-        summary &&
-        summary !== ask.title && (
-          <p className="selectable ask-card__summary" data-code={!isQuestion(ask)}>
-            {summary}
-          </p>
-        )
-      )}
+      {expanded && <Details ask={ask} who={who} />}
 
-      {options.length > 0 ? (
-        <div className="ask-card__options">
-          {options.map((opt) => (
-            <Tile
-              key={opt}
-              size="s"
-              variant={opt === primary ? 'primary' : 'tile'}
-              disabled={answering}
-              onClick={() => !answering && onAnswer?.(ask, opt)}
-            >
-              {optionWords(opt).label}
-            </Tile>
-          ))}
-        </div>
+      {question ? (
+        !expanded && <AskQuestions ask={ask} answering={answering} onAnswer={onAnswer} />
       ) : (
-        <FreeReply ask={ask} answering={answering} onAnswer={onAnswer} />
+        <>
+          {!expanded && summary && (
+            <p className="selectable ask-card__summary" data-code>
+              {summary}
+            </p>
+          )}
+          {!expanded && iv.reason && <p className="selectable ask-card__why">{iv.reason}</p>}
+          <div className="ask-card__options">
+            {options.map((opt) => (
+              <Tile
+                key={opt}
+                size="s"
+                variant={opt === primary ? 'primary' : 'tile'}
+                disabled={answering}
+                onClick={() => !answering && onAnswer?.(ask, opt)}
+              >
+                {optionWords(opt).label}
+              </Tile>
+            ))}
+          </div>
+        </>
       )}
     </div>
   )

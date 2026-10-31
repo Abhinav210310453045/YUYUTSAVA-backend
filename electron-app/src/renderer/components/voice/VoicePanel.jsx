@@ -1,16 +1,17 @@
-import React, { useEffect, useMemo, useRef } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { liveActions } from '../../conversations/noticeActions'
 import { voiceRows } from '../../conversations/turns'
 import { useConverse } from '../../hooks/useConverse'
 import { useSettings } from '../../hooks/useSettings'
 import WakeWordOnboarding from './WakeWordOnboarding'
-import AskCard from '../asks/AskCard'
+import AskPopup from '../asks/AskPopup'
 import ResizeHandle from '../common/ResizeHandle'
 import ContextAside from '../chat/ContextAside'
 import ToolRun from '../chat/ToolRun'
 import { CTX_MAX_W, CTX_MIN_W, useContextColumn } from '../chat/useContextColumn'
 import FloatingMic from './FloatingMic'
 import VoiceBubble from './VoiceBubble'
+import { Tile } from '../ui'
 import { EmptyVoiceThread, VoiceHeader, VoiceModeNotice, WakeWordNote } from './VoiceChrome'
 import './voice.css'
 
@@ -46,6 +47,7 @@ export default function VoicePanel({
   } = useConverse({ origin: 'voice', resumeId, active })
   const { settings, loading: settingsLoading, save } = useSettings()
   const rows = useMemo(() => voiceRows(messages), [messages])
+  const [hiddenAsks, setHiddenAsks] = useState(() => new Set())
   const scrollRef = useRef(null)
   const panelRef = useRef(null)
 
@@ -186,16 +188,21 @@ export default function VoicePanel({
             ),
           )}
 
-          {/* The inline ask, and the only place one renders in this view. It
-            arrives on this conversation's own channel, so it belongs here by
-            construction; anything raised elsewhere reaches the user through the
-            Inbox and the overlay instead. Shared card, so the consent scopes
-            (approve / session / project) survive here too. */}
-          {pendingAsk && (
-            <AskCard
-              ask={pendingAsk}
-              onAnswer={(ask, response) => answerAsk(response, ask?.ask_id)}
-            />
+          {/* Asks raised on this conversation, and only those: anything from
+            elsewhere reaches the user through the Inbox and the overlay. */}
+          {pendingAsk && !hiddenAsks.has(pendingAsk.ask_id) && (
+            <div className="voice-ask">
+              <AskPopup
+                ask={pendingAsk}
+                onAnswer={(ask, response) => answerAsk(response, ask?.ask_id)}
+                onHide={(ask) => setHiddenAsks((set) => new Set(set).add(ask.ask_id))}
+              />
+            </div>
+          )}
+          {pendingAsk && hiddenAsks.has(pendingAsk.ask_id) && (
+            <Tile size="s" onClick={() => setHiddenAsks(new Set())}>
+              A question is waiting
+            </Tile>
           )}
         </div>
 
