@@ -20,7 +20,7 @@ layer between the model and your filesystem.
 > [docs/code-review/](docs/code-review/) for a candid assessment of the
 > codebase's structure, what was fixed, and what is still carried.
 
-<!-- TODO: screenshot of the Electron app goes here -->
+![The YUYUTSAVA desktop app, opening on a new chat](docs/assets/app-home.png)
 
 ---
 
