@@ -35,7 +35,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command
 
 from yuyutsava.artifacts.events import ARTIFACT_EVENT
-from yuyutsava.core.tool_result import guard_tool_result
+from yuyutsava.core.tool_result import guard_tool_result, is_tool_error
 from yuyutsava.llm.tracing import get_callback, trace_metadata
 from yuyutsava.ports.agent import Agent
 from yuyutsava.ports.tool_events import ToolEventRegistry
@@ -79,8 +79,8 @@ class StreamEvent:
 
     ``kind``:
       - ``token``       data={"text": str}
-      - ``tool_call``   data={"name": str, "args": dict}
-      - ``tool_result`` data={"name": str, "preview": str}
+      - ``tool_call``   data={"name": str, "args": dict, "id": str}
+      - ``tool_result`` data={"name": str, "preview": str, "id": str, "error": bool}
       - ``image``       data={"visual_id","url","kind","title","mime"}
       - ``artifact``    data={"artifact_id","attachment_id","url","kind","mime","title"}
       - ``log``         data={"text": str}
@@ -356,7 +356,8 @@ def _message_events(m: Any, *, keep_full_payloads: bool) -> list[StreamEvent]:
         for tc in m.tool_calls:
             name = tc.get("name", "?") if isinstance(tc, dict) else getattr(tc, "name", "?")
             args = tc.get("args", {}) if isinstance(tc, dict) else getattr(tc, "args", {})
-            events.append(StreamEvent("tool_call", {"name": name, "args": args}))
+            call_id = tc.get("id") if isinstance(tc, dict) else getattr(tc, "id", None)
+            events.append(StreamEvent("tool_call", {"name": name, "args": args, "id": call_id}))
         return events
     if not isinstance(m, ToolMessage):
         return []
@@ -366,7 +367,12 @@ def _message_events(m: Any, *, keep_full_payloads: bool) -> list[StreamEvent]:
     if safe_body is not body:
         m.content = safe_body
     preview = safe_body if len(safe_body) <= 600 else safe_body[:600] + " …[truncated]"
-    payload: dict = {"name": tn, "preview": preview}
+    payload: dict = {
+        "name": tn,
+        "preview": preview,
+        "id": getattr(m, "tool_call_id", None),
+        "error": is_tool_error(m, safe_body),
+    }
     if keep_full_payloads:
         payload["full"] = safe_body
     events = [StreamEvent("tool_result", payload)]
