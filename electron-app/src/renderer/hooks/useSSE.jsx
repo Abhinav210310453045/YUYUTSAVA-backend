@@ -1,6 +1,7 @@
 import { createContext, useContext, useReducer, useEffect, useRef } from 'react'
 import { getBackgroundTasks } from '../api/client'
 import { SSEClient } from '../api/sse'
+import { toolOutcome, toolTarget, toolWord } from '../conversations/toolView'
 import { applyTaskEvent, taskLine } from './backgroundTasks'
 
 const MAX_LINES = 2000
@@ -47,17 +48,6 @@ export function getLogsEnabled() {
 // --- readable line formatters -------------------------------------------
 // Events lines are human-readable; the raw JSON payload is never dumped into
 // the line (it's available via each row's copy button instead).
-
-function fmtArgs(args) {
-  if (!args || typeof args !== 'object') return ''
-  return Object.entries(args)
-    .map(([k, v]) => {
-      let s = typeof v === 'string' ? v : JSON.stringify(v)
-      if (s && s.length > 60) s = s.slice(0, 60) + '…'
-      return `${k}=${s}`
-    })
-    .join(', ')
-}
 
 function fmtMetrics(d) {
   const cpu = d?.cpu_pct != null ? `cpu ${Math.round(d.cpu_pct)}%` : null
@@ -209,11 +199,9 @@ export function SSEProvider({ children }) {
         // Logs are gated by the Titlebar toggle; events always flow.
         if (isLog && !logsFlag.enabled) return
         let text = ''
-        if (kind === 'tool_call') text = `${d.name || ''}(${fmtArgs(d.args)})`
+        if (kind === 'tool_call') text = `${toolWord(d.name)} ${toolTarget(d.name, d.args)}`
         else if (kind === 'tool_result')
-          text = `${d.name || ''}: ${String(d.preview ?? '')
-            .replace(/\s+/g, ' ')
-            .slice(0, 200)}`
+          text = `${toolWord(d.name)} ${toolOutcome(d.name, d.full ?? d.preview, d.error)}`
         else if (kind === 'timeline') text = d.line || d.text || d.summary || ''
         else if (kind === 'system_metrics') text = fmtMetrics(d)
         else if (kind === 'http_log')

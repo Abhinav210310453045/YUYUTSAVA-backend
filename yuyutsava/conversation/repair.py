@@ -211,12 +211,24 @@ class Findings:
     #: Whether the assistant's turn is still open — history ends on a tool
     #: result, so the model never got to say what it concluded.
     unclosed_turn: bool = False
+    #: The dangling calls on the last assistant message. When the graph is
+    #: resuming, these are not broken: they are what it is parked on, waiting for
+    #: the answer. "Repairing" one cancels the very question being answered.
+    parked: tuple[tuple[str, str], ...] = ()
+
+    def to_repair(self, *, close_turn: bool = True) -> tuple[tuple[str, str], ...]:
+        """The dangling calls a repair should answer."""
+        return (
+            self.dangling
+            if close_turn
+            else tuple(call for call in self.dangling if call not in self.parked)
+        )
 
     def count(self, *, close_turn: bool = True) -> int:
         """How many messages a repair would add or change."""
         return (
             len(self.cancelled)
-            + len(self.dangling)
+            + len(self.to_repair(close_turn=close_turn))
             + len(self.empty_assistant)
             + (1 if self.unclosed_turn and close_turn else 0)
         )
@@ -268,7 +280,10 @@ def diagnose(messages: Any) -> Findings:
         # turn just as open as a real result would.
         or (isinstance(last, AIMessage) and bool(getattr(last, "tool_calls", None) or ()))
     )
-    return Findings(tuple(cancelled), tuple(dangling), tuple(empty), unclosed)
+    last_ai = next((m for m in reversed(msgs) if isinstance(m, AIMessage)), None)
+    last_calls = {_call_field(c, "id") for c in getattr(last_ai, "tool_calls", None) or ()}
+    parked = tuple(call for call in dangling if call[0] in last_calls)
+    return Findings(tuple(cancelled), tuple(dangling), tuple(empty), unclosed, parked)
 
 
 def needs_repair(messages: Any, *, close_turn: bool = True) -> bool:
@@ -288,7 +303,8 @@ def rewrite(messages: Any, cause: Cause, *, close_turn: bool = True) -> list[Any
 
     *close_turn* is false when the graph is **resuming** a turn rather than
     starting one (answering a permission interrupt): that turn is still the
-    model's to finish, and declaring it interrupted would be a lie.
+    model's to finish, and declaring it interrupted would be a lie. The call it
+    is parked on stays unanswered for the same reason.
     """
 
     found = diagnose(messages)
@@ -309,7 +325,7 @@ def rewrite(messages: Any, cause: Cause, *, close_turn: bool = True) -> list[Any
         )
     for mid in found.empty_assistant:
         out.append(RemoveMessage(id=mid))
-    for cid, name in found.dangling:
+    for cid, name in found.to_repair(close_turn=close_turn):
         # No existing message to merge with — the result was never written, so
         # this one is appended and takes a fresh id.
         out.append(

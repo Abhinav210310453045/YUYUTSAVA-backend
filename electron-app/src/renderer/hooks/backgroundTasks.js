@@ -1,3 +1,4 @@
+import { toolWord } from '../conversations/toolView'
 import { ago } from '../lib/time'
 
 // A background task as the app holds it, built the same way from the daemon's
@@ -112,7 +113,10 @@ export function taskLine(kind, data) {
   if (kind === 'async_task_completed') {
     return data.ok ? 'Task finished' : `Task could not finish: ${data.summary || title}`
   }
-  return data.text ? `Task: ${data.text}` : 'Task is working'
+  if (!data.text) return 'Task is working'
+  if (data.kind_hint !== 'tool_call') return `Task: ${data.text}`
+  const [name, ...rest] = data.text.split(' ')
+  return `Task: ${[toolWord(name), ...rest].join(' ')}`
 }
 
 // What the chip in a chat's box says about that chat's tasks.

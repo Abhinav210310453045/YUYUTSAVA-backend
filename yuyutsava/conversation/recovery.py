@@ -92,7 +92,8 @@ def repair_summary(found: Any, *, close_turn: bool = True) -> str:
     n = len(getattr(found, "cancelled", ()))
     if n:
         parts.append(f"{n} cancelled tool call{'s' if n != 1 else ''}")
-    n = len(getattr(found, "dangling", ()))
+    parked = () if close_turn else getattr(found, "parked", ())
+    n = len(set(getattr(found, "dangling", ())) - set(parked))
     if n:
         parts.append(f"{n} tool call{'s' if n != 1 else ''} with no result")
     n = len(getattr(found, "empty_assistant", ()))

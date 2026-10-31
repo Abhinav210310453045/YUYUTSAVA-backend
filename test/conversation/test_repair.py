@@ -516,6 +516,31 @@ class AnEmptyTurnIsAlwaysRetried(unittest.TestCase):
         self.assertIn("close_turn=resume_value is None", src)
 
 
+class AParkedCallIsNotBroken(unittest.TestCase):
+    """Answering a question after a daemon restart resumes the graph on the call
+    that asked it. Repaired as "dangling", it was marked cancelled, the answer
+    went nowhere and the agent simply asked again."""
+
+    def _parked(self) -> list:
+        ask = {"id": "ask-1", "name": "tr_ask_user", "args": {}, "type": "tool_call"}
+        return [HumanMessage(content="go"), AIMessage(content="", tool_calls=[ask])]
+
+    def test_a_resume_leaves_it_alone(self):
+        self.assertFalse(needs_repair(self._parked(), close_turn=False))
+        self.assertEqual(rewrite(self._parked(), Cause.INTERRUPTED_BY_USER, close_turn=False), [])
+
+    def test_a_new_message_still_repairs_it(self):
+        self.assertTrue(needs_repair(self._parked()))
+        patched = rewrite(self._parked(), Cause.INTERRUPTED_BY_USER)
+        self.assertEqual(patched[0].tool_call_id, "ask-1")
+
+    def test_a_resume_still_repairs_an_older_call(self):
+        old = {"id": "old", "name": "tr_ls", "args": {}, "type": "tool_call"}
+        history = [AIMessage(content="", tool_calls=[old]), *self._parked()]
+        patched = rewrite(history, Cause.INTERRUPTED_BY_USER, close_turn=False)
+        self.assertEqual([m.tool_call_id for m in patched], ["old"])
+
+
 class TheResumePathStillWorks(unittest.TestCase):
     def test_the_cli_resume_helper_delegates_with_the_session_cause(self):
         import inspect

@@ -58,7 +58,7 @@ export default function ToolBlock({ tool, live, onOpenTasks, status = null, chil
       {open && (
         <div className="tool__body">
           <Part label="WHY">{tool.args?.reason}</Part>
-          <Part label="IN">{toolInput(tool.args)}</Part>
+          <Part label="IN">{toolInput(tool.name, tool.args)}</Part>
           {children || <Part label="OUT">{tool.done ? toolOutput(tool.out) : tool.words}</Part>}
           {background && onOpenTasks && (
             <Tile size="s" onClick={onOpenTasks}>

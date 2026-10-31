@@ -201,17 +201,48 @@ describe('toolOutcome', () => {
 
 describe('toolInput', () => {
   it('leaves the reason for its own line', () => {
-    expect(toolInput({ command: 'ls -la', reason: 'look' })).toBe('ls -la')
+    expect(toolInput('tr_execute', { command: 'ls -la', reason: 'look' })).toBe('ls -la')
   })
 
   it('labels each argument when there are several', () => {
-    expect(toolInput({ path: 'a', limit: 5, reason: 'r' })).toBe('path: a\nlimit: 5')
+    expect(toolInput('tr_read_file', { path: 'a', limit: 5, reason: 'r' })).toBe(
+      'Path: a\nLimit: 5',
+    )
   })
 
   it('copes with nothing, and with text', () => {
-    expect(toolInput()).toBe('')
-    expect(toolInput({ reason: 'only' })).toBe('')
-    expect(toolInput('raw')).toBe('raw')
+    expect(toolInput('tr_ls')).toBe('')
+    expect(toolInput('tr_ls', { reason: 'only' })).toBe('')
+    expect(toolInput('tr_ls', 'raw')).toBe('raw')
+  })
+
+  it('writes a question out as the question it was', () => {
+    const questions = [
+      {
+        question: 'Which colour pair?',
+        options: [{ label: 'Night', description: 'White on black' }, { label: 'Paper' }],
+      },
+      { question: 'Which size?' },
+    ]
+    expect(toolInput('tr_ask_user', { questions })).toBe(
+      'Which colour pair?\n• Night: White on black\n• Paper\n\nWhich size?',
+    )
+    expect(toolInput('tr_ask_user', { question: 'Sure?', options: ['Yes'] })).toBe('Sure?\n• Yes')
+  })
+
+  it('writes a plan as a list', () => {
+    const todos = [
+      { content: 'Read', status: 'completed' },
+      { content: 'Write', status: 'in_progress' },
+      { content: 'Check', status: 'pending' },
+    ]
+    expect(toolInput('write_todos', { todos })).toBe('✓ Read\n→ Write\n• Check')
+  })
+
+  it('never shows JSON for a tool it knows nothing about', () => {
+    const text = toolInput('x__y', { spec: { kind: 'bar', series: [1, 2] }, title: 'T' })
+    expect(text).not.toMatch(/[{}"]/)
+    expect(text).toContain('Series:')
   })
 })
 
@@ -248,8 +279,31 @@ describe('toolOutput', () => {
     )
   })
 
-  it('falls back to readable JSON, or the text as it came', () => {
-    expect(toolOutput('{"a": 1}')).toBe('{\n  "a": 1\n}')
+  it('leaves out the ends of a pushed-aside output when they are cut JSON', () => {
+    const head = '{"request_id":"8e40","status":"succ'
+    const body = JSON.stringify({ offloaded: true, size_chars: 900, head, tail: '"}]}' })
+    expect(toolOutput(body)).toBe('900 characters in all. The agent can read the rest.')
+  })
+
+  it('drops the tool’s bookkeeping', () => {
+    const body = JSON.stringify({ status: 'ok', artifact_id: 'a1', kind: 'x', title: 'Report' })
+    expect(toolOutput(body)).toBe('Title: Report')
+    expect(toolOutput('{"status": "ok"}')).toBe('Done')
+  })
+
+  it('never shows JSON, whatever comes back', () => {
+    const scene = JSON.stringify({ name: 'Scene', objects: [{ name: 'Cube' }] })
+    expect(toolOutput(scene)).not.toMatch(/[{}"]/)
+    expect(toolOutput('[{"a": 1}]')).not.toMatch(/[{}"]/)
+    expect(toolOutput('{"request_id": "abc", "res')).toBe(
+      'The full output is too long to show here.',
+    )
+    const rest = envelope({ written_to: '/a/b', bytes: 3 })
+    expect(toolOutput(rest)).toBe('Written to: /a/b\nBytes: 3')
+  })
+
+  it('falls back to labelled lines, or the text as it came', () => {
+    expect(toolOutput('{"a": 1}')).toBe('A: 1')
     expect(toolOutput('plain')).toBe('plain')
     expect(toolOutput(undefined)).toBe('')
   })

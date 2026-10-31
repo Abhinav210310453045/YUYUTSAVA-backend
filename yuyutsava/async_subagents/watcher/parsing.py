@@ -268,12 +268,19 @@ def transcript_rows(values: Any) -> list[dict]:
     return rows
 
 
+def _main_argument(args: Any) -> str:
+    """The argument a progress line names: a person reads these, so no JSON."""
+    if not isinstance(args, dict):
+        return ""
+    return next((v.strip() for v in args.values() if isinstance(v, str) and v.strip()), "")
+
+
 def new_progress_steps(values: Any, seen: int) -> tuple[list[tuple[str, str]], int]:
     """Diff a sub-thread's message history into new progress steps.
 
     Returns ``(steps, total)`` where ``steps`` is a list of
     ``(kind_hint, text)`` for each message past ``seen`` — a tool call
-    (``"tool_call"``, ``"<name> <args>"``) or a chunk of assistant text
+    (``"tool_call"``, ``"<name> <main argument>"``) or a chunk of assistant text
     (``"text"``). Tool results and human turns are skipped to keep the live
     stream readable; the full payload is always available via the event's copy
     button on the UI side. ``total`` is the new high-water message count.
@@ -298,11 +305,7 @@ def new_progress_steps(values: Any, seen: int) -> tuple[list[tuple[str, str]], i
             for tc in tcs:
                 name = tc.get("name", "?") if isinstance(tc, dict) else getattr(tc, "name", "?")
                 args = tc.get("args", {}) if isinstance(tc, dict) else getattr(tc, "args", {})
-                try:
-                    args_str = json.dumps(args, ensure_ascii=False) if args else ""
-                except (TypeError, ValueError):
-                    args_str = str(args)
-                steps.append(("tool_call", f"{name} {args_str}".strip()[:200]))
+                steps.append(("tool_call", f"{name} {_main_argument(args)}".strip()[:200]))
         elif mtype in ("ai", "assistant"):
             text = content_text(content).strip()
             if text:

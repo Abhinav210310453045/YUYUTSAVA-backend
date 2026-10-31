@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Plus } from '@phosphor-icons/react'
+import { readableLine } from '../../conversations/readable'
 import {
   addAlias,
   modelChoices,
@@ -160,9 +161,7 @@ export default function ModelsSettings() {
             hint={[
               m.provider,
               m.id,
-              ...Object.entries(m.settings).map(
-                ([k, v]) => `${k} ${typeof v === 'object' ? JSON.stringify(v) : v}`,
-              ),
+              ...Object.entries(m.settings).map(([k, v]) => `${k} ${readableLine(v)}`),
             ].join(', ')}
           >
             <Tile

@@ -110,6 +110,12 @@ describe('wording', () => {
     const agent_name = 'acb0249d-fd2e-5cd7-a290-42a2d9f44a8c'
     const task_id = '01a1916c-b91f'
     const line = (kind, data) => taskLine(kind, { agent_name, task_id, ...data })
+    expect(
+      line('async_task_progress', { kind_hint: 'tool_call', text: 'tr_execute sleep 6' }),
+    ).toBe('Task: RUN sleep 6')
+    expect(line('async_task_progress', { kind_hint: 'text', text: 'Reading it' })).toBe(
+      'Task: Reading it',
+    )
     expect(line('async_task_started', { instruction_preview: 'Check prices' })).toBe(
       'Task started: Check prices',
     )

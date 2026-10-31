@@ -63,7 +63,7 @@ describe('wording an ask', () => {
   })
 
   it('indents a raw blob', () => {
-    expect(prettyBody('{"a":1}')).toContain('\n')
+    expect(prettyBody('{"a":1}')).toBe('A: 1')
     expect(prettyBody('plain')).toBe('plain')
     expect(prettyBody(null)).toBe('')
   })

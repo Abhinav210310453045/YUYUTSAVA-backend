@@ -1,3 +1,5 @@
+import { readable } from '../../conversations/readable'
+
 // How an ask is put into words, wherever it shows.
 const SURFACE_LABEL = {
   chat: 'Your chat',
@@ -21,6 +23,10 @@ export function askHeadline(ask) {
 export const askTitle = (ask) =>
   (isQuestion(ask) ? ask.title : 'Allow this?') || 'A question for you'
 
+// The server formats bodies into readable text; an older producer's raw blob
+// still shouldn't reach the screen as one.
+export const prettyBody = (body) => readable(body)
+
 // Consent option metadata: plain labels + whether the option is affirmative.
 // session/project are the Claude/Cursor-style "allow for this session / project"
 // allowlist scopes — losing them would silently downgrade every permission grant
@@ -42,28 +48,6 @@ export function optionWords(option) {
       affirmative: /allow|approve|yes|session|project/.test(key),
     }
   )
-}
-
-// Defensive: the server formats bodies into readable text, but a raw JSON blob
-// arriving from an older producer should still render as indented lines.
-export function prettyBody(body) {
-  if (body == null) return ''
-  if (typeof body !== 'string') {
-    try {
-      return JSON.stringify(body, null, 2)
-    } catch {
-      return String(body)
-    }
-  }
-  const trimmed = body.trim()
-  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-    try {
-      return JSON.stringify(JSON.parse(trimmed), null, 2)
-    } catch {
-      /* not JSON */
-    }
-  }
-  return body
 }
 
 // The word a block uses for the same thing, so the popup and the chat agree.

@@ -82,7 +82,7 @@ export default function AskCard({
         <p title={ask.agent_path || undefined}>{[who, age].filter(Boolean).join(', ')}</p>
         {iv.risk_level && (
           <span className="ask-card__risk" data-high={high}>
-            {iv.risk_level.charAt(0).toUpperCase() + iv.risk_level.slice(1)} risk
+            {iv.risk_level.charAt(0).toUpperCase() + iv.risk_level.slice(1).toLowerCase()} risk
           </span>
         )}
         <span className="ask-card__acts">

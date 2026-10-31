@@ -1,3 +1,4 @@
+import { parsedJson as parsed, readable } from './readable'
 import WORDS from './toolWords.json'
 
 // How a tool call reads on screen: a word, what it acted on, how it went, and the
@@ -104,15 +105,6 @@ export function toolTarget(name = '', args) {
 
 // ---- how it went --------------------------------------------------------
 
-function parsed(body) {
-  if (typeof body !== 'string' || !/^\s*[{[]/.test(body)) return null
-  try {
-    return JSON.parse(body)
-  } catch {
-    return null
-  }
-}
-
 // A command that exits badly still comes back as a normal result, so the daemon's
 // flag alone misses it. grep exits 1 to say it found nothing, which is an answer.
 export function toolFailed(name, body, flagged = false) {
@@ -168,15 +160,38 @@ export function toolOutcome(name = '', body, failed = false) {
 
 // ---- behind the click ---------------------------------------------------
 
-const pretty = (value) => (typeof value === 'string' ? value : JSON.stringify(value, null, 2))
+const TODO_MARKS = { completed: '✓', in_progress: '→' }
+
+const todoLine = (todo) => `${TODO_MARKS[todo.status] || '•'} ${todo.content}`
+
+function questionLines(q) {
+  const options = (q.options || []).map((o) => {
+    const label = typeof o === 'string' ? o : o.label
+    return `• ${o.description ? `${label}: ${o.description}` : label}`
+  })
+  return [q.question, ...options].join('\n')
+}
+
+// A tool whose input has a shape worth writing out properly.
+function shapedInput(name, args) {
+  if (name === 'tr_ask_user') {
+    const asked = args.questions?.length ? args.questions : [args]
+    return asked.map(questionLines).join('\n\n')
+  }
+  if (name === 'write_todos' && Array.isArray(args.todos))
+    return args.todos.map(todoLine).join('\n')
+  return null
+}
 
 // What the tool was given, without the `reason`, which has its own line.
-export function toolInput(args) {
+export function toolInput(name, args) {
   if (args == null) return ''
-  if (typeof args !== 'object') return String(args)
+  if (typeof args !== 'object') return readable(args)
+  const shaped = shapedInput(name, args)
+  if (shaped) return shaped
   const rest = Object.entries(args).filter(([key]) => key !== 'reason')
-  if (rest.length === 1) return pretty(rest[0][1])
-  return rest.map(([key, value]) => `${key}: ${pretty(value)}`).join('\n')
+  if (rest.length === 1) return readable(rest[0][1])
+  return readable(Object.fromEntries(rest))
 }
 
 function shellOutput(result) {
@@ -190,12 +205,29 @@ function entryLine(item) {
   return `${item.name ?? item.path}${item.type === 'dir' ? '/' : ''}`
 }
 
+// The tool's own bookkeeping, of no use to whoever is reading the result.
+const PLUMBING = new Set([
+  'request_id',
+  'operation_id',
+  'operation',
+  'status',
+  'kind',
+  'mime',
+  'zone',
+  'error_code',
+  'alternatives',
+  'artifact_id',
+])
+
+const withoutPlumbing = (data) =>
+  Object.fromEntries(Object.entries(data).filter(([key]) => !PLUMBING.has(key)))
+
 function resultOutput(result) {
   if (typeof result.content === 'string') return result.content
   if ('exit_code' in result) return shellOutput(result)
   if (Array.isArray(result.entries)) return result.entries.map(entryLine).join('\n')
   if (typeof result.response === 'string') return result.response
-  return pretty(result)
+  return readable(withoutPlumbing(result))
 }
 
 function failureText(data) {
@@ -205,17 +237,25 @@ function failureText(data) {
 
 const webResult = (r) => [r.title, r.url, r.snippet].filter(Boolean).join('\n')
 
+function setAside(data) {
+  const note = `${data.size_chars} characters in all. The agent can read the rest.`
+  // Its ends are cut mid-way, which for structured output means mid-JSON.
+  const ends = [data.head, data.tail].filter((end) => end && !/^\s*[{["]/.test(end))
+  return [...ends, note].join('\n…\n')
+}
+
 // What came back, as it reads best: a file's text, a command's output, a list.
 export function toolOutput(body) {
   const data = parsed(body)
-  if (!data) return String(body ?? '')
-  if (Array.isArray(data)) return pretty(data)
-  if (data.error) return failureText(data) || pretty(data)
-  if (isResultBody(data.result)) return resultOutput(data.result)
-  if (Array.isArray(data.results)) return data.results.map(webResult).join('\n\n')
-  if (data.offloaded) {
-    const note = `${data.size_chars} characters in all. The agent can read the rest.`
-    return [data.head, data.tail, note].filter(Boolean).join('\n…\n')
+  if (!data) {
+    const text = String(body ?? '')
+    // The start of a structured result too long to arrive whole.
+    return /^\s*[{[]/.test(text) ? 'The full output is too long to show here.' : text
   }
-  return pretty(data)
+  if (Array.isArray(data)) return readable(data)
+  if (data.error) return failureText(data) || readable(withoutPlumbing(data))
+  if (data.result && typeof data.result === 'object') return resultOutput(data.result)
+  if (Array.isArray(data.results)) return data.results.map(webResult).join('\n\n')
+  if (data.offloaded) return setAside(data)
+  return readable(withoutPlumbing(data)) || 'Done'
 }
