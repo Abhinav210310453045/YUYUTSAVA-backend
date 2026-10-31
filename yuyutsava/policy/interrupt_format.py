@@ -16,6 +16,27 @@ from __future__ import annotations
 import json
 
 
+def _option_lines(question: dict) -> list[str]:
+    return [
+        f"   - {option.get('label', '')}: {option['description']}"
+        for option in question.get("options") or []
+        if option.get("description")
+    ]
+
+
+def _question_text(iv: dict) -> str:
+    """What was asked, for a surface that shows plain text."""
+    asked = iv.get("questions") or []
+    if len(asked) <= 1 and not any(_option_lines(q) for q in asked):
+        return iv.get("question", "")
+    blocks = []
+    for number, question in enumerate(asked, 1):
+        text = question.get("question", "")
+        head = f"{number}. {text}" if len(asked) > 1 else text
+        blocks.append("\n".join([head, *_option_lines(question)]))
+    return "\n\n".join(blocks)
+
+
 def title_for_interrupt(iv: dict) -> str:
     if not isinstance(iv, dict):
         return "Permission request"
@@ -24,7 +45,7 @@ def title_for_interrupt(iv: dict) -> str:
         op = (iv.get("operation") or "").upper()
         return f"Permission: {op}"
     if t == "user_question":
-        return "Subagent question"
+        return "A question for you"
     return iv.get("title") or "Permission request"
 
 
@@ -49,7 +70,7 @@ def body_for_interrupt(iv: dict) -> str:
             lines += ["", meta]
         return "\n".join(lines)
     if t == "user_question":
-        return iv.get("question", "")
+        return _question_text(iv)
     # PermissionPolicy (raw execute) — show both command and reason so
     # the Electron card carries the same "what / why" that the CLI prompts
     # already include.
@@ -67,7 +88,8 @@ def options_for_interrupt(iv: dict) -> list[str]:
         return ["approve", "reject"]
     t = iv.get("type", "")
     if t == "user_question":
-        return list(iv.get("options") or [])
+        # One list can't answer several questions: those take a typed reply.
+        return [] if len(iv.get("questions") or []) > 1 else list(iv.get("options") or [])
     if t == "task_runner_permission":
         # Claude/Cursor-style scope choices: approve once vs. allow for the whole
         # session / project. "approve" stays the once option (back-compat). Every

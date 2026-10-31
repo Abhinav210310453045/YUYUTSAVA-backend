@@ -186,7 +186,8 @@ def test_lazy_discovery_invariant_holds():
     )
     bound = set(rendered["bound_tools"])
 
-    leaked_prefix = {n for n in bound if n.startswith(SUPPRESS_PREFIXES)}
+    # tr_ask_user is shown on purpose, as sk_search_skill is: see tool_filter.py.
+    leaked_prefix = {n for n in bound if n.startswith(SUPPRESS_PREFIXES)} - {"tr_ask_user"}
     assert not leaked_prefix, (
         f"suppressed prefix families leaked to the model: {sorted(leaked_prefix)}"
     )

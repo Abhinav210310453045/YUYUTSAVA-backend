@@ -15,9 +15,21 @@ from langgraph.types import interrupt
 from yuyutsava.agents.task_runner.tools.support import (
     ToolContext,
 )
+from yuyutsava.models.interrupts import AskQuestion
 from yuyutsava.run_context import current_context
 
 _log = logging.getLogger("yuyutsava.agents.task_runner.tools.ask")
+
+
+def _asked(
+    question: str, options: list[str] | None, questions: list[AskQuestion] | None
+) -> list[AskQuestion]:
+    """What the call asks, whichever way it was written."""
+    if questions:
+        return [AskQuestion.model_validate(q) for q in questions]
+    if not question.strip():
+        return []
+    return [AskQuestion.model_validate({"question": question, "options": options or []})]
 
 
 def make_ask_tools(ctx: ToolContext) -> list[BaseTool]:
@@ -26,22 +38,32 @@ def make_ask_tools(ctx: ToolContext) -> list[BaseTool]:
 
     @tool
     async def tr_ask_user(
-        question: str,
+        question: str = "",
         options: list[str] | None = None,
+        questions: list[AskQuestion] | None = None,
     ) -> str:
-        """Ask the user a question and return their text response.
+        """Ask the user something only they can decide, and wait for the answer.
 
-        Use this when you need clarification, a choice between approaches, or
-        explicit confirmation before an irreversible action. The question is
-        shown to the user on their terminal and their answer is returned.
+        The user sees a popup and can always type their own answer. Use it when
+        you need a choice between approaches, a value you cannot find yourself,
+        or confirmation before an irreversible action. Don't ask what you can
+        find out with your tools.
+
+        For one quick question pass ``question`` and ``options``. To explain the
+        choices, or to ask a few related things at once, pass ``questions``.
 
         Args:
-            question: The question to show the user.
-            options: Optional list of suggested responses shown as hints (not enforced).
+            question: One question to show the user.
+            options: Suggested answers to that question, as short labels.
+            questions: Instead of the two above, 1 to 4 questions asked together.
 
         Returns:
-            JSON: {status, result: {response: <user's answer>}}
+            JSON: {status, result: {response: <user's answer>}}. Several answers
+            come back one per line, as "<header>: <answer>".
         """
+        asked = _asked(question, options, questions)
+        if not asked:
+            return json.dumps({"status": "error", "error": "Nothing was asked: give a question."})
 
         ctx = current_context()
         parent_path = ctx.get("agent_path") or "orchestrator"
@@ -52,8 +74,9 @@ def make_ask_tools(ctx: ToolContext) -> list[BaseTool]:
             ctx = {**ctx, "agent_path": f"{parent_path}/{agent_name}"}
         payload = {
             "type": "user_question",
-            "question": question,
-            "options": options or [],
+            "question": asked[0].question,
+            "options": [o.label for o in asked[0].options],
+            "questions": [q.model_dump() for q in asked],
             **ctx,
         }
         response: str = interrupt(payload)

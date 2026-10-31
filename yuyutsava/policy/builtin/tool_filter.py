@@ -77,8 +77,10 @@ SUPPRESS_PREFIXES: tuple[str, ...] = (
 # that re-derived a Chrome profile lookup and a WhatsApp database schema from
 # web searches, the model took neither hop. A skill nobody can find is not a
 # skill. Same reasoning as ctx_* (which is exempt via its absent prefix):
-# recovery and recall paths must be reachable in one move.
-_ALWAYS_VISIBLE: frozenset[str] = frozenset({"sk_search_skill"})
+# recovery and recall paths must be reachable in one move. ``tr_ask_user`` is
+# the same: an agent unsure what to do won't go looking for the way to ask, and
+# its questions take a structured form the model has to see.
+_ALWAYS_VISIBLE: frozenset[str] = frozenset({"sk_search_skill", "tr_ask_user"})
 
 
 def should_suppress(name: str) -> bool:

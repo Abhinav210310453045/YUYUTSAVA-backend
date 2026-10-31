@@ -22,7 +22,7 @@ from yuyutsava.agents.task_runner.tools import bind_tools
 # names are part of the contract: the model calls these by keyword, so a rename
 # is a breaking change to every prompt and saved skill that mentions them.
 EXPECTED: dict[str, list[str]] = {
-    "tr_ask_user": ["options", "question"],
+    "tr_ask_user": ["options", "question", "questions"],
     "tr_delete_file": ["path", "reason"],
     "tr_execute": ["command", "elevated", "reason", "timeout"],
     "tr_execute_in_sandbox": ["command", "reason", "timeout"],

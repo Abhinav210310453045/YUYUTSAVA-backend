@@ -25,6 +25,7 @@ from rich.syntax import Syntax
 from rich.text import Text
 
 from yuyutsava.cli.render.tool_format import sanitize, truncate
+from yuyutsava.policy.interrupt_format import body_for_interrupt
 
 # operation → human verb ("The agent wants to <verb> <paths>").
 _OP_VERBS = {
@@ -96,7 +97,7 @@ def print_ask_panel(console: Console, payload: dict[str, Any]) -> None:
     itype = payload.get("type", "")
 
     if itype == "user_question":
-        body = payload.get("body") or payload.get("question") or ""
+        body = payload.get("body") or body_for_interrupt(payload)
         parts: list[Any] = []
         if body:
             parts.append(Markdown(str(body)))

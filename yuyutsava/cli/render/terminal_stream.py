@@ -42,6 +42,7 @@ from yuyutsava.models.interrupts import (
     TaskRunnerPermissionInterrupt,
     UserQuestionInterrupt,
 )
+from yuyutsava.policy.interrupt_format import body_for_interrupt
 from yuyutsava.ports.agent import Agent
 from yuyutsava.storage.interrupts import InterruptsStore
 from yuyutsava.storage.models import InterruptRecord
@@ -164,19 +165,27 @@ async def _record_interrupt(
 
 
 async def _ask_question(interrupt_value: dict) -> tuple[str, str]:
-    """tr_ask_user: a free-text question. ``(answer, audit outcome)``."""
+    """tr_ask_user: one question or several. ``(answer, audit outcome)``."""
     iv = UserQuestionInterrupt.model_validate(interrupt_value)
     print(f"\n{CYAN}{_SEP}{RESET}", file=sys.stderr)
     print(f"{CYAN}💬  AGENT QUESTION{RESET}", file=sys.stderr)
     print(f"{CYAN}{_SEP}{RESET}", file=sys.stderr)
-    print(f"  {iv.question}", file=sys.stderr)
-    if iv.options:
+    print(f"  {body_for_interrupt(interrupt_value)}", file=sys.stderr)
+    if iv.options and len(iv.questions) <= 1:
         print(f"  Options: {' | '.join(iv.options)}", file=sys.stderr)
     _print_scoping_chips(interrupt_value, colour="36")
     print(f"{CYAN}{_SEP}{RESET}", file=sys.stderr)
 
-    answer: str = await asyncio.to_thread(input, "  Your answer: ")
-    response = answer.strip() or "no response"
+    if len(iv.questions) > 1:
+        answers = []
+        for question in iv.questions:
+            label = question.header or question.question
+            answer = await asyncio.to_thread(input, f"  {label}: ")
+            answers.append(f"{label}: {answer.strip() or 'no response'}")
+        response = "\n".join(answers)
+    else:
+        answer: str = await asyncio.to_thread(input, "  Your answer: ")
+        response = answer.strip() or "no response"
     print(f"{CYAN}  → {response}{RESET}\n", file=sys.stderr)
     return response, "answered"
 
