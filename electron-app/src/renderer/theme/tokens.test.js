@@ -1,9 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { PAIRS, themeVars } from './pairs'
 
-const ROOT = path.resolve(__dirname, '..')
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCES = /\.(css|js|jsx|html)$/
 const USED = /var\(\s*--([\w-]+)\s*([,)])/g
 const DEFINED = /(?:^|[\s;{'"`])--([\w-]+)['"`]?\s*:/gm
