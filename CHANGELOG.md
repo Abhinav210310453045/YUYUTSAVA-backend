@@ -9,6 +9,8 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- **A crash screen.** If the app itself fails, it offers Reload instead of an empty
+  window.
 - **TODOs, Voice, the voice overlay and the setup window** follow your two colours,
   with keycap buttons and plain words. The orb has lost its glow, and no screen sets
   a colour of its own any more.

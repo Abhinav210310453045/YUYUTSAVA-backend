@@ -169,10 +169,9 @@ npm install     # first run only
 npm run dev
 ```
 
-The window opens and connects to the daemon's SSE stream. New on screen:
-
-* **Right rail, above the Activity log:** a `BACKGROUND TASKS` section.
-  Empty state shows `background tasks — none`.
+The window opens and connects to the daemon's SSE stream. The **Tasks** button in
+the top bar opens the Tasks popup, which lists every background task across your
+chats.
 
 ### 3c. Trigger a background task
 
@@ -182,18 +181,17 @@ your daemon is wired to). Ask for something long-running with a phrase like
 
 In the Electron window you should see:
 
-1. A new **TaskRow** appear under `BACKGROUND TASKS`:
-   ```
-   file-organizer-bg  task=a3f1c92e
-   Organise Downloads
-                               running   12s
-   ```
-2. If the bg graph hits an `interrupt()` (e.g. permission for `tr_write_file`),
-   the existing `AskCard` shows with a new **`Background`** badge next to the
-   `Permission` chip. Approve or reject as usual — the run resumes.
-3. When the task completes the row flips green (`done`) and you get a focus-
-   aware OS banner (the existing `notify:show` IPC, wired through
-   `useSSE.jsx`).
+1. The **Tasks** button shows a count, and a chip such as `1 task running` appears
+   in that chat's box. Either one opens the popup: the chip on that chat, the
+   top bar on all chats.
+2. In the popup, the task shows what it was asked, how long it has been running
+   and each step in plain words, with the raw detail one click away. **Cancel**
+   stops it.
+3. If the task hits an `interrupt()` (for example permission for `tr_write_file`),
+   it moves to **Needs you** and the question shows there, in the Inbox and in the
+   overlay. Answer it in any of them and the run resumes.
+4. When the task finishes it moves to **Finished** with its full answer, you get a
+   focus-aware OS banner, and the reply arrives in the chat that started it.
 
 ### 3d. The master sees the result on its next turn
 
@@ -292,7 +290,7 @@ The master sees them automatically — there's no extra config on our side.
 | `async subs: disabled` in daemon log | switched off in Settings or the environment | `echo $YUYUTSAVA_ASYNC_SUBAGENTS` |
 | `AsyncSubagentHost: /ok healthcheck failed` | port collision or `langgraph-cli[inmem]` not installed | `uv pip show langgraph-cli`; the optional `[inmem]` extra brings in `langgraph-runtime-inmem` and `langgraph-api` |
 | Background task stays `running` forever and never completes | watcher not started, or no `AsyncTaskMirror` wired through | check daemon log for `async watcher: running`; in CLI Mode 1 confirm `agent_stack.py` built the `cli_watcher` |
-| Electron `BACKGROUND TASKS` section empty even when daemon shows the task running | SSE wire missing the `async_task_*` kinds | open Electron DevTools → Network → `/stream` and watch for `event: event` frames with `kind: async_task_started` |
+| The Tasks popup is empty even when daemon shows the task running | SSE wire missing the `async_task_*` kinds | open Electron DevTools → Network → `/stream` and watch for `event: event` frames with `kind: async_task_started` |
 | `yuyutsava attach` returns 503 | daemon not running or wrong URL | confirm `curl http://127.0.0.1:8765/health` returns 200 |
 | Ask shows in both Electron renderer **and** CLI | by design — `WebHub.broadcast` fans out to every subscriber. First responder wins; the loser sees "ask expired or already answered" if it tries to respond | nothing to fix |
 | CLI gets the ask but Electron doesn't | check `agent_path` ends with `#bg` and the `[background]` badge logic in `AskCard.jsx` |

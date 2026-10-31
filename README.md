@@ -193,7 +193,7 @@ runs fully local with no key.
 
 `yuyutsava models` lists, checks and changes it: `list`, `doctor`, `discover`,
 `verify`, `use <model> [--task …]`, `alias`, `edit`, `schema`, and more
-(`yuyutsava models --help`). In a chat, `/model` — or the model chip in the
+(`yuyutsava models --help`). In a chat, `/model` — or the model button in the
 app — moves that conversation to another model from its next message.
 
 The whole story — a ready-to-paste block for every provider and every way of
