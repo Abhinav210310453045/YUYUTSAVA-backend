@@ -109,6 +109,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('overlay:command', handler)
   },
 
+  // The name to greet the user by, from this computer.
+  getUserName: () => ipcRenderer.invoke('app:userName'),
+
   // The colour pair. Other windows hear about a change from main, not the store.
   setThemePair: (pair) => ipcRenderer.send('theme:set', pair),
   onThemeChanged: (cb) => {

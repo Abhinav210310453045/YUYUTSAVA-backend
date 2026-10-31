@@ -1,44 +1,17 @@
 import React, { useState } from 'react'
+import { ArrowClockwise, Check, Copy, ThumbsDown, ThumbsUp } from '@phosphor-icons/react'
 import { submitFeedback } from '../../api/client'
-import { alpha } from '../../lib/color'
+import { Tile } from '../ui'
 
-// Hover actions under an assistant bubble: Copy, Regenerate, and 👍/👎 reactions.
-// The reactions persist the (user, assistant) pair to the feedback table for a
-// future feedback agent. Compact glass icon buttons with tap feedback.
+// Under a reply: Copy, Try again, and a thumbs up or down. The reactions save the
+// (user, assistant) pair to the feedback table for a future feedback agent.
 //
 // props:
-//   message      — the assistant message ({ id, text, feedback? })
+//   message      — the reply ({ id, text, feedback? })
 //   userText     — the preceding user turn's text (snapshotted with feedback)
 //   sessionId    — hello.session_id (null → feedback disabled, e.g. brand-new)
 //   onRegenerate — () => void  (re-send the preceding user text)
 //   onFeedback   — (rating) => void  (persist selection on the message)
-
-function IconBtn({ title, onClick, active, activeColor = 'var(--neon-green)', children }) {
-  return (
-    <button
-      onClick={onClick}
-      title={title}
-      className="tap-pop"
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 4,
-        fontFamily: 'var(--font-mono)',
-        fontSize: 11,
-        cursor: 'pointer',
-        padding: '3px 7px',
-        borderRadius: 7,
-        background: active ? `${alpha(activeColor, 12)}` : 'var(--glass-bg)',
-        border: `1px solid ${active ? activeColor : 'var(--glass-border)'}`,
-        color: active ? activeColor : 'var(--text-muted)',
-        transition: 'all 0.15s',
-      }}
-    >
-      {children}
-    </button>
-  )
-}
-
 export default function MessageActions({ message, userText, sessionId, onRegenerate, onFeedback }) {
   const [copied, setCopied] = useState(false)
   const [note, setNote] = useState('')
@@ -73,56 +46,55 @@ export default function MessageActions({ message, userText, sessionId, onRegener
   }
 
   return (
-    <div style={{ marginTop: 6 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        <IconBtn title="Copy reply" onClick={copy} active={copied}>
-          {copied ? '✓ copied' : '⧉ copy'}
-        </IconBtn>
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        <Tile variant="quiet" size="s" square aria-label="Copy the reply" onClick={copy}>
+          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+        </Tile>
         {onRegenerate && (
-          <IconBtn title="Regenerate reply" onClick={onRegenerate}>
-            ↻ retry
-          </IconBtn>
+          <Tile variant="quiet" size="s" square aria-label="Try again" onClick={onRegenerate}>
+            <ArrowClockwise aria-hidden />
+          </Tile>
         )}
-        <span style={{ flex: 1 }} />
-        <IconBtn title="Good response" onClick={() => react('up')} active={rated === 'up'}>
-          👍
-        </IconBtn>
-        <IconBtn
-          title="Bad response — add a note"
-          activeColor="var(--neon-red)"
+        <Tile
+          variant="quiet"
+          size="s"
+          square
+          aria-label="Good reply"
+          aria-pressed={rated === 'up'}
+          onClick={() => react('up')}
+        >
+          <ThumbsUp weight={rated === 'up' ? 'fill' : 'bold'} aria-hidden />
+        </Tile>
+        <Tile
+          variant="quiet"
+          size="s"
+          square
+          aria-label="Bad reply"
+          aria-pressed={rated === 'down'}
           onClick={() => {
             react('down')
             setShowNote((v) => !v)
           }}
-          active={rated === 'down'}
         >
-          👎
-        </IconBtn>
+          <ThumbsDown weight={rated === 'down' ? 'fill' : 'bold'} aria-hidden />
+        </Tile>
       </div>
       {showNote && rated === 'down' && (
-        <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && note.trim()) {
-                react('down', note.trim())
-                setShowNote(false)
-              }
-            }}
-            placeholder="what was off? (optional, Enter to save)"
-            style={{
-              flex: 1,
-              background: 'var(--bg-deep)',
-              color: 'var(--text-primary)',
-              border: '1px solid var(--border-card)',
-              borderRadius: 6,
-              padding: '5px 9px',
-              fontSize: 11,
-              fontFamily: 'var(--font-ui)',
-            }}
-          />
-        </div>
+        <input
+          className="ui-input"
+          style={{ width: '100%', marginTop: 6 }}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && note.trim()) {
+              react('down', note.trim())
+              setShowNote(false)
+            }
+          }}
+          aria-label="What was wrong with this reply"
+          placeholder="What was wrong? Press Enter to save."
+        />
       )}
     </div>
   )

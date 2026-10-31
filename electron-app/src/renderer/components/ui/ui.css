@@ -328,6 +328,47 @@ button.ui-row:hover {
   transform-origin: bottom left;
   animation: ui-rise 180ms var(--ease);
 }
+.ui-pop h3 {
+  padding: 6px 8px 2px;
+  font-size: 1em;
+  font-weight: 750;
+}
+.ui-pop__hint {
+  padding: 0 8px 8px;
+  color: var(--text-3);
+  font-size: 0.86em;
+}
+.ui-pop hr {
+  margin: 7px 8px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.ui-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 8px;
+  text-align: left;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.ui-opt:hover:not(:disabled) {
+  background: var(--hover);
+}
+.ui-opt:disabled {
+  opacity: 1;
+  color: var(--text-3);
+  cursor: default;
+}
+.ui-opt em {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: 0.84em;
+  font-style: normal;
+}
 .ui-pop--top {
   bottom: calc(100% + 10px);
 }

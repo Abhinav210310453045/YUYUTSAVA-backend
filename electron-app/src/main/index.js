@@ -28,7 +28,7 @@ function createWindow() {
     minHeight: 600,
     frame: false,
     titleBarStyle: 'hidden',
-    trafficLightPosition: { x: 16, y: 16 },
+    trafficLightPosition: { x: 16, y: 17 },
     backgroundColor: readTheme().ground,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

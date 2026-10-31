@@ -1,0 +1,300 @@
+.chat {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+/* The home: everything centred until the first message sends the box down. */
+.chat--home {
+  justify-content: center;
+  padding-bottom: 7vh;
+}
+.chat__column {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+.chat__thread {
+  flex: 1;
+  min-height: 0;
+  padding-block: 28px 20px;
+  overflow-y: auto;
+}
+.chat--home .chat__thread {
+  display: none;
+}
+.chat__rows {
+  gap: 22px;
+}
+
+.chat-hello {
+  padding-bottom: 28px;
+  text-align: center;
+}
+.chat-hello h1 {
+  font-size: clamp(2rem, 4.4vw, 3rem);
+  font-weight: var(--fw-heavy);
+  line-height: 1.06;
+  letter-spacing: -0.032em;
+  text-wrap: balance;
+}
+.chat-hello p {
+  min-height: 1.5em;
+  margin-top: 12px;
+  color: var(--text-2);
+  font-size: 1.14em;
+}
+.chat-starters {
+  display: flex;
+  flex-wrap: wrap;
+  flex-direction: row;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+/* The chat box: the largest keycap on screen. It is one element from the home to
+   the thread, which is what lets it glide and keep its focus. */
+.composer-wrap {
+  flex: none;
+  padding-bottom: 18px;
+}
+.composer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 12px 19px 14px;
+  border-radius: 18px;
+  background-color: var(--surface-1);
+  background-image: linear-gradient(
+    to bottom,
+    transparent 60%,
+    color-mix(in srgb, var(--tile-lip) 28%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px var(--tile-edge),
+    inset 0 2px 0 -1px var(--tile-sheen),
+    inset 0 -8px 0 -1px var(--tile-lip);
+  transition: box-shadow 160ms ease-out;
+}
+.composer:focus-within {
+  box-shadow:
+    inset 0 0 0 1px var(--ink),
+    inset 0 2px 0 -1px var(--tile-sheen),
+    inset 0 -8px 0 -1px var(--tile-lip);
+}
+.composer textarea {
+  width: 100%;
+  min-height: 52px;
+  max-height: 180px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  font-size: 1.07em;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.composer__controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.composer__gap {
+  flex: 1;
+}
+.composer__queued {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 11px;
+  background: var(--surface-1);
+  color: var(--text-2);
+  font-size: 0.9em;
+}
+.composer__queued span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer__status {
+  padding: 6px 4px 0;
+  color: var(--text-2);
+  font-size: 0.86em;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(composer) {
+  animation-duration: 460ms;
+  animation-timing-function: var(--ease);
+}
+html {
+  view-transition-name: none;
+}
+
+.ctx-meter {
+  display: inline-block;
+  width: 30px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+.ctx-meter i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
+.ctx-bar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  margin: 6px 8px 10px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--line);
+}
+.ctx-bar i {
+  display: block;
+}
+.ctx-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 3px 8px;
+  color: var(--text-2);
+  font-size: 0.9em;
+}
+.ctx-row b {
+  color: var(--text-1);
+  font-weight: var(--fw-semibold);
+}
+.ctx-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 3px;
+}
+
+/* The thread */
+.msg-user {
+  align-self: flex-end;
+  max-width: 78%;
+  padding: 10px 15px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  font-weight: 500;
+  white-space: pre-wrap;
+  word-break: break-word;
+  animation: ui-rise 260ms var(--ease);
+}
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.turn__text {
+  font-size: 1.04em;
+  line-height: 1.62;
+  word-break: break-word;
+}
+.turn__actions {
+  opacity: 0;
+  transition: opacity 140ms;
+}
+.turn:hover .turn__actions,
+.turn__actions:focus-within,
+.turn__actions[data-rated='true'] {
+  opacity: 1;
+}
+.work {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 0;
+  color: var(--text-2);
+  font-weight: 550;
+}
+.work i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+  animation: work-pulse 1.1s ease-in-out infinite;
+}
+@keyframes work-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+.activity > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 0;
+  color: var(--text-2);
+  font-size: 0.93em;
+  font-weight: 550;
+}
+.activity > button:hover {
+  color: var(--text-1);
+}
+.activity svg {
+  flex: none;
+  transition: transform 160ms var(--ease);
+}
+.activity[data-open='true'] > button svg {
+  transform: rotate(90deg);
+}
+.activity__steps {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms var(--ease);
+}
+.activity[data-open='true'] .activity__steps {
+  grid-template-rows: 1fr;
+}
+.activity__steps > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.activity__step {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 5px 0 5px 22px;
+  color: var(--text-2);
+  font-size: 0.92em;
+}
+.activity__step span {
+  flex: none;
+}
+.activity__step code {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11.5px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.message-play {
+  float: right;
+  margin-left: 8px;
+}

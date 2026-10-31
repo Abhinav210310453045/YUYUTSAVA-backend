@@ -142,6 +142,26 @@ describe('a turn', () => {
     expect(s.getSnapshot().busy).toBe(false)
   })
 
+  it('keeps a tool call that has no prose before it', () => {
+    const { s } = session()
+    frame(s, { type: 'tool_call', name: 'tr_ls', args: {} })
+    frame(s, { type: 'tool_result', name: 'tr_ls', preview: 'a.txt' })
+    frame(s, { type: 'tool_call', name: 'tr_read', args: {} })
+    const events = msgs(s).flatMap((m) => m.events)
+    expect(events.map((e) => e.kind)).toEqual(['tool_call', 'tool_result', 'tool_call'])
+  })
+
+  it('keeps a helper out of the reply, joining what it says into one step', () => {
+    const { s } = session()
+    frame(s, { type: 'token', text: 'Asking', ns: [] })
+    frame(s, { type: 'token', text: 'hel', ns: ['tools:1'] })
+    frame(s, { type: 'token', text: 'lo', ns: ['tools:1'] })
+    frame(s, { type: 'turn_end' })
+    const [m] = msgs(s)
+    expect(m.text).toBe('Asking')
+    expect(m.events).toEqual([{ kind: 'subagent_text', ns: ['tools:1'], text: 'hello' }])
+  })
+
   it('attaches images and artifacts to the reply in flight', () => {
     const { s } = session()
     frame(s, { type: 'image', visual_id: 'v', url: '/visuals/v', kind: 'chart' })

@@ -54,6 +54,25 @@ export const removeLeftovers = (names) => call('POST', '/models/leftovers/remove
 // Billable: one short message. Only ever sent from an explicit click.
 export const testModel = (reference) => call('POST', '/models/test', { reference })
 
+const UPPER = new Set(['gpt', 'oss', 'ai', 'llm'])
+
+// `vertex/gemini-3.5-flash` → `Gemini 3.5 Flash`: what people call the model.
+export function modelLabel(reference) {
+  const name = String(reference || '')
+    .split('/')
+    .pop()
+    .split('@')[0]
+  return name
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((word) => {
+      if (UPPER.has(word.toLowerCase())) return word.toUpperCase()
+      if (/^\d/.test(word)) return word.toUpperCase()
+      return word.charAt(0).toUpperCase() + word.slice(1)
+    })
+    .join(' ')
+}
+
 // Every model a picker should offer: the aliases, then each reference the file
 // names (default, tasks), once each.
 export function modelChoices(status) {

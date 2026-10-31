@@ -141,9 +141,8 @@ export default function TinkerPane({
             origin="tinker"
             resumeId={chatSelId}
             title="Think with TinkerAgent"
-            placeholder="hand the TinkerAgent a rough idea… (Enter to send)"
-            emptyGlyph="✦"
-            emptyHint="> tinker on this card — it sharpens ideas, asks the right questions, and keeps notes here"
+            placeholder="Hand it a rough idea"
+            emptyHint="Think this TODO through. It sharpens ideas and asks the right questions."
             showNewSession={false}
             onNewChat={onNewChat}
             onTurnEnd={onTinkerTurnEnd}

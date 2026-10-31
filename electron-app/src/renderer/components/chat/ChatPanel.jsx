@@ -1,15 +1,21 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { commandAction, liveActions } from '../../conversations/noticeActions'
+import { groupTurns } from '../../conversations/turns'
 import { useConverse } from '../../hooks/useConverse'
 import AskCard from '../asks/AskCard'
-import ResizeHandle from '../common/ResizeHandle'
+import { Working } from './ActivityGroup'
+import AgentTurn from './AgentTurn'
 import ChatComposer from './ChatComposer'
 import ChatHeader from './ChatHeader'
-import ContextAside from './ContextAside'
+import { ChatHello, ChatStarters } from './ChatHome'
 import ContextChips from './ContextChips'
-import { Bubble, EmptyThread, JumpToLatest } from './ThreadItems'
-import { CTX_MAX_W, CTX_MIN_W, useContextColumn } from './useContextColumn'
+import { EmptyThread, JumpToLatest, ThreadRow } from './ThreadItems'
 import { useFollowOutput } from './useFollowOutput'
+import { useGlide } from './useGlide'
+import { useStarters } from './useStarters'
+import './chat.css'
+
+const TITLE_LENGTH = 60
 
 export default function ChatPanel({
   resumeId = null,
@@ -17,13 +23,19 @@ export default function ChatPanel({
   agent = null,
   card = null,
   origin = 'ui',
-  title = 'Chat — orchestrator',
-  placeholder = 'message the orchestrator (Enter to send, Shift+Enter for newline)',
-  emptyGlyph = '◈',
-  emptyHint = '> talk to YUYUTSAVA — it can run tasks, make visuals, and delegate',
+  title = 'Chat',
+  placeholder = null,
+  emptyHint = '',
   showVoice = true,
   showNewSession = true,
   onTurnEnd = null,
+  // The app's main chat: opens on the greeting with the box in the middle, and its
+  // title and New chat live in the frame. Elsewhere it is a chat with a header.
+  home = false,
+  // Bumped by the frame's New chat.
+  newChatSignal = 0,
+  // Told what this chat is about, for the frame to show.
+  onTitle = null,
   // { text, ts }: appends text into the composer draft. The ts nonce makes a
   // repeat selection retrigger; the user still reviews and hits send. Used by
   // the card view's "Ask Tinker about selection" handoff.
@@ -49,10 +61,6 @@ export default function ChatPanel({
   // the same coordinates (the TODO card view's "New chat", which has no
   // resumeId yet) must pass its own so they don't collide.
   sessionKey = null,
-  // Show the live context/spend column. Off where the chat is already a
-  // sidebar itself (the TODO card view's tinker aside) — a panel inside a
-  // panel has no room to be read.
-  showContext = false,
   // What "New chat" means here — a notice's New-chat action and a typed "/new".
   // Defaults to starting a fresh conversation in place; the TODO card's tinker
   // pane passes its own, which opens a new chat on the card.
@@ -86,9 +94,14 @@ export default function ChatPanel({
   const [fb, setFb] = useState({}) // messageId -> 'up' | 'down' (local selection)
   const wasBusyRef = useRef(false)
 
-  const { ctxOpen, setCtxOpen, ctxW, ctxDragging, startCtxDrag } = useContextColumn(origin)
-
+  const firstUserText = messages.find((m) => m.role === 'user')?.text
+  // Not `messages.length === 0`: that is also true of a resumed chat whose history
+  // hasn't loaded yet, and that must not flash the greeting.
+  const isHome = home && !resumeId && !firstUserText
+  const starters = useStarters(isHome && active)
+  const { ref: boxRef, glide } = useGlide(isHome && active && connected)
   const { scrollRef, atBottom, onScroll, jumpToLatest } = useFollowOutput([messages, pendingAsks])
+  const items = useMemo(() => groupTurns(messages), [messages])
 
   // Notify the host view when a turn finishes (busy true → false).
   useEffect(() => {
@@ -115,10 +128,33 @@ export default function ChatPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hello?.session_id])
 
+  useEffect(() => {
+    if (newChatSignal && firstUserText) newSession()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newChatSignal])
+
+  useEffect(() => {
+    if (!active) return
+    const line = (firstUserText || '').split('\n')[0]
+    onTitle?.(line.length > TITLE_LENGTH ? `${line.slice(0, TITLE_LENGTH).trimEnd()}…` : line)
+  }, [active, firstUserText, onTitle])
+
   // A notice's actions, and the same actions typed as the REPL's commands.
   const onNoticeAction = (id) => {
     if (id === 'retry') retry()
     else if (id === 'new_chat') (onNewChat || newSession)()
+  }
+
+  const sendText = (text) => {
+    const hasChips = contextChips && contextChips.length > 0
+    // Inside the glide: its callback runs on a later frame, so a result read
+    // out here would always look like a failed send.
+    glide(() => {
+      const context = hasChips && buildContext ? buildContext() : undefined
+      if (!send(text, { context })) return // keep draft + chips: the frame never left
+      setDraft('')
+      if (hasChips) onChipsConsumed?.()
+    })
   }
 
   const onSubmit = () => {
@@ -128,13 +164,7 @@ export default function ChatPanel({
       setDraft('')
       return
     }
-    const hasChips = contextChips && contextChips.length > 0
-    const ok = send(draft, {
-      context: hasChips && buildContext ? buildContext() : undefined,
-    })
-    if (!ok) return // keep draft + chips — the frame never left (disconnected/busy)
-    setDraft('')
-    if (hasChips) onChipsConsumed?.()
+    sendText(draft)
   }
   const onKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -150,83 +180,62 @@ export default function ChatPanel({
     return ''
   }
 
+  const lastItem = items[items.length - 1]
+  const showWorking = busy && lastItem?.kind !== 'turn'
+
   return (
-    <div style={{ flex: 1, display: 'flex', minWidth: 0, overflow: 'hidden' }}>
-      <div
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          minWidth: 0,
-          overflow: 'hidden',
-          position: 'relative',
-        }}
-      >
+    <div className={`chat${isHome ? ' chat--home' : ''}`}>
+      {!home && (
         <ChatHeader
           connected={connected}
           title={title}
           headerActions={headerActions}
           showNewSession={showNewSession}
-          showContext={showContext}
-          usage={usage}
-          ctxOpen={ctxOpen}
-          onToggleContext={() => setCtxOpen(!ctxOpen)}
           onNewSession={newSession}
         />
+      )}
+      <div className="chat__thread" ref={scrollRef} onScroll={onScroll}>
+        <div className="chat__column chat__rows">
+          {messages.length === 0 && emptyHint && <EmptyThread hint={emptyHint} />}
+          {items.map((item) =>
+            item.kind === 'turn' ? (
+              <AgentTurn
+                key={item.key}
+                turn={item}
+                live={busy && item === lastItem}
+                userText={precedingUserText(item.first)}
+                sessionId={hello?.session_id || null}
+                feedback={item.reply ? fb[item.reply.id] : undefined}
+                onRegenerate={busy ? null : () => send(precedingUserText(item.first))}
+                onFeedback={(rating) => setFb((p) => ({ ...p, [item.reply.id]: rating }))}
+                playingId={playingId}
+                paused={paused}
+                onReplay={replay}
+                onTogglePause={togglePause}
+              />
+            ) : (
+              <ThreadRow
+                key={item.key}
+                m={item.message}
+                noticeActions={liveActions(messages, item.index, busy)}
+                onNoticeAction={onNoticeAction}
+              />
+            ),
+          )}
+          {showWorking && <Working />}
 
-        {/* messages */}
-        <div
-          ref={scrollRef}
-          onScroll={onScroll}
-          style={{
-            flex: 1,
-            overflowY: 'auto',
-            padding: '20px 24px',
-            position: 'relative',
-            zIndex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 12,
-          }}
-        >
-          {messages.length === 0 && <EmptyThread glyph={emptyGlyph} hint={emptyHint} />}
-          {messages.map((m, i) => (
-            <Bubble
-              key={m.id}
-              m={{ ...m, feedback: fb[m.id] }}
-              userText={precedingUserText(i)}
-              sessionId={hello?.session_id || null}
-              onRegenerate={
-                m.role === 'assistant' && !busy ? () => send(precedingUserText(i)) : null
-              }
-              onFeedback={(rating) => setFb((p) => ({ ...p, [m.id]: rating }))}
-              playing={playingId === m.id}
-              paused={playingId === m.id && paused}
-              onReplay={replay}
-              onTogglePause={togglePause}
-              noticeActions={liveActions(messages, i, busy)}
-              onNoticeAction={onNoticeAction}
-            />
-          ))}
+          {/* jump back to live, when the user has scrolled away */}
+          {!atBottom && <JumpToLatest onClick={jumpToLatest} />}
 
           {/* The ask block, and the ONLY place an ask renders inline. It arrives
             on this conversation's own channel, so it is this conversation's by
             construction — an ask raised anywhere else reaches the user through
             the Inbox and the overlay instead, never through someone's open
             chat. Same card as those surfaces, so the option set (including the
-            approve/session/project consent scopes) is identical everywhere. */}
-          {/* Every pending question, oldest first.
+            approve/session/project consent scopes) is identical everywhere.
             The wrapper is load-bearing: AskCard sets `overflow: hidden`, which
             per CSS flexbox makes its automatic minimum size 0, so in a long
-            thread flexbox took all the negative free space out of the card and
-            crushed it to an invisible sliver — the reason a question could
-            only be answered from the Inbox. Its bubble siblings have visible
-            overflow and refuse to shrink, so the card was the only victim.
-            overflow: visible + flexShrink: 0 is exactly what ProposalsPanel
-            does, which is why the same card behaves there. */}
-          {/* jump back to live, when the user has scrolled away */}
-          {!atBottom && <JumpToLatest onClick={jumpToLatest} />}
-
+            thread flexbox would crush the card to an invisible sliver. */}
           {pendingAsks.map((ask) => (
             <div
               key={ask.ask_id || 'ask'}
@@ -236,50 +245,31 @@ export default function ChatPanel({
             </div>
           ))}
         </div>
-
-        {/* selection-context chips — what the next message will be scoped to */}
-        <ContextChips
-          chips={contextChips}
-          onRemoveChip={onRemoveChip}
-          onClearChips={onClearChips}
-        />
-        <ChatComposer
-          sessionId={hello?.session_id || null}
-          draft={draft}
-          setDraft={setDraft}
-          onKeyDown={onKeyDown}
-          onSubmit={onSubmit}
-          busy={busy}
-          placeholder={placeholder}
-          queued={queued}
-          sendNow={sendNow}
-          discardQueued={discardQueued}
-          showVoice={showVoice}
-          listening={listening}
-          speaking={speaking}
-          startVoice={startVoice}
-          stopVoice={stopVoice}
-          interrupt={interrupt}
-        />
       </div>
-      {showContext && ctxOpen && (
-        <>
-          <ResizeHandle onMouseDown={startCtxDrag} side="right" />
-          <div
-            style={{
-              width: ctxW,
-              minWidth: CTX_MIN_W,
-              maxWidth: CTX_MAX_W,
-              flexShrink: 0,
-              borderLeft: '1px solid var(--border-subtle)',
-              overflow: 'hidden',
-              transition: ctxDragging ? 'none' : 'width 0.15s ease',
-            }}
-          >
-            <ContextAside usage={usage} />
-          </div>
-        </>
-      )}
+      {isHome && <ChatHello headline={starters?.headline || ''} />}
+      {/* selection-context chips — what the next message will be scoped to */}
+      <ContextChips chips={contextChips} onRemoveChip={onRemoveChip} onClearChips={onClearChips} />
+      <ChatComposer
+        ref={boxRef}
+        sessionId={hello?.session_id || null}
+        usage={isHome ? null : usage}
+        draft={draft}
+        setDraft={setDraft}
+        onKeyDown={onKeyDown}
+        onSubmit={onSubmit}
+        busy={busy}
+        placeholder={placeholder || (firstUserText ? 'Ask a follow-up' : 'Ask anything')}
+        queued={queued}
+        sendNow={sendNow}
+        discardQueued={discardQueued}
+        showVoice={showVoice}
+        listening={listening}
+        speaking={speaking}
+        startVoice={startVoice}
+        stopVoice={stopVoice}
+        interrupt={interrupt}
+      />
+      {isHome && <ChatStarters starters={starters?.starters} onPick={sendText} />}
     </div>
   )
 }

@@ -103,6 +103,10 @@ samp {
   transform: translateY(-2px);
 }
 
+[hidden] {
+  display: none !important;
+}
+
 /* Utility */
 .mono {
   font-family: var(--mono);

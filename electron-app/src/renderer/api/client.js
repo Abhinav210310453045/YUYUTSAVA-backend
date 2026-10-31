@@ -96,6 +96,8 @@ export const listAllAttachments = (limit = 200) => _json('GET', `/todos/attachme
 // (tool calls, results, and text) for the TASKS panel's expandable log view.
 export const getTaskLogs = (taskId) => _json('GET', `/tasks/${encodeURIComponent(taskId)}/logs`)
 
+export const getStarters = () => _json('GET', '/starters')
+export const getRecentLogs = (limit = 500) => _json('GET', `/logs?limit=${limit}`)
 export const getLogLevel = () => _json('GET', '/logs/level')
 export const setLogLevel = (level) => _json('PUT', '/logs/level', { level })
 

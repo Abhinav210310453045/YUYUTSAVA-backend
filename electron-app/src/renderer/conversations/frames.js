@@ -7,6 +7,14 @@ import { audioPlayer, base64ToInt16 } from '../audio'
 import { alreadyShown, errorMessage, nextId, stripSelection, userMessage } from './messages'
 import { setThreadVisible } from './presence'
 
+// Consecutive tokens from one helper are one step, not one step per token.
+function withHelperText(events, ns, text = '') {
+  const last = events[events.length - 1]
+  const same = last?.kind === 'subagent_text' && String(last.ns) === String(ns)
+  if (same) return [...events.slice(0, -1), { ...last, text: last.text + text }]
+  return [...events, { kind: 'subagent_text', ns, text }]
+}
+
 const HANDLERS = {
   hello(s, msg) {
     // Adopt the handshake's usage snapshot, but never overwrite a live one
@@ -56,6 +64,13 @@ const HANDLERS = {
   },
   token(s, msg) {
     s._ensureStreaming()
+    // A helper's words are part of the work, not the reply. Only nested graphs
+    // carry a namespace.
+    if (msg.ns?.length) {
+      s._flushSmoother()
+      s._appendToStreaming((m) => ({ ...m, events: withHelperText(m.events, msg.ns, msg.text) }))
+      return
+    }
     s._feedSmoother(msg.text || '')
   },
   image(s, msg) {
@@ -105,7 +120,11 @@ const HANDLERS = {
     // tool row underneath it, and the reasoning between steps was
     // unreadable. This is what the CLI renderer does (`self._md.flush()`
     // before printing the tool line) and why its transcript reads right.
+    //
+    // A call with no prose before it needs a message of its own to sit on, or
+    // it would vanish and its result land on the previous turn.
     s._flushSmoother()
+    s._ensureStreaming()
     s._appendToStreaming((m) => ({
       ...m,
       events: [...m.events, { kind: 'tool_call', name: msg.name, args: msg.args }],

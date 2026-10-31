@@ -1,6 +1,9 @@
-import React, { useState, useCallback, useEffect } from 'react'
-import Titlebar from './components/layout/Titlebar'
-import ActivityLog from './components/layout/ActivityLog'
+import React, { useState, useCallback, useEffect, useMemo } from 'react'
+import BottomDock from './components/layout/dock/BottomDock'
+import Sidebar from './components/layout/Sidebar'
+import TopBar from './components/layout/TopBar'
+import { useShellLayout } from './components/layout/useShellLayout'
+import './components/layout/shell.css'
 import ProposalsPanel from './components/proposals/ProposalsPanel'
 import SessionsPanel from './components/sessions/SessionsPanel'
 import ArtifactsPanel from './components/artifacts/ArtifactsPanel'
@@ -9,18 +12,22 @@ import SettingsPanel from './components/settings/SettingsPanel'
 import ChatPanel from './components/chat/ChatPanel'
 import VoicePanel from './components/voice/VoicePanel'
 import InWindowToast from './components/notifications/InWindowToast'
-import ResizeHandle from './components/common/ResizeHandle'
-import { clamp, startResize } from './lib/resize'
-import { useSSE, getLogsEnabled, setLogsEnabled } from './hooks/useSSE.jsx'
+import { useSSE } from './hooks/useSSE.jsx'
 import { useRuntimeSettings } from './hooks/useRuntimeSettings'
 import { useModels } from './hooks/useModels'
 import SetupWizard from './components/models/SetupWizard'
 import { NotificationsProvider } from './hooks/useNotifications.jsx'
 import { NavProvider, useNav } from './nav/NavProvider'
-import { getLogLevel, setLogLevel } from './api/client'
 
-const ACTIVITY_MIN = 180
-const ACTIVITY_MAX = 600
+const PAGE_TITLES = {
+  proposals: 'Inbox',
+  sessions: 'History',
+  todos: 'TODOs',
+  artifacts: 'Artifacts',
+  settings: 'Settings',
+  voice: 'Voice',
+}
+const LIVE_TASK = new Set(['running', 'awaiting_user'])
 
 export default function App() {
   return (
@@ -35,6 +42,8 @@ function AppShell() {
   // restoring all of that after an in-run reload — lives in NavProvider.
   // Hide/minimize keeps the renderer alive, so those need nothing at all.
   const { activePanel, switchTab, topRouteOf } = useNav()
+  const layout = useShellLayout()
+  const { toggleRail, toggleDock, showDockTab } = layout
   // Chat and voice are not mounted while the daemon waits to be set up: there is
   // nothing to talk to yet, and they would only collect connection errors.
   const { status: models, refresh: refreshModels } = useModels()
@@ -100,24 +109,30 @@ function AppShell() {
     return () => off && off()
   }, [switchTab])
 
-  const [logsEnabled, setLogsEnabledState] = useState(getLogsEnabled())
-  const [logLevel, setLogLevelState] = useState('INFO')
+  // "New chat" clears any resumed chat from the route, then tells the panel to
+  // start afresh: the panel owns the conversation, so the shell can only ask.
+  const [newChatSignal, setNewChatSignal] = useState(0)
+  const onNewChat = useCallback(() => {
+    switchTab('chat', { resumeId: null })
+    setNewChatSignal((n) => n + 1)
+  }, [switchTab])
+
+  // What the chat is and is about, for the frame. The panel knows; the frame shows.
+  const [chatTitle, setChatTitle] = useState('')
+  const [chatThread, setChatThread] = useState(null)
+  const onChatSession = useCallback((hello) => setChatThread(hello.thread_id), [])
 
   useEffect(() => {
-    getLogLevel()
-      .then((r) => setLogLevelState(r.level))
-      .catch(() => {})
-  }, [])
-
-  const onToggleLogs = useCallback((next) => {
-    setLogsEnabled(next)
-    setLogsEnabledState(next)
-  }, [])
-
-  const onChangeLogLevel = useCallback((next) => {
-    setLogLevelState(next)
-    setLogLevel(next).catch(() => {})
-  }, [])
+    const onKey = (e) => {
+      if (!(e.metaKey || e.ctrlKey)) return
+      const shortcut = { b: toggleRail, j: toggleDock, n: onNewChat }[e.key.toLowerCase()]
+      if (!shortcut) return
+      e.preventDefault()
+      shortcut()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [toggleRail, toggleDock, onNewChat])
 
   // OS banner click forwarded from main: bring proposals tab forward so the
   // highlighted card is visible. The id-scroll happens inside ProposalsPanel,
@@ -138,138 +153,82 @@ function AppShell() {
     return () => off && off()
   }, [switchTab])
 
-  const [activityW, setActivityW] = useState(300)
-  const [activityOpen, setActivityOpen] = useState(false)
-  const [dragging, setDragging] = useState(false)
-
-  const startDrag = useCallback(
-    (e) =>
-      startResize(e, {
-        sizeAt: (dx) => clamp(activityW - dx, ACTIVITY_MIN, ACTIVITY_MAX),
-        onSize: setActivityW,
-        onStart: () => setDragging(true),
-        onEnd: () => setDragging(false),
-      }),
-    [activityW],
+  const taskCount = useMemo(
+    () => Array.from(bgTasks?.values() || []).filter((t) => LIVE_TASK.has(t.status)).length,
+    [bgTasks],
   )
+  const title = activePanel === 'chat' ? chatTitle || 'New chat' : PAGE_TITLES[activePanel]
 
   return (
     <NotificationsProvider>
-      <div
-        style={{
-          height: '100vh',
-          display: 'flex',
-          flexDirection: 'column',
-          background: 'var(--bg-deep)',
-          overflow: 'hidden',
-        }}
-      >
-        <Titlebar
-          connected={connected}
-          logsEnabled={logsEnabled}
-          onToggleLogs={onToggleLogs}
-          logLevel={logLevel}
-          onChangeLogLevel={onChangeLogLevel}
-          activePanel={activePanel}
-          onNav={switchTab}
-          pendingCount={pendingCount}
-          activityOpen={activityOpen}
-          onToggleActivity={setActivityOpen}
+      <div className={`shell${layout.rail ? ' shell--rail' : ''}`}>
+        <TopBar
+          title={title}
+          taskCount={taskCount}
+          onOpenTasks={() => showDockTab('tasks')}
+          onToggleRail={toggleRail}
           voiceOn={voiceOn}
           voiceSaving={voiceSaving}
           onToggleVoice={onToggleVoice}
         />
-
-        <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-          {/* Main panel. Stateless views remount on tab switch (re-keyed so the
-              entry animation replays) — their drill-down position comes back
-              from the route and their view state from useViewState. Chat &
-              Voice stay mounted once visited and are only hidden, preserving
-              their live conversation across navigation. */}
-          <div
-            style={{
-              flex: 1,
-              display: 'flex',
-              overflow: 'hidden',
-              minWidth: 0,
-              position: 'relative',
-            }}
-          >
-            {(activePanel === 'proposals' ||
-              activePanel === 'sessions' ||
-              activePanel === 'todos' ||
-              activePanel === 'artifacts' ||
-              activePanel === 'settings') && (
-              <div
-                key={activePanel}
-                style={{
-                  flex: 1,
-                  display: 'flex',
-                  overflow: 'hidden',
-                  animation: 'fade-in 0.2s ease',
-                }}
-              >
-                {activePanel === 'proposals' && (
-                  <ProposalsPanel proposals={proposals} onRemoveProposal={removeProposal} />
-                )}
-                {activePanel === 'sessions' && <SessionsPanel onOpenSession={onOpenSession} />}
-                {activePanel === 'todos' && <TodosPanel />}
-                {activePanel === 'artifacts' && <ArtifactsPanel />}
-                {activePanel === 'settings' && <SettingsPanel />}
-              </div>
-            )}
-            {visited.chat && !waiting && (
-              <div
-                style={{
-                  flex: 1,
-                  display: activePanel === 'chat' ? 'flex' : 'none',
-                  overflow: 'hidden',
-                  minWidth: 0,
-                }}
-              >
-                {/* showContext: the chat screen has the room for the live
-                    context column. The card view's tinker chat does not — it
-                    is already an aside. */}
-                <ChatPanel resumeId={chatResumeId} active={activePanel === 'chat'} showContext />
-              </div>
-            )}
-            {visited.voice && !waiting && (
-              <div
-                style={{
-                  flex: 1,
-                  display: activePanel === 'voice' ? 'flex' : 'none',
-                  overflow: 'hidden',
-                  minWidth: 0,
-                }}
-              >
-                <VoicePanel
-                  onOpenSettings={() => switchTab('settings')}
-                  autoStartSignal={voiceAutoStart}
-                  resumeId={voiceResumeId}
-                  active={activePanel === 'voice'}
-                  voiceSettings={voice}
-                />
-              </div>
-            )}
-          </div>
-
-          {activityOpen && <ResizeHandle onMouseDown={startDrag} side="right" />}
-
-          <div
-            style={{
-              width: activityOpen ? activityW : 0,
-              display: 'flex',
-              flexDirection: 'column',
-              overflow: 'hidden',
-              borderTop: 'none',
-              flexShrink: 0,
-              transition: dragging ? 'none' : 'width 0.25s ease',
-            }}
-          >
-            <ActivityLog events={eventLines} logs={logLines} bgTasks={bgTasks} width={activityW} />
-          </div>
-        </div>
-
+        <Sidebar
+          pendingCount={pendingCount}
+          activeChatId={chatThread}
+          onNewChat={onNewChat}
+          onOpenSession={onOpenSession}
+        />
+        {/* Stateless views remount on tab switch (re-keyed so the entry animation
+            replays): their drill-down position comes back from the route and
+            their view state from useViewState. Chat & Voice stay mounted once
+            visited and are only hidden, preserving their live conversation
+            across navigation. */}
+        <main className="shell__canvas">
+          {(activePanel === 'proposals' ||
+            activePanel === 'sessions' ||
+            activePanel === 'todos' ||
+            activePanel === 'artifacts' ||
+            activePanel === 'settings') && (
+            <div key={activePanel} className="shell__view shell__view--enter">
+              {activePanel === 'proposals' && (
+                <ProposalsPanel proposals={proposals} onRemoveProposal={removeProposal} />
+              )}
+              {activePanel === 'sessions' && <SessionsPanel onOpenSession={onOpenSession} />}
+              {activePanel === 'todos' && <TodosPanel />}
+              {activePanel === 'artifacts' && <ArtifactsPanel />}
+              {activePanel === 'settings' && <SettingsPanel />}
+            </div>
+          )}
+          {visited.chat && !waiting && (
+            <div className="shell__view" hidden={activePanel !== 'chat'}>
+              <ChatPanel
+                resumeId={chatResumeId}
+                active={activePanel === 'chat'}
+                home
+                newChatSignal={newChatSignal}
+                onTitle={setChatTitle}
+                onSessionChange={onChatSession}
+              />
+            </div>
+          )}
+          {visited.voice && !waiting && (
+            <div className="shell__view" hidden={activePanel !== 'voice'}>
+              <VoicePanel
+                onOpenSettings={() => switchTab('settings')}
+                autoStartSignal={voiceAutoStart}
+                resumeId={voiceResumeId}
+                active={activePanel === 'voice'}
+                voiceSettings={voice}
+              />
+            </div>
+          )}
+        </main>
+        <BottomDock
+          layout={layout}
+          connected={connected}
+          events={eventLines}
+          logs={logLines}
+          bgTasks={bgTasks}
+        />
         <InWindowToast />
         {/* A daemon with no model it can use waits to be set up; until it comes back
             as itself only the wizard can work, so it covers everything. */}

@@ -1,27 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { modelChoices } from './models'
-import { aliasFor } from '../components/models/aliasFor'
+import { modelLabel } from './models'
 
-describe('the models a picker offers', () => {
-  it('lists the names, then the default and task models, once each', () => {
-    const status = {
-      configured: true,
-      default: 'flash',
-      models: [{ name: 'flash' }, { name: 'lite' }],
-      tasks: [{ reference: 'flash' }, { reference: 'work/gemini-3.5-pro' }],
-    }
-    expect(modelChoices(status)).toEqual(['flash', 'lite', 'work/gemini-3.5-pro'])
+describe('modelLabel', () => {
+  it('is what people call the model', () => {
+    expect(modelLabel('vertex/gemini-3.5-flash')).toBe('Gemini 3.5 Flash')
+    expect(modelLabel('vertex/gemini-3.5-flash-lite')).toBe('Gemini 3.5 Flash Lite')
+    expect(modelLabel('openai/gpt-oss-120b-maas@global')).toBe('GPT OSS 120B Maas')
   })
 
-  it('offers nothing before models.toml exists', () => {
-    expect(modelChoices({ configured: false })).toEqual([])
+  it('handles a short name someone gave a model', () => {
+    expect(modelLabel('flash')).toBe('Flash')
   })
-})
 
-describe('a name for an imported model', () => {
-  it('is the id, with what a name cannot hold replaced', () => {
-    expect(aliasFor('gemini-3.5-flash')).toBe('gemini-3.5-flash')
-    expect(aliasFor('openai/gpt-oss-120b-maas')).toBe('openai-gpt-oss-120b-maas')
-    expect(aliasFor('qwen3:8b')).toBe('qwen3-8b')
+  it('survives having nothing to show', () => {
+    expect(modelLabel('')).toBe('')
+    expect(modelLabel(undefined)).toBe('')
   })
 })

@@ -78,6 +78,15 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   being written (`cli/render/prose_frame.py`).
 
 ### Changed
+- **A new frame for the desktop app.** A sidebar holds navigation, recent chats and
+  your name. A top bar holds where you are, Tasks and Voice. Events and logs move
+  to a panel along the bottom, folded by default, which opens with `⌘J` and shows
+  lines from before it was opened. `⌘B` folds the sidebar, and `⌘N` starts a chat.
+- **A new chat.** It opens on a greeting, a line about what to pick up, and things
+  to ask, with the box in the middle; the box glides down on the first message.
+  What the agent did folds into one plain line per reply, with the real tool names
+  a click away. Context and the model's name sit in the box, and there is a place
+  for attachments, which don't work yet.
 - **The desktop app is black and white.** A theme is now two colours, and every
   surface and text tier is mixed from them, so pairs can be mixed and matched or
   set by hand in Settings. A pair too low in contrast to read is refused. The six

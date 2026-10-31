@@ -1,18 +1,12 @@
 import React from 'react'
 import NewSessionButton from '../common/NewSessionButton'
-import { ContextMeter } from './ContextAside'
 
-// The chat's title bar: connection dot, title, and on the right the context
-// meter, the host's own actions and New chat.
+// The title bar of a chat that isn't the main one, like a TODO's tinker.
 export default function ChatHeader({
   connected,
   title,
   headerActions,
   showNewSession,
-  showContext,
-  usage,
-  ctxOpen,
-  onToggleContext,
   onNewSession,
 }) {
   return (
@@ -21,37 +15,24 @@ export default function ChatHeader({
         display: 'flex',
         alignItems: 'center',
         gap: 8,
-        padding: '14px 24px',
-        borderBottom: '1px solid var(--border-subtle)',
-        background: 'var(--bg-bar)',
+        padding: '10px 16px',
+        borderBottom: '1px solid var(--line)',
       }}
     >
       <span
+        aria-label={connected ? 'Connected' : 'Reconnecting'}
         style={{
           width: 8,
           height: 8,
           borderRadius: '50%',
-          background: connected ? 'var(--neon-green)' : 'var(--neon-red)',
-          boxShadow: connected ? 'none' : 'none',
+          background: connected ? 'var(--ink)' : 'var(--line-strong)',
         }}
       />
-      <span
-        style={{
-          fontFamily: 'var(--font-mono)',
-          fontSize: 11,
-          letterSpacing: '0.1em',
-          textTransform: 'uppercase',
-          color: 'var(--text-primary)',
-          fontWeight: 'var(--fw-semibold)',
-        }}
-      >
-        {title}
-      </span>
-      {(headerActions || showNewSession || showContext) && (
-        <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          {showContext && <ContextMeter usage={usage} open={ctxOpen} onClick={onToggleContext} />}
+      <span style={{ fontWeight: 700 }}>{title}</span>
+      {(headerActions || showNewSession) && (
+        <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           {headerActions}
-          {showNewSession && <NewSessionButton onClick={onNewSession} label="New chat" />}
+          {showNewSession && <NewSessionButton onClick={onNewSession} />}
         </span>
       )}
     </div>

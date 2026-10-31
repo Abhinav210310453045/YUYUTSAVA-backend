@@ -1,0 +1,403 @@
+/* The app's frame: three layers of lightness, with the sheet set into them. */
+.shell {
+  --side-w: 248px;
+  height: 100vh;
+  display: grid;
+  grid-template:
+    'top top' 46px
+    'side canvas' minmax(0, 1fr)
+    'dock dock' auto / var(--side-w) minmax(0, 1fr);
+  background: var(--amb-top);
+  overflow: hidden;
+  transition: grid-template-columns 220ms var(--ease);
+}
+.shell--rail {
+  --side-w: 60px;
+}
+
+.topbar {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 12px;
+  background: var(--amb-top);
+  -webkit-app-region: drag;
+}
+.topbar button,
+.topbar select {
+  -webkit-app-region: no-drag;
+}
+/* Room for the macOS traffic lights, which the OS draws over this corner. */
+.topbar__lights {
+  flex: none;
+  width: 68px;
+}
+.topbar__title {
+  min-width: 0;
+  margin-left: 8px;
+  overflow: hidden;
+  font-size: 0.95em;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar__end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.topbar__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--ground);
+  font-size: 11.5px;
+  font-weight: var(--fw-heavy);
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 8px 12px 12px;
+  overflow: hidden;
+  background: var(--amb-side);
+}
+.sidebar__mark {
+  padding: 6px 8px 2px;
+  font-size: 1.12em;
+  font-weight: 900;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+.sidebar__new {
+  justify-content: flex-start;
+  width: 100%;
+}
+.sidebar__new kbd {
+  margin-left: auto;
+  font: 500 11.5px var(--sans);
+  color: var(--text-3);
+}
+.sidebar__nav {
+  display: flex;
+  flex-direction: column;
+}
+.sidebar__row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--text-3);
+  text-align: left;
+  font-weight: 550;
+  white-space: nowrap;
+  transition:
+    color 120ms,
+    background-color 120ms;
+}
+.sidebar__row:hover {
+  background: var(--hover);
+  color: var(--text-1);
+}
+.sidebar__row[aria-current='page'] {
+  color: var(--text-1);
+  font-weight: var(--fw-heavy);
+}
+.sidebar__count {
+  margin-left: auto;
+  color: var(--text-1);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sidebar__group {
+  margin-bottom: -10px;
+  padding: 0 8px 4px;
+  color: var(--text-3);
+  font-size: 0.82em;
+  font-weight: 600;
+}
+.sidebar__recent {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.sidebar__recent .sidebar__row {
+  color: var(--text-2);
+  font-size: 0.94em;
+  font-weight: 500;
+}
+.sidebar__recent .sidebar__row[aria-current='page'] {
+  color: var(--text-1);
+  font-weight: 700;
+}
+.sidebar__recent span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sidebar__me {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 4px 0 6px;
+}
+.sidebar__face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--ground);
+  font-weight: var(--fw-heavy);
+}
+.sidebar__name {
+  overflow: hidden;
+  font-size: 0.95em;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar__me .ui-tile {
+  margin-left: auto;
+}
+
+/* The rail: icons only, for narrow windows or by choice. */
+.shell--rail .sidebar {
+  align-items: center;
+  padding-inline: 10px;
+}
+.shell--rail .sidebar__mark,
+.shell--rail .sidebar__group,
+.shell--rail .sidebar__recent,
+.shell--rail .sidebar__label,
+.shell--rail .sidebar__new kbd,
+.shell--rail .sidebar__name,
+.shell--rail .sidebar__count {
+  display: none;
+}
+.shell--rail .sidebar__new {
+  justify-content: center;
+  width: 36px;
+  padding-inline: 0;
+}
+.shell--rail .sidebar__row {
+  justify-content: center;
+  width: 38px;
+  padding: 0;
+}
+.shell--rail .sidebar__me {
+  flex-direction: column;
+  margin-top: auto;
+  padding: 0;
+}
+.shell--rail .sidebar__me .ui-tile {
+  margin: 0;
+}
+
+.shell__canvas {
+  grid-area: canvas;
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-top-left-radius: 16px;
+  background-color: var(--amb-canvas);
+}
+/* Soft light from the top. Above the content, so a sticky header's band matches it. */
+.shell__canvas::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background-image: radial-gradient(
+    70% 42% at 50% 0,
+    color-mix(in srgb, var(--ink) 4.5%, transparent),
+    transparent
+  );
+}
+.shell__view {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+}
+.shell__view--enter {
+  animation: fade-in 0.2s ease;
+}
+
+/* The bottom panel. Folded, it is the status strip. */
+.dock {
+  grid-area: dock;
+  min-width: 0;
+  background: var(--amb-dock);
+}
+.dock__strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 32px;
+  padding: 0 8px 0 14px;
+  color: var(--text-2);
+  font-size: 0.84em;
+}
+.dock__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.dock__dot--off {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--text-3);
+}
+.dock__state {
+  flex: none;
+  font-weight: 600;
+}
+.dock__now {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dock__tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+.dock__tabs button {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  color: var(--text-3);
+  font-weight: 600;
+}
+.dock__tabs button:hover {
+  background: var(--hover);
+  color: var(--text-1);
+}
+.dock__tabs button[aria-pressed='true'] {
+  color: var(--text-1);
+  font-weight: 750;
+}
+.dock__fold {
+  display: inline-grid;
+  place-items: center;
+  transition: transform 200ms var(--ease);
+}
+.dock[data-open='true'] .dock__fold {
+  transform: rotate(180deg);
+}
+.dock__body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+}
+.dock__grip {
+  height: 5px;
+  margin-bottom: -5px;
+  position: relative;
+  z-index: 6;
+  cursor: row-resize;
+}
+.dock__tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  color: var(--text-3);
+  font-size: 0.84em;
+}
+.dock__tools input,
+.dock__tools select {
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-1);
+  color: var(--text-2);
+  font-size: 12px;
+}
+.dock__tools input {
+  width: 200px;
+}
+.dock__lines {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 2px 14px 12px;
+  overflow-y: auto;
+  color: var(--text-2);
+  font: 400 12px/1.7 var(--mono);
+}
+.dock__line {
+  display: grid;
+  grid-template-columns: 70px 44px minmax(0, 150px) minmax(0, 1fr) auto;
+  gap: 12px;
+}
+.dock__line--plain {
+  grid-template-columns: 70px minmax(0, 1fr) auto;
+}
+.dock__line time,
+.dock__line span {
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dock__line em {
+  min-width: 0;
+  font-style: normal;
+  word-break: break-word;
+  user-select: text;
+}
+.dock__line--alert em,
+.dock__line--alert span {
+  color: var(--text-1);
+  font-weight: 500;
+}
+.dock__line button {
+  opacity: 0;
+  color: var(--text-3);
+}
+.dock__line:hover button {
+  opacity: 1;
+}
+.dock__empty {
+  padding: 16px 0;
+  color: var(--text-3);
+}
+.dock__tasks {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding: 6px 14px;
+  overflow-y: auto;
+}
