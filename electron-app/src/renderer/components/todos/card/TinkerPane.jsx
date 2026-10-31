@@ -140,7 +140,7 @@ export default function TinkerPane({
             card={cardId}
             origin="tinker"
             resumeId={chatSelId}
-            title="Think with TinkerAgent"
+            title="Think with Tinker"
             placeholder="Hand it a rough idea"
             emptyHint="Think this TODO through. It sharpens ideas and asks the right questions."
             showNewSession={false}

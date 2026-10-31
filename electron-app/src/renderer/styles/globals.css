@@ -152,3 +152,34 @@ textarea:focus,
 select:focus {
   border-color: var(--ink);
 }
+
+/* The screen when the app itself has failed. */
+.crash {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  height: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 18vh 24px 24px;
+  overflow-y: auto;
+}
+.crash h1 {
+  font-size: 2.1em;
+  font-weight: var(--fw-heavy);
+  letter-spacing: -0.028em;
+}
+.crash p {
+  color: var(--text-2);
+}
+.crash details {
+  width: 100%;
+  margin-top: 12px;
+  color: var(--text-3);
+}
+.crash pre {
+  margin-top: 8px;
+  overflow: auto;
+  font: 400 12px/1.6 var(--mono);
+}

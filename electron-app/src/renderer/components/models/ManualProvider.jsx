@@ -74,7 +74,7 @@ export default function Manual({ catalog, freeName, onAdd, onBack }) {
         </div>
         {onBack && (
           <div style={actions}>
-            <Button onClick={onBack}>back</Button>
+            <Button onClick={onBack}>Back</Button>
           </div>
         )}
       </>
@@ -83,7 +83,7 @@ export default function Manual({ catalog, freeName, onAdd, onBack }) {
   return (
     <>
       <div style={heading}>
-        {capitalised(form.label)} <Muted style={{ display: 'inline' }}>— {form.introduction}</Muted>
+        {capitalised(form.label)} <Muted style={{ display: 'inline' }}> {form.introduction}</Muted>
       </div>
       {form.settings.map((s) => (
         <Labelled key={s.name} label={s.question}>
@@ -132,8 +132,8 @@ export default function Manual({ catalog, freeName, onAdd, onBack }) {
       {check && (
         <Panel>
           {check.ok ? (
-            <span style={{ color: 'var(--ink)', fontSize: '0.87rem' }}>
-              ✓ {capitalised(form.label)} works: {found(check.models)}
+            <span>
+              {capitalised(form.label)} works: {found(check.models)}
             </span>
           ) : (
             <>
@@ -146,7 +146,7 @@ export default function Manual({ catalog, freeName, onAdd, onBack }) {
       <div style={actions}>
         <Button onClick={() => setType('')}>choose another provider</Button>
         <Button disabled={busy || !name} onClick={runCheck}>
-          {busy ? 'checking…' : 'check the login (free)'}
+          {busy ? 'Checking' : 'Check the login (free)'}
         </Button>
         <Button
           primary

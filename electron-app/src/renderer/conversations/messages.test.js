@@ -24,7 +24,7 @@ describe('rows', () => {
   it('each has a fresh id and the shape its view expects', () => {
     const [a, b] = [userMessage('x'), userMessage('x')]
     expect(a.id).not.toBe(b.id)
-    expect(errorMessage('⚠ no')).toMatchObject({ role: 'assistant', error: true, text: '⚠ no' })
+    expect(errorMessage('no')).toMatchObject({ role: 'assistant', error: true, text: 'no' })
     expect(noticeMessage('careful', 'warning')).toMatchObject({
       role: 'notice',
       level: 'warning',

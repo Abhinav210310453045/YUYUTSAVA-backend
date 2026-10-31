@@ -213,7 +213,7 @@ describe('a turn', () => {
     frame(s, { type: 'turn_start', text: 'hi' })
     frame(s, { type: 'error', message: 'boom' })
     const last = msgs(s).at(-1)
-    expect([last.text, last.error]).toEqual(['⚠ boom', true])
+    expect([last.text, last.error]).toEqual(['boom', true])
     expect(s.getSnapshot().busy).toBe(false)
   })
 

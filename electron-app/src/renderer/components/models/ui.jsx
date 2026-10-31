@@ -1,4 +1,5 @@
 import React from 'react'
+import { Check, MapPin, Prohibit, Question } from '@phosphor-icons/react'
 import { Tile } from '../ui'
 
 // Small pieces the models screens share (setup wizard, Settings → Models, the
@@ -45,20 +46,20 @@ export function Labelled({ label, hint, children }) {
   )
 }
 
-// One cell, as the CLI draws them: ready, needs a quota or access, not served here, unknown.
+// One cell: ready, needs a quota or access, not served here, unknown.
 const MARKS = {
-  available: ['✓', 'var(--text-1)', 'ready'],
-  needs_quota: ['⊘', 'var(--text-2)', 'needs a quota increase'],
-  needs_access: ['⊘', 'var(--text-2)', 'needs access'],
-  not_in_region: ['⌖', 'var(--text-2)', 'not served in this region'],
-  unknown: ['?', 'var(--text-3)', 'unknown'],
+  available: [Check, 'var(--text-1)', 'Ready'],
+  needs_quota: [Prohibit, 'var(--text-2)', 'Needs a quota increase'],
+  needs_access: [Prohibit, 'var(--text-2)', 'Needs access'],
+  not_in_region: [MapPin, 'var(--text-2)', 'Not served in this region'],
+  unknown: [Question, 'var(--text-3)', 'Unknown'],
 }
 
 export function Availability({ value }) {
-  const [mark, colour, label] = MARKS[value] || MARKS.unknown
+  const [Mark, colour, label] = MARKS[value] || MARKS.unknown
   return (
-    <span title={label} style={{ color: colour, width: 14, display: 'inline-block' }}>
-      {mark}
+    <span title={label} style={{ color: colour, flex: 'none' }}>
+      <Mark aria-label={label} />
     </span>
   )
 }

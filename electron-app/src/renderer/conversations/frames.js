@@ -258,7 +258,7 @@ const HANDLERS = {
       {
         id: nextId(),
         role: 'assistant',
-        text: msg.message || "I didn't quite catch that — could you say it again?",
+        text: msg.message || "I didn't quite catch that. Could you say it again?",
         events: [],
         clarify: true,
       },
@@ -268,7 +268,7 @@ const HANDLERS = {
     s._flushSmoother()
     s._stopSmoother()
     s._stopPlayback()
-    s._setMessages((cur) => [...cur, errorMessage(`⚠ ${msg.message}`)])
+    s._setMessages((cur) => [...cur, errorMessage(msg.message)])
     s._finalizeStreaming()
     s._set({ busy: false, speaking: false })
   },

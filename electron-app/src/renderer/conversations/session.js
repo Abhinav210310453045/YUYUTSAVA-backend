@@ -245,7 +245,7 @@ export class ConversationSession {
           this._finalizeStreaming()
           this._setMessages((cur) => [
             ...cur,
-            errorMessage('⚠ this chat is no longer available — start a new one'),
+            errorMessage('This chat is no longer available. Start a new one.'),
           ])
           this._set({ connected: false, busy: false, pendingAsks: [] })
         },
@@ -433,7 +433,7 @@ export class ConversationSession {
     if (!ok) {
       this._setMessages((cur) => [
         ...cur,
-        errorMessage('⚠ not connected to the daemon — is it running? (restart it after updates)'),
+        errorMessage('YUYUTSAVA is not connected. Check that it is running, then try again.'),
       ])
       return false
     }
@@ -535,7 +535,7 @@ export class ConversationSession {
       this._set({ listening: false })
       this._setMessages((cur) => [
         ...cur,
-        errorMessage(`⚠ microphone unavailable: ${e?.message || e}`),
+        errorMessage(`The microphone is not available: ${e?.message || e}`),
       ])
     }
   }

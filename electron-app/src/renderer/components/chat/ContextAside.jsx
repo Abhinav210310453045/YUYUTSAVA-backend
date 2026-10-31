@@ -1,4 +1,5 @@
 import React from 'react'
+import { modelLabel } from '../../api/models'
 
 // Live context + spend for one conversation, fed by the daemon's `usage`
 // frames (see useConverse().usage). Two presentations of one snapshot:
@@ -33,7 +34,7 @@ export function fmtTokens(n) {
 }
 
 export function fmtCost(usd, priced) {
-  if (!priced) return 'unpriced'
+  if (!priced) return 'No price'
   const v = Number(usd) || 0
   return v < 1 ? `$${v.toFixed(4)}` : `$${v.toFixed(2)}`
 }
@@ -169,13 +170,13 @@ export default function ContextAside({ usage }) {
           color: 'var(--ink)',
         }}
       >
-        context
+        Context
       </div>
 
       {!usage ? (
         <div style={{ fontSize: '0.8rem', color: 'var(--text-3)', lineHeight: 1.6 }}>
-          No model call yet. The window, the last call and this session&apos;s spend appear here as
-          soon as the agent runs.
+          Nothing yet. How much of the chat fits, and what it costs, shows up here once the agent
+          runs.
         </div>
       ) : (
         <>
@@ -186,7 +187,7 @@ export default function ContextAside({ usage }) {
               wordBreak: 'break-all',
             }}
           >
-            {usage.model || 'model unknown'}
+            {usage.model ? modelLabel(usage.model) : 'Model unknown'}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
@@ -213,52 +214,52 @@ export default function ContextAside({ usage }) {
           {usage.compact_trigger_tokens > 0 &&
             usage.used_tokens >= usage.compact_trigger_tokens && (
               <div style={{ fontSize: '0.8rem', color: 'var(--danger)' }}>
-                compaction imminent — older turns will be summarised
+                Older messages will be summarised soon.
               </div>
             )}
 
-          <SectionLabel>window</SectionLabel>
+          <SectionLabel>Space used</SectionLabel>
           {(usage.segments || []).map((s) => (
             <Row key={s.key} label={s.label} value={fmtTokens(s.tokens)} approx />
           ))}
           <Row
-            label="free"
+            label="Free"
             value={fmtTokens(usage.free_tokens)}
             approx={!usage.window_measured}
             dim
           />
 
-          <SectionLabel>last call #{usage.call?.n ?? 0}</SectionLabel>
-          <Row label="in" value={fmtTokens(usage.call?.input_tokens)} />
+          <SectionLabel>Last call</SectionLabel>
+          <Row label="Sent" value={fmtTokens(usage.call?.input_tokens)} />
           {usage.call?.cache_read_tokens > 0 && (
             <Row
-              label="from cache"
+              label="From cache"
               value={`${fmtTokens(usage.call.cache_read_tokens)} · ${fmtPct(usage.call.cache_hit_fraction)}`}
             />
           )}
-          <Row label="out" value={fmtTokens(usage.call?.output_tokens)} />
+          <Row label="Received" value={fmtTokens(usage.call?.output_tokens)} />
           <Row
-            label="cost"
+            label="Cost"
             value={fmtCost(usage.call?.est_cost_usd, usage.call?.priced)}
             dim={!usage.call?.priced}
           />
 
-          <SectionLabel>session</SectionLabel>
-          <Row label="calls" value={usage.session?.calls ?? 0} />
-          <Row label="in" value={fmtTokens(usage.session?.input_tokens)} />
-          <Row label="out" value={fmtTokens(usage.session?.output_tokens)} />
+          <SectionLabel>This chat</SectionLabel>
+          <Row label="Calls" value={usage.session?.calls ?? 0} />
+          <Row label="Sent" value={fmtTokens(usage.session?.input_tokens)} />
+          <Row label="Received" value={fmtTokens(usage.session?.output_tokens)} />
           {usage.session?.cache_read_tokens > 0 && (
-            <Row label="cached" value={fmtTokens(usage.session.cache_read_tokens)} />
+            <Row label="Cached" value={fmtTokens(usage.session.cache_read_tokens)} />
           )}
           <Row
-            label="cost"
+            label="Cost"
             value={fmtCost(usage.session?.est_cost_usd, usage.call?.priced)}
             dim={!usage.call?.priced}
           />
-          <Row label="compacted" value={usage.session?.compactions ?? 0} />
-          <Row label="offloaded" value={usage.session?.offloads ?? 0} />
+          <Row label="Summarised" value={usage.session?.compactions ?? 0} />
+          <Row label="Set aside" value={usage.session?.offloads ?? 0} />
           {usage.offloaded_digests > 0 && (
-            <Row label="digests in ctx" value={usage.offloaded_digests} dim />
+            <Row label="Summaries in use" value={usage.offloaded_digests} dim />
           )}
 
           <div
@@ -270,13 +271,10 @@ export default function ContextAside({ usage }) {
             }}
           >
             {usage.anchored
-              ? `${APPROX} rows are estimated and scaled to sum to the total. ` +
-                "The total itself is measured: the provider's input tokens " +
-                'for the last prompt, plus what has been appended since.'
-              : `${APPROX} estimated${usage.calibrated ? '' : ', uncalibrated'}.` +
-                " Last-call figures are the provider's own."}
-            {!usage.call?.priced &&
-              ' No price entry for this model, so cost is unknown rather than zero.'}
+              ? `${APPROX} marks an estimate. The total is the provider's own figure for the ` +
+                'last message, plus what has been added since.'
+              : `${APPROX} marks an estimate. Last-call figures are the provider's own.`}
+            {!usage.call?.priced && ' This model has no price yet, so its cost is unknown.'}
           </div>
         </>
       )}

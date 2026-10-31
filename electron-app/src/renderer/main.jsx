@@ -9,6 +9,7 @@ import '@fontsource/jetbrains-mono/500.css'
 import './styles/globals.css'
 import './lib/themeStore'
 import App from './App'
+import ErrorBoundary from './components/common/ErrorBoundary'
 import { SSEProvider } from './hooks/useSSE.jsx'
 import { initBase } from './api/client'
 
@@ -17,9 +18,11 @@ const ICONS = { weight: 'bold', size: '1.1em' }
 initBase().then(() => {
   createRoot(document.getElementById('root')).render(
     <IconContext.Provider value={ICONS}>
-      <SSEProvider>
-        <App />
-      </SSEProvider>
+      <ErrorBoundary>
+        <SSEProvider>
+          <App />
+        </SSEProvider>
+      </ErrorBoundary>
     </IconContext.Provider>,
   )
 })

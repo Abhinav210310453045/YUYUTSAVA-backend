@@ -98,7 +98,7 @@ export default function SetupWizard({ status, mode = 'setup', onDone, onClose })
     } catch (e) {
       setProblem(
         e.status === 409
-          ? 'models.toml changed while this was open — close and open setup again.'
+          ? 'Your model file changed while this was open. Close it and open setup again.'
           : e.message,
       )
     }
@@ -121,7 +121,7 @@ export default function SetupWizard({ status, mode = 'setup', onDone, onClose })
           </div>
           {onClose && !status?.setup_mode && (
             <Button small onClick={onClose}>
-              close
+              Close
             </Button>
           )}
         </div>

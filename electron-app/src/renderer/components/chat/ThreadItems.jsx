@@ -10,7 +10,7 @@ export function ThreadRow({ m, noticeActions, onNoticeAction }) {
   if (m.role === 'notice') {
     return <NoticeRow m={m} actions={noticeActions} onAction={onNoticeAction} />
   }
-  if (m.error) return <Alert title="That didn't work.">{m.text.replace(/^⚠\s*/, '')}</Alert>
+  if (m.error) return <Alert title="That didn't work.">{m.text}</Alert>
   if (m.role === 'user') return <div className="msg-user">{m.text}</div>
   return <div className="turn__text">{m.text}</div>
 }

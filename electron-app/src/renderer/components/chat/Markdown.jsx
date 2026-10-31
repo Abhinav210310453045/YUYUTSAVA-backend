@@ -148,11 +148,10 @@ const COMPONENTS = {
     <blockquote
       style={{
         margin: '6px 0',
-        padding: '2px 12px',
-        borderLeft: '3px solid var(--line-strong)',
-        color: 'var(--text-3)',
+        padding: '8px 12px',
+        color: 'var(--text-2)',
         background: 'var(--surface-1)',
-        borderRadius: 4,
+        borderRadius: 9,
       }}
     >
       {children}

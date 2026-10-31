@@ -223,7 +223,7 @@ export default function SandboxBlock({ attachment, cardId, expanded, preview = f
             wordBreak: 'break-word',
           }}
         >
-          {source == null ? 'loading…' : source}
+          {source == null ? 'Loading' : source}
         </pre>
       ) : !frameSrc && doc == null ? (
         <p style={{ color: 'var(--text-3)' }}>Loading</p>

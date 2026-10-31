@@ -92,7 +92,7 @@ export default function PlaybackButton() {
       </button>
       <button
         onClick={onGo}
-        title={`${label} is speaking — go to it`}
+        title={`${label} is speaking. Go to it.`}
         style={{
           background: 'transparent',
           border: 'none',

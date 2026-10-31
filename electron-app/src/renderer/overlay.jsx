@@ -10,6 +10,7 @@ import './lib/themeStore'
 import './styles/overlay.css'
 import VoiceOverlay from './components/voice/VoiceOverlay'
 import AskOverlay from './components/asks/AskOverlay'
+import ErrorBoundary from './components/common/ErrorBoundary'
 import { initBase } from './api/client'
 
 // The overlay is a thin second renderer: an always-on-top, all-Spaces window
@@ -26,8 +27,10 @@ const ICONS = { weight: 'bold', size: '1.1em' }
 initBase().then(() => {
   createRoot(document.getElementById('root')).render(
     <IconContext.Provider value={ICONS}>
-      <VoiceOverlay />
-      <AskOverlay />
+      <ErrorBoundary>
+        <VoiceOverlay />
+        <AskOverlay />
+      </ErrorBoundary>
     </IconContext.Provider>,
   )
 })

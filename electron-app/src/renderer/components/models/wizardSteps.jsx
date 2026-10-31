@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { Check, Warning } from '@phosphor-icons/react'
 import { aliasFor } from './aliasFor'
 import {
   Availability,
@@ -23,7 +24,7 @@ export function Found({ found, picked, setPicked, busy, onCheck, onManual }) {
     setPicked((cur) => (cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i]))
   return (
     <>
-      <div style={heading}>Found on this computer — which should YUYUTSAVA use?</div>
+      <div style={heading}>Found on this computer. Which should YUYUTSAVA use?</div>
       {found.map((f, i) => (
         <Panel key={`${f.name}-${i}`} style={{ cursor: 'pointer' }}>
           <label style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer' }}>
@@ -34,9 +35,9 @@ export function Found({ found, picked, setPicked, busy, onCheck, onManual }) {
         </Panel>
       ))}
       <div style={actions}>
-        <Button onClick={onManual}>connect a different provider</Button>
+        <Button onClick={onManual}>Connect a different provider</Button>
         <Button primary disabled={busy || !picked.length} onClick={onCheck}>
-          {busy ? 'checking…' : 'check and continue'}
+          {busy ? 'Checking' : 'Check and continue'}
         </Button>
       </div>
     </>
@@ -51,9 +52,7 @@ export function Review({ providers, setProviders, onManual, onNext, busy, mode }
       {providers.map((p) => (
         <Panel key={p.name}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ color: p.check?.ok ? 'var(--ink)' : 'var(--danger)' }}>
-              {p.check?.ok ? '✓' : '!'}
-            </span>
+            {p.check?.ok ? <Check aria-hidden /> : <Warning aria-hidden />}
             <span style={{ color: 'var(--text-1)', flex: 1 }}>
               {p.label || p.connection.type}
               {p.name !== p.connection.type && (
@@ -76,9 +75,9 @@ export function Review({ providers, setProviders, onManual, onNext, busy, mode }
         </Panel>
       ))}
       <div style={actions}>
-        <Button onClick={onManual}>connect another provider</Button>
+        <Button onClick={onManual}>Connect another provider</Button>
         <Button primary disabled={busy || !providers.length} onClick={onNext}>
-          {mode === 'add' ? (busy ? 'saving…' : 'save') : 'continue'}
+          {mode === 'add' ? (busy ? 'Saving' : 'Save') : 'Continue'}
         </Button>
       </div>
     </>
@@ -114,7 +113,7 @@ export function ChooseDefault({ providers, busy, onBack, onSave }) {
     <>
       <div style={heading}>Which model should YUYUTSAVA use?</div>
       <Muted style={{ marginBottom: 10 }}>
-        You can change it any time — in a chat with the model chip, or in Settings → Models.
+        You can change it any time, in a chat with the model button, or in Settings → Models.
       </Muted>
       <div style={{ maxHeight: 300, overflowY: 'auto', marginBottom: 8 }}>
         {options.map((o) => (
@@ -127,9 +126,9 @@ export function ChooseDefault({ providers, busy, onBack, onSave }) {
               {o.shown}
             </span>
             {o.label && <Muted style={{ display: 'inline' }}>· {o.label}</Muted>}
-            {o.hint && <Muted style={{ display: 'inline' }}>— {o.hint}</Muted>}
+            {o.hint && <Muted style={{ display: 'inline' }}> {o.hint}</Muted>}
             {o.model?.context_window && (
-              <Muted style={{ display: 'inline' }}>— {contextWindow(o.model.context_window)}</Muted>
+              <Muted style={{ display: 'inline' }}> {contextWindow(o.model.context_window)}</Muted>
             )}
           </label>
         ))}
@@ -153,9 +152,9 @@ export function ChooseDefault({ providers, busy, onBack, onSave }) {
         </label>
       </div>
       <div style={actions}>
-        <Button onClick={onBack}>back</Button>
+        <Button onClick={onBack}>Back</Button>
         <Button primary disabled={busy || !value} onClick={() => onSave(value)}>
-          {busy ? 'saving…' : 'save'}
+          {busy ? 'Saving' : 'Save'}
         </Button>
       </div>
     </>
