@@ -1,243 +1,450 @@
-/* The TODO board. Static styling only; a card's status accent, a button's
-   busy state and a progress width are computed per render and stay inline. */
-
-.todos {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.todos-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 24px;
-  border-bottom: 1px solid var(--border-subtle);
-  background: var(--bg-bar);
-}
-
-.todos-title {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-primary);
-  font-weight: var(--fw-semibold);
-}
-
+/* The TODOs page: a real title, then one lane per status. */
 .todos-new {
-  margin-left: auto;
-  flex: 1;
-  max-width: 420px;
-  background: var(--bg-card);
-  color: var(--text-primary);
-  border: 1px solid var(--border-card);
-  border-radius: 6px;
-  padding: 5px 10px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  outline: none;
-}
-
-.todos-bar-btn {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  padding: 5px 12px;
-  background: rgba(var(--accent-rgb), 0.08);
-  color: var(--neon-green);
-  border: 1px solid rgba(var(--accent-rgb), 0.25);
-  border-radius: 6px;
-}
-
-.todos-bar-btn--icon {
-  padding: 5px 10px;
-  cursor: pointer;
-}
-
-.todos-columns {
-  flex: 1;
-  overflow: hidden;
-  padding: 20px 24px;
   display: flex;
-  gap: 24px;
+  gap: 8px;
+  width: min(420px, 100%);
 }
-
-/* one column per card status */
-.todos-col {
+.todos-new .ui-input {
   flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  overflow: hidden;
+  width: auto;
+}
+.todos-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.todos-lane h2 {
+  padding-bottom: 10px;
+  font-size: 1em;
+  font-weight: 750;
+}
+.todos-lane h2 span {
+  margin-left: 6px;
+  color: var(--text-3);
+  font-weight: 600;
+}
+.todos-lane__empty {
+  padding: 4px 0;
+  color: var(--text-3);
+  font-size: 0.9em;
 }
 
-.todos-col-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 4px;
-}
-
-.todos-col-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.todos-col-title {
-  font-size: 13px;
-  font-weight: var(--fw-semibold);
-  font-family: var(--font-mono);
-  color: var(--text-primary);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  margin: 0;
-}
-
-.todos-col-count {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  border-radius: 10px;
-  padding: 1px 7px;
-}
-
-.todos-col-cards {
-  flex: 1;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-right: 4px;
-  scrollbar-width: thin;
-}
-
-.todos-error {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--neon-red);
-  padding: 6px 10px;
-  border: 1px solid rgba(var(--danger-rgb), 0.25);
-  border-radius: 6px;
-  background: rgba(var(--danger-rgb), 0.05);
-}
-
-.todos-empty {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  padding: 24px 8px;
-}
-
-.todos-empty-glyph {
-  font-size: 28px;
-  opacity: 0.3;
-}
-
-.todos-empty-hint {
-  font-size: 11px;
-  color: var(--text-dim);
-  text-align: center;
-}
-
-/* one card */
 .todo-card {
-  background: var(--bg-elevated);
-  border-radius: 8px;
-  padding: 12px 14px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--text-primary);
+  position: relative;
+  margin-bottom: 8px;
+}
+.todo-card__open {
+  display: block;
+  width: 100%;
+  padding: 12px 13px;
+  border-radius: 11px;
+  background: var(--surface-1);
+  font-weight: 600;
+  text-align: left;
+  transition: background-color 120ms;
+}
+.todo-card__open:hover {
+  background: var(--surface-2);
+}
+.todo-card__title {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  cursor: pointer;
-}
-
-.todo-card-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.todo-card-pin {
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-
-.todo-card-title {
-  flex: 1;
-  font-weight: var(--fw-semibold);
+  gap: 6px;
+  padding-right: 24px;
   word-break: break-word;
-  color: var(--text-primary);
 }
-
-.todo-card-delete {
-  flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  padding: 2px 7px;
-  background: transparent;
-  color: var(--neon-red);
-  border: 1px solid rgba(var(--danger-rgb), 0.25);
-  border-radius: 6px;
+.todo-card__title svg {
+  flex: none;
+  margin-top: 3px;
 }
-
-.todo-card-progress {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.todo-card small {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-3);
+  font-weight: 500;
 }
-
-.todo-card-track {
-  flex: 1;
+.todo-card__delete {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.todo-card:hover .todo-card__delete,
+.todo-card:focus-within .todo-card__delete {
+  opacity: 1;
+}
+.todo-card__track {
   height: 4px;
-  border-radius: 2px;
-  background: rgba(var(--ink-rgb), 0.06);
+  margin-top: 8px;
   overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-3);
 }
-
-.todo-card-fill {
+.todo-card__track i {
+  display: block;
   height: 100%;
   border-radius: 2px;
-  opacity: 0.8;
-  transition: width 0.3s ease;
+  background: var(--ink);
+  transition: width 300ms ease;
+}
+.todo-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--text-3);
+  font-size: 0.86em;
+  font-weight: 500;
 }
 
-.todo-card-ratio {
-  color: var(--text-muted);
-  font-size: 11px;
+/* One TODO: a header, then the board of phases. */
+.todo-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+.todo-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.todo-head__title {
+  flex: 1;
+  min-width: 180px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 1.28em;
+  font-weight: var(--fw-heavy);
+  letter-spacing: -0.02em;
+  outline: 0;
+}
+.todo-head__title:focus {
+  border-color: var(--line-strong);
+  background: var(--surface-1);
+}
+.todo-head__progress {
+  color: var(--text-3);
   white-space: nowrap;
 }
-
-.todo-card-foot {
+.todo-head .ui-select {
+  width: auto;
+  height: 28px;
+  padding: 0 8px;
+}
+.todo-meta {
   display: flex;
-  gap: 10px;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 12px;
+  padding: 10px 24px 0;
+  color: var(--text-3);
+  font-size: 0.9em;
+}
+.todo-meta > span:first-of-type {
+  margin-left: auto;
+}
+.todo-activity {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 140px;
+  margin: 8px 24px 0;
+  padding-left: 12px;
+  overflow-y: auto;
+  border-left: 2px solid var(--line-strong);
+  color: var(--text-3);
+  font-size: 0.9em;
+}
+.todo-activity > div {
+  display: flex;
+  gap: 8px;
+}
+.todo-activity span:first-child {
+  white-space: nowrap;
+}
+.todo-activity b {
+  color: var(--text-2);
+  font-weight: 600;
 }
 
-.todo-card-count {
-  color: var(--text-muted);
-  font-size: 11px;
+/* The think board. */
+.todo-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--surface-1);
+  transition:
+    flex-basis 200ms ease,
+    box-shadow 120ms;
 }
-
-.todo-card-sep {
-  color: var(--text-dim);
+.todo-col[data-over='note'],
+.todo-col[data-over='step'] {
+  box-shadow: inset 0 0 0 1px var(--ink);
 }
-
-.todo-card-spacer {
+.todo-col[data-over='file'] {
+  box-shadow: inset 0 0 0 1px var(--text-2);
+}
+.todo-col__list {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.todo-col__head {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  font-size: 0.93em;
+  font-weight: 750;
+}
+.todo-col__head span {
+  color: var(--text-3);
+  font-weight: 600;
+}
+.todo-col__strip {
+  margin: 4px auto 0;
+  color: var(--text-3);
+  font-size: 0.86em;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+}
+.todo-hint {
+  color: var(--text-3);
+  font-size: 0.9em;
 }
 
-.todo-card-age {
-  color: var(--text-dim);
-  font-size: 11px;
+.todo-note,
+.todo-step {
+  flex: none;
+  min-width: 0;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.todo-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+}
+.todo-note[data-selected='true'],
+.todo-step[data-selected='true'],
+.todo-note[data-over='true'],
+.todo-step[data-over='true'] {
+  box-shadow: 0 0 0 1px var(--ink);
+}
+.todo-note__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+.todo-note__who {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 0.86em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.todo-note__acts {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.todo-note__body {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.todo-field {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-1);
+  color: var(--text-1);
+  outline: 0;
+  resize: vertical;
+}
+.todo-field:focus {
+  border-color: var(--ink);
+}
+.todo-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.todo-row > .todo-hint {
+  margin-right: auto;
+}
+
+.todo-step__head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 8px;
+  cursor: grab;
+}
+.todo-step__head svg[data-open] {
+  transition: transform 160ms var(--ease);
+}
+.todo-step__head svg[data-open='true'] {
+  transform: rotate(90deg);
+}
+.todo-step__title {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  font-weight: var(--fw-semibold);
+  outline: 0;
+}
+.todo-step__title:focus {
+  border-color: var(--line-strong);
+}
+.todo-step__title[data-dropped='true'] {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+.todo-step__notes {
+  color: var(--text-3);
+  font-size: 0.86em;
+  white-space: nowrap;
+}
+.todo-step .ui-select {
+  flex: none;
+  width: auto;
+  height: 26px;
+  padding: 0 4px;
+  font-size: 0.86em;
+}
+.todo-step__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 10px 10px;
+}
+.todo-step__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+/* Attachments: a slim bar that rises to a panel. */
+.todo-files__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 16px;
+  background: var(--amb-dock);
+  color: var(--text-3);
+  cursor: pointer;
+  user-select: none;
+}
+.todo-files__bar[data-over='true'] {
+  background: var(--surface-2);
+}
+.todo-files__bar > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-weight: 600;
+}
+.todo-files__hint {
+  margin-left: auto;
+  font-size: 0.86em;
+}
+.todo-files__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+.todo-file {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--surface-1);
+}
+.todo-file__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.todo-file__head > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 0.86em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.todo-file__head b {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+/* A past Tinker chat, in the list above the pane. */
+.tinker-chat {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  text-align: left;
+}
+.tinker-chat:hover {
+  background: var(--hover);
+}
+.tinker-chat[aria-current='true'] {
+  background: var(--surface-2);
+}
+.tinker-chat b,
+.tinker-chat small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tinker-chat b {
+  font-weight: 600;
+}
+.tinker-chat small {
+  color: var(--text-3);
+}
+
+@media (max-width: 1100px) {
+  .todos-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

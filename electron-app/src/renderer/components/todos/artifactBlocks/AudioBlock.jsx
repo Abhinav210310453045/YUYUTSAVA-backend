@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { Pause, Play } from '@phosphor-icons/react'
+import { Alert, Tile } from '../../ui'
 import { blockSrc } from './src'
 import { audioPlayer } from '../../../audio'
 
@@ -9,20 +11,6 @@ import { audioPlayer } from '../../../audio'
 // one output with one pause/stop story.
 
 export const matches = (att) => (att.mime || '').startsWith('audio/')
-
-// Same glyph as ChatPanel's spoken-reply control.
-function PlayPauseIcon({ playing }) {
-  return playing ? (
-    <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-      <rect x="6" y="5" width="4" height="14" rx="1.2" />
-      <rect x="14" y="5" width="4" height="14" rx="1.2" />
-    </svg>
-  ) : (
-    <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-      <path d="M8 5v14l11-7z" />
-    </svg>
-  )
-}
 
 function humanSize(bytes) {
   if (typeof bytes !== 'number' || !isFinite(bytes)) return null
@@ -103,6 +91,10 @@ export default function AudioBlock({ attachment, cardId }) {
 
   const size = humanSize(attachment.meta?.size)
   const audible = playing && !paused
+  const status = loading
+    ? 'Loading'
+    : [attachment.mime, size, paused && 'Paused', audible && 'Playing'].filter(Boolean).join(', ')
+  if (error) return <Alert title="This sound could not be played.">{error}</Alert>
   return (
     <div
       style={{
@@ -110,55 +102,33 @@ export default function AudioBlock({ attachment, cardId }) {
         alignItems: 'center',
         gap: 10,
         padding: '8px 10px',
-        background: 'var(--bg-card)',
-        border: '1px solid var(--border-subtle)',
-        borderRadius: 6,
-        fontFamily: 'var(--font-mono)',
-        fontSize: 11,
+        borderRadius: 10,
+        background: 'var(--surface-2)',
         minWidth: 0,
       }}
     >
-      <button
-        onClick={onToggle}
+      <Tile
+        variant="quiet"
+        size="s"
+        square
+        aria-label={playing ? (paused ? 'Resume' : 'Pause') : 'Play'}
         disabled={loading}
-        title={playing ? (paused ? 'resume playback' : 'pause playback') : 'play audio'}
-        className="tap-pop"
-        style={{
-          cursor: 'pointer',
-          width: 24,
-          height: 24,
-          borderRadius: '50%',
-          flexShrink: 0,
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: audible ? 'rgba(var(--ink-rgb),0.30)' : 'rgba(var(--ink-rgb),0.12)',
-          border: `1px solid rgba(var(--ink-rgb), ${audible ? 0.6 : 0.35})`,
-          color: 'var(--text-info)',
-          boxShadow: audible ? 'none' : 'none',
-          transition: 'background 0.2s, box-shadow 0.2s',
-          opacity: loading ? 0.5 : 1,
-        }}
+        onClick={onToggle}
       >
-        <PlayPauseIcon playing={audible} />
-      </button>
-      <span style={{ fontSize: 14, flexShrink: 0 }}>🔊</span>
+        {audible ? <Pause aria-hidden weight="fill" /> : <Play aria-hidden weight="fill" />}
+      </Tile>
       <span
         style={{
           flex: 1,
           minWidth: 0,
-          color: error ? 'var(--neon-red)' : 'var(--text-dim)',
-          fontSize: 11,
           overflow: 'hidden',
+          color: 'var(--text-3)',
+          fontSize: '0.86em',
           textOverflow: 'ellipsis',
           whiteSpace: 'nowrap',
         }}
       >
-        {error
-          ? `> ${error}`
-          : loading
-            ? 'loading…'
-            : `${attachment.mime}${size ? ` · ${size}` : ''}${paused ? ' · paused' : audible ? ' · playing' : ''}`}
+        {status}
       </span>
     </div>
   )

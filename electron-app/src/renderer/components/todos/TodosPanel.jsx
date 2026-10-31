@@ -1,146 +1,96 @@
 import React, { useEffect, useState, useCallback } from 'react'
+import { Plus, X } from '@phosphor-icons/react'
 import { listTodos, createTodo, deleteTodo } from '../../api/client'
 import TodoCardView from './TodoCardView'
-import { STATUS_ACCENT, PHASE_ACCENT, TagChips, PinIcon, humanAge } from './shared'
+import { TagChips, PinIcon, humanAge } from './shared'
 import { useNav } from '../../nav/NavProvider'
 import { dropViewState, useScrollRestore } from '../../nav/useViewState'
+import { Alert, PageShell, Tile } from '../ui'
 import './TodosPanel.css'
 
 const POLL_MS = 5000
 
 // One board column per card status (the four exchange CardStatus values).
 const COLUMNS = [
-  { key: 'inbox', title: 'Inbox', empty: 'capture an idea above' },
-  { key: 'active', title: 'Active', empty: 'nothing in flight' },
-  { key: 'done', title: 'Done', empty: 'nothing finished yet' },
-  { key: 'archived', title: 'Archived', empty: 'nothing shelved' },
+  { key: 'inbox', title: 'Inbox', empty: 'New TODOs land here.' },
+  { key: 'active', title: 'Active', empty: 'Nothing in progress.' },
+  { key: 'done', title: 'Done', empty: 'Nothing finished yet.' },
+  { key: 'archived', title: 'Archived', empty: 'Nothing put away.' },
 ]
 
-function CountBadge({ label, count }) {
-  return (
-    <span title={label} className="todo-card-count">
-      {label}: {count}
-    </span>
-  )
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+// What's on a card, in a line: its steps, then what's been gathered.
+function cardDetail(card) {
+  const parts = []
+  if (card.objective_count > 0) {
+    parts.push(`${card.objective_done_count} of ${plural(card.objective_count, 'step')} done`)
+  }
+  if (card.note_count > 0) parts.push(plural(card.note_count, 'note'))
+  if (card.attachment_count > 0) parts.push(plural(card.attachment_count, 'file'))
+  return parts.join(', ')
 }
 
 function TodoCard({ card, onOpen, onDeleted }) {
   const [deleting, setDeleting] = useState(false)
-  const accent = STATUS_ACCENT[card.status] || STATUS_ACCENT.inbox
+  const done = card.objective_count
+    ? Math.round((card.objective_done_count / card.objective_count) * 100)
+    : 0
 
-  const onDelete = async (e) => {
-    e.stopPropagation()
-    if (!confirm(`Delete TODO "${card.title}"?\n\nNotes and attachments go with it.`)) return
+  const onDelete = async () => {
+    if (!confirm(`Delete "${card.title}"?\n\nIts notes and files go with it.`)) return
     setDeleting(true)
     try {
       await deleteTodo(card.card_id)
       onDeleted?.(card.card_id)
     } catch (err) {
-      alert(`Delete failed: ${err.message}`)
+      alert(`It could not be deleted: ${err.message}`)
       setDeleting(false)
     }
   }
 
   return (
-    <div
-      className="hover-bulge todo-card"
-      onClick={() => onOpen?.(card.card_id)}
-      title="click to open this card"
-      style={{
-        border: `1px solid ${accent.border}`,
-        borderLeft: `3px solid ${accent.bar}`,
-        boxShadow: `0 2px 10px rgba(var(--shadow-rgb), 0.45)`,
-        '--bulge-glow': accent.hover,
-      }}
-    >
-      <div className="todo-card-head">
-        {card.pinned && (
-          <span title="pinned" className="todo-card-pin">
-            <PinIcon />
-          </span>
-        )}
-        <span className="todo-card-title">{card.title}</span>
-        <button
-          onClick={onDelete}
-          disabled={deleting}
-          title="delete card"
-          className="todo-card-delete"
-          style={{ cursor: deleting ? 'default' : 'pointer', opacity: deleting ? 0.5 : 1 }}
-        >
-          {deleting ? '...' : '✕'}
-        </button>
-      </div>
-
-      <TagChips tags={card.tags} />
-
-      {/* Think-flow progress: completed / total objectives (summary counts). */}
-      {card.objective_count > 0 && (
-        <div className="todo-card-progress">
-          <div className="todo-card-track">
-            <div
-              className="todo-card-fill"
-              style={{
-                width: `${Math.round((card.objective_done_count / card.objective_count) * 100)}%`,
-                background: PHASE_ACCENT.completed.bar,
-              }}
-            />
+    <div className="todo-card">
+      <button type="button" className="todo-card__open" onClick={() => onOpen?.(card.card_id)}>
+        <span className="todo-card__title">
+          {card.pinned && <PinIcon />}
+          {card.title}
+        </span>
+        <small>{cardDetail(card) || `Updated ${humanAge(card.updated_ts)}`}</small>
+        <TagChips tags={card.tags} />
+        {card.objective_count > 0 && (
+          <div className="todo-card__track">
+            <i style={{ width: `${done}%` }} />
           </div>
-          <span className="todo-card-ratio">
-            {card.objective_done_count}/{card.objective_count}
-          </span>
-        </div>
-      )}
-
-      <div className="todo-card-foot">
-        <CountBadge label="notes" count={card.note_count} />
-        <span className="todo-card-sep">·</span>
-        <CountBadge label="files" count={card.attachment_count} />
-        <span className="todo-card-spacer" />
-        <span className="todo-card-age">{humanAge(card.updated_ts)}</span>
+        )}
+      </button>
+      <div className="todo-card__delete">
+        <Tile
+          variant="quiet"
+          size="s"
+          square
+          aria-label={`Delete ${card.title}`}
+          disabled={deleting}
+          onClick={onDelete}
+        >
+          <X aria-hidden />
+        </Tile>
       </div>
     </div>
   )
 }
 
-function BoardColumn({ col, cards, loaded, error, onOpen, onDeleted }) {
-  // Come back to the column scrolled where you left it, not at the top.
-  const scrollRef = useScrollRestore(loaded, `todos/col/${col.key}`)
-  const accent = STATUS_ACCENT[col.key]
-  const isEmpty = loaded && cards.length === 0
+function Lane({ col, cards, loaded, onOpen, onDeleted }) {
   return (
-    <div className="todos-col">
-      <div className="todos-col-head">
-        <span className="todos-col-dot" style={{ background: accent.bar }} />
-        <h2 className="todos-col-title">{col.title}</h2>
-        {cards.length > 0 && (
-          <span
-            className="todos-col-count"
-            style={{
-              color: accent.bar,
-              background: accent.glow,
-              border: `1px solid ${accent.border}`,
-            }}
-          >
-            {cards.length}
-          </span>
-        )}
-      </div>
-
-      <div ref={scrollRef} className="todos-col-cards">
-        {error && <div className="todos-error">{`> todos endpoint: ${error}`}</div>}
-
-        {isEmpty && !error && (
-          <div className="todos-empty">
-            <div className="todos-empty-glyph">☐</div>
-            <div>{'> none'}</div>
-            <div className="todos-empty-hint">{col.empty}</div>
-          </div>
-        )}
-
-        {cards.map((c) => (
-          <TodoCard key={c.card_id} card={c} onOpen={onOpen} onDeleted={onDeleted} />
-        ))}
-      </div>
+    <div className="todos-lane">
+      <h2>
+        {col.title}
+        <span className="num">{cards.length}</span>
+      </h2>
+      {loaded && cards.length === 0 && <p className="todos-lane__empty">{col.empty}</p>}
+      {cards.map((c) => (
+        <TodoCard key={c.card_id} card={c} onOpen={onOpen} onDeleted={onDeleted} />
+      ))}
     </div>
   )
 }
@@ -155,6 +105,7 @@ export default function TodosPanel() {
   const openId = params.cardId || null
   const [newTitle, setNewTitle] = useState('')
   const [creating, setCreating] = useState(false)
+  const scrollRef = useScrollRestore(loaded)
 
   const refresh = useCallback(async () => {
     try {
@@ -185,7 +136,7 @@ export default function TodosPanel() {
       setNewTitle('')
       await refresh()
     } catch (e) {
-      alert(`Create failed: ${e.message}`)
+      alert(`It could not be added: ${e.message}`)
     } finally {
       setCreating(false)
     }
@@ -209,47 +160,41 @@ export default function TodosPanel() {
   }
 
   return (
-    <div className="todos">
-      <div className="todos-bar">
-        <span className="todos-title">TODOs</span>
-        <input
-          value={newTitle}
-          onChange={(e) => setNewTitle(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') onCreate()
-          }}
-          placeholder="new TODO title…"
-          className="todos-new"
-        />
-        <button
-          onClick={onCreate}
-          disabled={creating || !newTitle.trim()}
-          className="todos-bar-btn"
-          style={{
-            cursor: creating || !newTitle.trim() ? 'default' : 'pointer',
-            opacity: creating || !newTitle.trim() ? 0.5 : 1,
-          }}
-        >
-          {creating ? '...' : '+ Add'}
-        </button>
-        <button onClick={refresh} title="Refresh" className="todos-bar-btn todos-bar-btn--icon">
-          ↻
-        </button>
-      </div>
-
-      <div className="todos-columns">
+    <PageShell
+      wide
+      title="TODOs"
+      summary="What you and your agents are working on."
+      scrollRef={scrollRef}
+      actions={
+        <div className="todos-new">
+          <input
+            className="ui-input"
+            aria-label="New TODO"
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && onCreate()}
+            placeholder="New TODO"
+          />
+          <Tile disabled={creating || !newTitle.trim()} onClick={onCreate}>
+            <Plus aria-hidden />
+            Add
+          </Tile>
+        </div>
+      }
+    >
+      {error && <Alert title="Your TODOs could not be read.">{error}</Alert>}
+      <div className="todos-board">
         {COLUMNS.map((col) => (
-          <BoardColumn
+          <Lane
             key={col.key}
             col={col}
             cards={byStatus[col.key]}
             loaded={loaded}
-            error={error}
             onOpen={openCard}
             onDeleted={onDeleted}
           />
         ))}
       </div>
-    </div>
+    </PageShell>
   )
 }

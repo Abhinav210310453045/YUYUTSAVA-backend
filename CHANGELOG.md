@@ -9,6 +9,9 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- **TODOs, Voice, the voice overlay and the setup window** follow your two colours,
+  with keycap buttons and plain words. The orb has lost its glow, and no screen sets
+  a colour of its own any more.
 - **Artifacts is a mosaic**, not a shelf of tiles: everything agents have made, from
   any chat or TODO, sized by what it is, grouped by time and labelled with its source
   chat. Live page previews are capped, and the big view has Copy, Download and Open

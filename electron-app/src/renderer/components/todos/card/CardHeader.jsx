@@ -1,12 +1,18 @@
 import React, { useRef } from 'react'
+import { CheckSquare, Lightbulb, PushPin, Scroll, X } from '@phosphor-icons/react'
 import BackButton from '../../layout/BackButton'
-import { PinIcon, STATUS_ACCENT } from '../shared'
+import { Select, Tile } from '../../ui'
 import ObjectiveComposer from './ObjectiveComposer'
 
-const STATUSES = ['inbox', 'active', 'done', 'archived']
+const STATUSES = [
+  { value: 'inbox', label: 'Inbox' },
+  { value: 'active', label: 'Active' },
+  { value: 'done', label: 'Done' },
+  { value: 'archived', label: 'Archived' },
+]
 
 // The card view's top bar: back, the renamable title, progress, pin, status,
-// and the "+ Objective", Select, Journey and Tinker actions.
+// and adding a step, Select, Journey and Tinker.
 export default function CardHeader({
   cardId,
   card,
@@ -25,20 +31,10 @@ export default function CardHeader({
   onToggleThink,
 }) {
   const titleRef = useRef(null)
-  const accent = STATUS_ACCENT[card?.status] || STATUS_ACCENT.inbox
   const doneCount = card ? card.objectives.filter((o) => o.phase === 'completed').length : 0
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 10,
-        padding: '14px 24px',
-        borderBottom: '1px solid var(--border-subtle)',
-        background: 'var(--bg-bar)',
-      }}
-    >
+    <div className="todo-head">
       <BackButton variant="labelled" label="TODOs" title="Back to TODOs" />
 
       {card && (
@@ -46,10 +42,10 @@ export default function CardHeader({
           {/* Renamable title — commit on Enter or blur, Esc reverts. */}
           <input
             ref={titleRef}
+            className="todo-head__title"
+            aria-label="Title"
             value={title}
-            onChange={(e) => {
-              onTitleChange(e.target.value)
-            }}
+            onChange={(e) => onTitleChange(e.target.value)}
             onBlur={onTitleCommit}
             onKeyDown={(e) => {
               if (e.key === 'Enter') titleRef.current?.blur()
@@ -59,152 +55,68 @@ export default function CardHeader({
               }
             }}
             disabled={patching}
-            title="click to rename"
-            style={{
-              flex: 1,
-              minWidth: 0,
-              background: 'transparent',
-              color: 'var(--text-primary)',
-              border: '1px solid transparent',
-              borderRadius: 6,
-              padding: '5px 10px',
-              fontFamily: 'var(--font-mono)',
-              fontSize: 13,
-              fontWeight: 'var(--fw-semibold)',
-              outline: 'none',
-            }}
-            onFocus={(e) => {
-              e.target.style.border = '1px solid var(--border-card)'
-              e.target.style.background = 'var(--bg-card)'
-            }}
-            onBlurCapture={(e) => {
-              e.target.style.border = '1px solid transparent'
-              e.target.style.background = 'transparent'
-            }}
+            title="Click to rename"
           />
 
-          {doneCount > 0 || card.objectives.length > 0 ? (
-            <span
-              style={{
-                fontFamily: 'var(--font-mono)',
-                fontSize: 11,
-                color: 'var(--neon-green)',
-                background: 'rgba(var(--accent-rgb),0.08)',
-                border: '1px solid rgba(var(--accent-rgb),0.2)',
-                borderRadius: 10,
-                padding: '1px 7px',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {doneCount}/{card.objectives.length}
+          {card.objectives.length > 0 && (
+            <span className="todo-head__progress">
+              {doneCount} of {card.objectives.length}
             </span>
-          ) : null}
+          )}
 
-          <button
+          <Tile
+            variant="quiet"
+            size="s"
+            square
+            aria-label={card.pinned ? 'Unpin' : 'Pin to the top'}
+            aria-pressed={card.pinned}
+            disabled={patching}
             onClick={() => patch({ pinned: !card.pinned })}
-            disabled={patching}
-            title={card.pinned ? 'unpin' : 'pin to top'}
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 6,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: card.pinned ? 'rgba(var(--danger-rgb),0.10)' : 'transparent',
-              border: `1px solid ${card.pinned ? 'rgba(var(--danger-rgb),0.3)' : 'var(--border-card)'}`,
-              cursor: 'pointer',
-            }}
           >
-            <PinIcon color={card.pinned ? 'var(--text-warning)' : 'var(--text-muted)'} />
-          </button>
+            <PushPin aria-hidden weight={card.pinned ? 'fill' : 'bold'} />
+          </Tile>
 
-          <select
+          <Select
+            label="Status"
             value={card.status}
-            onChange={(e) => patch({ status: e.target.value })}
+            onChange={(status) => patch({ status })}
             disabled={patching}
-            title="card status"
-            style={{
-              background: 'var(--bg-card)',
-              color: accent.bar,
-              border: `1px solid ${accent.border}`,
-              borderRadius: 6,
-              padding: '5px 8px',
-              fontFamily: 'var(--font-mono)',
-              fontSize: 11,
-              cursor: 'pointer',
-            }}
-          >
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+            options={STATUSES}
+          />
 
           <ObjectiveComposer cardId={cardId} onCardChange={onCardChange} />
 
-          {/* Multi-select of notes/objectives → a reference block seeded
-              into the tinker chat. The count button appears once armed. */}
-          <button
+          {/* Multi-select of notes and steps → a reference block seeded into the
+              tinker chat. The count button appears once armed. */}
+          <Tile
+            size="s"
+            aria-pressed={selectMode}
+            title="Pick notes and steps to ask Tinker about"
             onClick={onToggleSelectMode}
-            title={
-              selectMode ? 'exit selection' : 'select notes/objectives to ask the TinkerAgent about'
-            }
-            style={{
-              fontFamily: 'var(--font-mono)',
-              fontSize: 11,
-              padding: '5px 12px',
-              background: selectMode ? 'rgba(var(--ink-rgb),0.16)' : 'transparent',
-              color: selectMode ? 'var(--text-lavender)' : 'var(--text-muted)',
-              border: `1px solid ${selectMode ? 'rgba(var(--ink-rgb),0.4)' : 'var(--border-card)'}`,
-              borderRadius: 6,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
           >
-            {selectMode ? '✕ Select' : '☐ Select'}
-          </button>
+            {selectMode ? <X aria-hidden /> : <CheckSquare aria-hidden />}
+            Select
+          </Tile>
 
-          <button
-            onClick={onJourney}
+          <Tile
+            size="s"
             disabled={journeyBusy}
-            title="compile this card's journey — objectives, notes, and timeline — into a document"
-            style={{
-              fontFamily: 'var(--font-mono)',
-              fontSize: 11,
-              padding: '5px 12px',
-              background: 'rgba(var(--danger-rgb),0.08)',
-              color: 'var(--text-warning)',
-              border: '1px solid rgba(var(--danger-rgb),0.3)',
-              borderRadius: 6,
-              cursor: journeyBusy ? 'default' : 'pointer',
-              opacity: journeyBusy ? 0.6 : 1,
-              whiteSpace: 'nowrap',
-            }}
+            title="Write up this TODO's steps, notes and timeline as a document"
+            onClick={onJourney}
           >
-            {journeyBusy ? '… compiling' : '📜 Journey'}
-          </button>
+            <Scroll aria-hidden />
+            {journeyBusy ? 'Writing' : 'Journey'}
+          </Tile>
 
-          <button
+          <Tile
+            size="s"
+            aria-pressed={thinkOpen}
+            title={thinkOpen ? 'Close Tinker' : 'Think this through with Tinker'}
             onClick={onToggleThink}
-            title={
-              thinkOpen ? 'close the TinkerAgent chat' : 'think on this card with the TinkerAgent'
-            }
-            style={{
-              fontFamily: 'var(--font-mono)',
-              fontSize: 11,
-              padding: '5px 12px',
-              background: thinkOpen ? 'rgba(var(--ink-rgb),0.18)' : 'rgba(var(--ink-rgb),0.06)',
-              color: 'var(--text-info)',
-              border: `1px solid rgba(var(--ink-rgb), ${thinkOpen ? 0.5 : 0.3})`,
-              borderRadius: 6,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
           >
-            {thinkOpen ? '✕ Tinker' : '✦ Tinker'}
-          </button>
+            {thinkOpen ? <X aria-hidden /> : <Lightbulb aria-hidden />}
+            Tinker
+          </Tile>
         </>
       )}
     </div>

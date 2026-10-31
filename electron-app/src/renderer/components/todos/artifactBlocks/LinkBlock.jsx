@@ -1,4 +1,5 @@
 import React from 'react'
+import { Link } from '@phosphor-icons/react'
 
 export const matches = (att) => att.kind === 'link'
 
@@ -8,23 +9,22 @@ export default function LinkBlock({ attachment }) {
       href={attachment.url}
       target="_blank"
       rel="noreferrer"
+      title={attachment.url}
       style={{
-        display: 'block',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
         padding: '10px 12px',
-        background: 'var(--bg-card)',
-        border: '1px solid rgba(var(--ink-rgb),0.25)',
-        borderRadius: 6,
-        fontFamily: 'var(--font-mono)',
-        fontSize: 11,
-        color: 'var(--text-info)',
-        textDecoration: 'none',
         overflow: 'hidden',
-        textOverflow: 'ellipsis',
+        borderRadius: 10,
+        background: 'var(--surface-2)',
+        fontWeight: 600,
+        textDecoration: 'none',
         whiteSpace: 'nowrap',
       }}
-      title={attachment.url}
     >
-      🔗 {attachment.title || attachment.url}
+      <Link aria-hidden style={{ flex: 'none' }} />
+      {attachment.title || attachment.url}
     </a>
   )
 }

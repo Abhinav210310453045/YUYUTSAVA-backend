@@ -28,7 +28,7 @@ export function Found({ found, picked, setPicked, busy, onCheck, onManual }) {
         <Panel key={`${f.name}-${i}`} style={{ cursor: 'pointer' }}>
           <label style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer' }}>
             <input type="checkbox" checked={picked.includes(i)} onChange={() => toggle(i)} />
-            <span style={{ color: 'var(--text-primary)' }}>{f.label}</span>
+            <span style={{ color: 'var(--text-1)' }}>{f.label}</span>
             <Muted>{f.origin}</Muted>
           </label>
         </Panel>
@@ -51,10 +51,10 @@ export function Review({ providers, setProviders, onManual, onNext, busy, mode }
       {providers.map((p) => (
         <Panel key={p.name}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ color: p.check?.ok ? 'var(--neon-green)' : 'var(--neon-amber)' }}>
+            <span style={{ color: p.check?.ok ? 'var(--ink)' : 'var(--danger)' }}>
               {p.check?.ok ? '✓' : '!'}
             </span>
-            <span style={{ color: 'var(--text-primary)', flex: 1 }}>
+            <span style={{ color: 'var(--text-1)', flex: 1 }}>
               {p.label || p.connection.type}
               {p.name !== p.connection.type && (
                 <Muted style={{ display: 'inline' }}> (saved as {p.name})</Muted>
@@ -122,7 +122,7 @@ export function ChooseDefault({ providers, busy, onBack, onSave }) {
             <input type="radio" checked={chosen === o.ref} onChange={() => setChosen(o.ref)} />
             {o.model && <Availability value={o.model.availability} />}
             <span
-              style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--text-primary)' }}
+              style={{ fontFamily: 'var(--sans)', fontSize: '0.87rem', color: 'var(--text-1)' }}
             >
               {o.shown}
             </span>
@@ -139,7 +139,7 @@ export function ChooseDefault({ providers, busy, onBack, onSave }) {
             checked={chosen === '__typed'}
             onChange={() => setChosen('__typed')}
           />
-          <span style={{ fontSize: 12, color: 'var(--text-secondary)', flexShrink: 0 }}>
+          <span style={{ fontSize: '0.87rem', color: 'var(--text-2)', flexShrink: 0 }}>
             another model:
           </span>
           <TextInput

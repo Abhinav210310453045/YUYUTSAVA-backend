@@ -1,17 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { Microphone, X } from '@phosphor-icons/react'
 import { useConverse } from '../../hooks/useConverse'
 import { useRuntimeSettings } from '../../hooks/useRuntimeSettings'
 import { audioPlayer } from '../../audio'
 import ArtifactModal from '../artifacts/ArtifactModal'
 import { subscribeAskShowing, isAskShowing } from '../asks/overlayState'
-import { alpha } from '../../lib/color'
+import { Tile } from '../ui'
+import './voice.css'
 
 // The mini voice overlay rendered in its own frameless transparent window.
 // It opens (hotkey / wake word), plays an open earcon, listens, shows a compact
 // transcript + reply, and auto-dismisses on a stop keyword or after idle —
 // reusing the same useConverse WS conversation as the main Voice panel.
-
-const BLUE = 'var(--text-info)'
 
 // Spoken phrases that close the overlay ("Siri, that's all").
 const STOP_KEYWORDS = [
@@ -53,15 +53,6 @@ function isStopPhrase(text) {
   )
 }
 
-// One accent per conversational state so the icon reads at a glance without
-// looking at the label: dim while idle, bright cyan while listening, amber
-// (sweeping ring) while thinking, soft blue (breathing) while speaking.
-const STATE_ACCENT = {
-  idle: 'var(--ink)',
-  listening: 'var(--ink)',
-  thinking: 'var(--neon-amber)',
-  speaking: 'var(--text-info)',
-}
 const DISC_ANIM = {
   idle: 'voice-idle 3.4s ease-in-out infinite',
   listening: 'voice-beat 1.5s ease-in-out infinite, voice-aura 1.5s ease-out infinite',
@@ -70,27 +61,11 @@ const DISC_ANIM = {
 }
 
 function MicGlyph() {
-  return (
-    <svg
-      width="32"
-      height="32"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect x="9" y="2" width="6" height="11" rx="3" />
-      <path d="M5 10v1a7 7 0 0 0 14 0v-1" />
-      <line x1="12" y1="18" x2="12" y2="22" />
-      <line x1="8" y1="22" x2="16" y2="22" />
-    </svg>
-  )
+  return <Microphone aria-hidden size={32} />
 }
 
 // Live equaliser bars shown in place of the mic while the agent speaks.
-function SpeakBars({ color }) {
+function SpeakBars() {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 3, height: 22 }}>
       {[0, 1, 2, 3].map((i) => (
@@ -100,7 +75,7 @@ function SpeakBars({ color }) {
             width: 3.5,
             height: '100%',
             borderRadius: 2,
-            background: color,
+            background: 'var(--ink)',
             transformOrigin: 'center',
             animation: `voice-bar 0.9s ease-in-out ${i * 0.13}s infinite`,
           }}
@@ -112,7 +87,6 @@ function SpeakBars({ color }) {
 
 function OverlayMic({ listening, speaking, busy }) {
   const state = speaking ? 'speaking' : busy ? 'thinking' : listening ? 'listening' : 'idle'
-  const accent = STATE_ACCENT[state]
   return (
     <div
       style={{
@@ -132,7 +106,7 @@ function OverlayMic({ listening, speaking, busy }) {
             position: 'absolute',
             inset: 3,
             borderRadius: '50%',
-            background: `conic-gradient(from 0deg, ${alpha(accent, 0)} 0%, ${alpha(accent, 0)} 60%, ${accent} 100%)`,
+            background: `conic-gradient(from 0deg, transparent 0%, transparent 60%, var(--ink) 100%)`,
             WebkitMask: RING_MASK,
             mask: RING_MASK,
             animation: 'voice-think 0.9s linear infinite',
@@ -146,14 +120,13 @@ function OverlayMic({ listening, speaking, busy }) {
           borderRadius: '50%',
           display: 'grid',
           placeItems: 'center',
-          background: alpha(accent, 12),
-          border: `1.5px solid ${accent}`,
-          color: accent,
+          background: 'var(--surface-1)',
+          border: '1.5px solid var(--ink)',
           animation: DISC_ANIM[state],
           transition: 'border-color 0.3s ease, color 0.3s ease',
         }}
       >
-        {state === 'speaking' ? <SpeakBars color={accent} /> : <MicGlyph />}
+        {state === 'speaking' ? <SpeakBars /> : <MicGlyph />}
       </div>
     </div>
   )
@@ -270,14 +243,7 @@ export default function VoiceOverlay() {
   useEffect(() => subscribeAskShowing(setAskUp), [])
 
   const state = speaking ? 'speaking' : busy ? 'thinking' : listening ? 'listening' : 'idle'
-  const accent = STATE_ACCENT[state]
-  const status = listening
-    ? 'listening…'
-    : speaking
-      ? 'speaking…'
-      : busy
-        ? 'thinking…'
-        : 'tap to talk'
+  const status = listening ? 'Listening' : speaking ? 'Speaking' : busy ? 'Thinking' : 'Tap to talk'
 
   // An ask has taken over the shared window. Step aside so the two don't stack
   // — unless a voice turn is actually in flight, where cutting the user off
@@ -297,177 +263,61 @@ export default function VoiceOverlay() {
       }}
     >
       <div
+        className="voice-pill"
         style={{
-          position: 'relative',
-          width: '100%',
-          display: 'flex',
-          alignItems: 'flex-start',
-          gap: 14,
-          padding: '18px 20px',
-          borderRadius: 22,
-          background: 'var(--amb-float)',
-          border: `1px solid ${alpha(accent, 27)}`,
-          boxShadow: `0 12px 48px rgba(var(--shadow-rgb),0.58)`,
-          transition: 'border-color 0.35s ease, box-shadow 0.35s ease, background 0.35s ease',
           animation: `${phase === 'out' ? 'overlay-out' : 'overlay-in'} ${EXIT_MS}ms ease`,
           animationFillMode: 'both',
-          overflow: 'hidden',
         }}
       >
-        {/* top hairline */}
-        <span
-          aria-hidden
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 16,
-            right: 16,
-            height: 1,
-            background: alpha(accent, 30),
-            transition: 'background 0.35s ease',
-          }}
-        />
-
         <button
+          type="button"
+          aria-label={listening ? 'Stop listening' : 'Talk'}
           onClick={() => (listening ? stopVoice() : startVoice())}
-          title={listening ? 'stop listening' : 'talk'}
-          className="tap-pop"
-          style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
         >
           <OverlayMic listening={listening} speaking={speaking} busy={busy} />
         </button>
 
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              alignSelf: 'flex-start',
-              fontFamily: 'var(--font-mono)',
-              fontSize: 11,
-              fontWeight: 'var(--fw-semibold)',
-              letterSpacing: '0.12em',
-              textTransform: 'uppercase',
-              color: accent,
-              background: `${alpha(accent, 9)}`,
-              border: `1px solid ${alpha(accent, 25)}`,
-              borderRadius: 999,
-              padding: '3px 10px',
-              transition: 'color 0.35s ease, background 0.35s ease, border-color 0.35s ease',
-            }}
-          >
-            <span
-              style={{
-                width: 5,
-                height: 5,
-                borderRadius: '50%',
-                background: accent,
-                boxShadow: 'none',
-                animation: state === 'idle' ? 'none' : 'voice-idle 1.6s ease-in-out infinite',
-              }}
-            />
-            {status}
-          </div>
+        <div className="voice-pill__body">
+          <b className="voice-pill__status">{status}</b>
           {/* Current exchange only (latest user line + latest assistant reply),
               rendered in full and streamed chunk-by-chunk. The reply scrolls
               within a bounded height for long answers rather than being clamped. */}
-          <div
-            style={{
-              fontFamily: 'var(--font-ui)',
-              fontSize: 12,
-              color: 'var(--text-muted)',
-              lineHeight: 1.45,
-              wordBreak: 'break-word',
-              fontStyle: lastUser ? 'normal' : 'italic',
-            }}
-          >
-            {lastUser ? `“${lastUser.text}”` : 'say something…'}
+          <div className="voice-pill__said">
+            {lastUser ? `“${lastUser.text}”` : 'Say something'}
           </div>
           {lastAssistant && (
-            <div
-              style={{
-                fontFamily: 'var(--font-ui)',
-                fontSize: 13,
-                color: 'var(--text-primary)',
-                lineHeight: 1.5,
-                maxHeight: 250,
-                overflowY: 'auto',
-                wordBreak: 'break-word',
-                whiteSpace: 'pre-wrap',
-                background: 'rgba(var(--ink-rgb),0.035)',
-                border: '1px solid var(--border-subtle)',
-                borderRadius: 12,
-                padding: '9px 11px',
-                marginTop: 2,
-              }}
-            >
+            <div className="voice-pill__reply">
               {lastAssistant.text}
-              {lastAssistant.streaming ? <span style={{ color: BLUE }}>▋</span> : null}
+              {lastAssistant.streaming ? <i className="voice-caret" aria-hidden /> : null}
             </div>
           )}
           {/* Artifacts made this turn — compact chips; tap to peek big. The
               full experience lives in the main chat window; this keeps the
               hands-free overlay from having to render a whole sandbox. */}
           {artifacts.length > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+            <div className="voice-pill__made">
               {artifacts.map((att) => (
-                <button
-                  key={att.attachment_id}
-                  onClick={() => setExpandedArt(att)}
-                  title="open artifact"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: 11,
-                    padding: '4px 11px',
-                    borderRadius: 999,
-                    cursor: 'pointer',
-                    background: 'rgba(var(--ink-rgb),0.12)',
-                    color: 'var(--text-info)',
-                    border: '1px solid rgba(var(--ink-rgb),0.3)',
-                    maxWidth: 180,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  🎨 {att.title || att.kind}
-                </button>
+                <Tile key={att.attachment_id} size="s" onClick={() => setExpandedArt(att)}>
+                  {att.title || att.kind}
+                </Tile>
               ))}
             </div>
           )}
         </div>
 
-        <button
+        <Tile
+          variant="quiet"
+          size="s"
+          square
+          aria-label="Close"
+          title="Close, or say “thank you”"
           onClick={() => {
             if (busy) interrupt()
             dismiss()
           }}
-          title="close (or say “thank you”)"
-          className="tap-pop"
-          style={{
-            width: 24,
-            height: 24,
-            flexShrink: 0,
-            alignSelf: 'flex-start',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            background: 'rgba(var(--ink-rgb),0.05)',
-            border: '1px solid var(--glass-border)',
-            borderRadius: '50%',
-            color: 'var(--text-muted)',
-            cursor: 'pointer',
-            fontFamily: 'var(--font-mono)',
-            fontSize: 12,
-            lineHeight: 1,
-          }}
         >
-          ✕
-        </button>
+          <X aria-hidden />
+        </Tile>
       </div>
 
       <ArtifactModal attachment={expandedArt} onClose={() => setExpandedArt(null)} />

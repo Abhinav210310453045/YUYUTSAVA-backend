@@ -14,7 +14,7 @@ export default function ImageBlock({ attachment, cardId, expanded }) {
         maxHeight: expanded ? '82vh' : 260,
         objectFit: 'contain',
         borderRadius: 6,
-        background: 'var(--bg-card)',
+        background: 'var(--surface-1)',
       }}
     />
   )

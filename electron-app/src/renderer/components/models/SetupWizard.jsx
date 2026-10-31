@@ -113,7 +113,7 @@ export default function SetupWizard({ status, mode = 'setup', onDone, onClose })
             style={{
               fontSize: 18,
               fontWeight: 'var(--fw-semibold)',
-              color: 'var(--text-primary)',
+              color: 'var(--text-1)',
               flex: 1,
             }}
           >
@@ -208,12 +208,11 @@ function TheRest({ onDone }) {
           onClick={() => onDone?.()}
           style={{
             padding: '6px 14px',
-            fontSize: 12,
-            fontFamily: 'var(--font-mono)',
+            fontSize: '0.87rem',
             borderRadius: 'var(--radius-card)',
-            border: '1px solid var(--border-card)',
-            background: 'var(--bg-elevated)',
-            color: 'var(--text-primary)',
+            border: '1px solid var(--line-strong)',
+            background: 'var(--surface-2)',
+            color: 'var(--text-1)',
             cursor: 'pointer',
           }}
         >

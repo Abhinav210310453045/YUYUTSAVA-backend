@@ -11,13 +11,17 @@
 
 html,
 body,
+html {
+  font-family: var(--sans);
+  font-size: calc(15px * var(--text-scale));
+}
+
 #root {
   height: 100%;
   overflow: hidden;
   background: var(--amb-canvas);
   color: var(--text-1);
-  font-family: var(--sans);
-  font-size: calc(15px * var(--text-scale));
+  font-size: 1rem;
   line-height: 1.5;
   font-weight: var(--fw-body);
   caret-color: var(--ink);
@@ -96,13 +100,6 @@ samp {
 
 /* Reusable lift for cards. Elements that set their own inline transform manage
    the effect themselves. */
-.hover-bulge {
-  transition: transform 0.18s var(--ease);
-}
-.hover-bulge:hover {
-  transform: translateY(-2px);
-}
-
 [hidden] {
   display: none !important;
 }
@@ -112,10 +109,10 @@ samp {
   font-family: var(--mono);
 }
 .text-muted {
-  color: var(--text-muted);
+  color: var(--text-3);
 }
 .text-secondary {
-  color: var(--text-secondary);
+  color: var(--text-2);
 }
 
 /* Buttons reset */

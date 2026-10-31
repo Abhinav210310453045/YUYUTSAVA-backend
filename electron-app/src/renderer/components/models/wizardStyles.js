@@ -15,17 +15,16 @@ export const sheet = {
   overflowY: 'auto',
   padding: 22,
   borderRadius: 'var(--radius-card)',
-  border: '1px solid var(--border-card)',
-  background: 'var(--bg-elevated)',
-  fontFamily: 'var(--font-ui)',
+  border: '1px solid var(--line-strong)',
+  background: 'var(--surface-2)',
 }
-export const heading = { fontSize: 13, color: 'var(--text-secondary)', marginBottom: 10 }
+export const heading = { fontSize: '0.93rem', color: 'var(--text-2)', marginBottom: 10 }
 export const actions = { display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }
 export const card = {
   padding: '10px 12px',
   borderRadius: 'var(--radius-card)',
-  border: '1px solid var(--border-card)',
-  background: 'var(--bg-card)',
+  border: '1px solid var(--line-strong)',
+  background: 'var(--surface-1)',
   cursor: 'pointer',
 }
 export const optionRow = {

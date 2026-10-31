@@ -12,13 +12,17 @@
     <title>Setting up YUYUTSAVA</title>
     <style>
       :root {
-        color-scheme: dark;
+        --ground: #000000; /* colour-ok: the default pair, replaced by the saved one */
+        --ink: #ffffff; /* colour-ok: the default pair, replaced by the saved one */
+        --text-2: color-mix(in srgb, var(--ink) 72%, var(--ground));
+        --text-3: color-mix(in srgb, var(--ink) 58%, var(--ground));
+        --line: color-mix(in srgb, var(--ink) 14%, var(--ground));
       }
       body {
         margin: 0;
         padding: 20px 22px;
-        background: #0a0a0f;
-        color: #e7e7ef;
+        background: var(--ground);
+        color: var(--ink);
         font: 13px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif;
         display: flex;
         flex-direction: column;
@@ -27,11 +31,11 @@
       }
       h1 {
         font-size: 15px;
-        font-weight: 600;
+        font-weight: 800;
         margin: 0 0 4px;
       }
       #step {
-        color: #9aa0b4;
+        color: var(--text-2);
         margin-bottom: 14px;
         min-height: 20px;
       }
@@ -40,17 +44,17 @@
         margin: 0;
         padding: 12px 14px;
         overflow-y: auto;
-        background: #06060a;
-        border: 1px solid #1d1d2a;
+        background: color-mix(in srgb, var(--ink) 5%, var(--ground));
+        border: 1px solid var(--line);
         border-radius: 8px;
-        color: #8d93a8;
+        color: var(--text-3);
         font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
         font-size: 11.5px;
         white-space: pre-wrap;
         word-break: break-word;
       }
       #log b {
-        color: #e7e7ef;
+        color: var(--ink);
         font-weight: 600;
       }
     </style>
@@ -60,6 +64,11 @@
     <div id="step">Starting...</div>
     <pre id="log"></pre>
     <script>
+      // The app's two colours, passed in the URL: this window has no store of its own.
+      for (const [name, value] of new URLSearchParams(location.search)) {
+        document.documentElement.style.setProperty(`--${name}`, value)
+      }
+
       const log = document.getElementById('log')
       const step = document.getElementById('step')
 

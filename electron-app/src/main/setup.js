@@ -80,7 +80,8 @@ function openWindow(parent) {
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   })
-  win.loadFile(path.join(__dirname, 'setup.html'))
+  const { ground, ink } = readTheme()
+  win.loadFile(path.join(__dirname, 'setup.html'), { query: { ground, ink } })
   return win
 }
 

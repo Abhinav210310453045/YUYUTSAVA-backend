@@ -4,7 +4,6 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { PHASE_ACCENT } from '../shared'
 import { MAX_SELECTION, selectionChips, selectionContext, toggled, without } from './selection'
 
 const card = {
@@ -45,16 +44,14 @@ describe('the chips', () => {
     const chips = selectionChips(card, new Set(['note:n1', 'obj:o2', 'obj:o1']))
     expect(chips.map((c) => c.key)).toEqual(['obj:o1', 'obj:o2', 'note:n1'])
     expect(chips[0]).toMatchObject({
-      label: '◆ Map the surfaces',
-      title: 'objective “Map the surfaces” [thinking]',
-      accent: PHASE_ACCENT.thinking,
+      label: 'Map the surfaces',
+      title: 'Step: Map the surfaces',
     })
-    expect(chips[1].accent).toBe(PHASE_ACCENT.abandoned) // unknown phase
-    expect(chips[2]).toMatchObject({ label: '✎ line one line two', title: 'note by tinker' })
+    expect(chips[2]).toMatchObject({ label: 'line one line two', title: 'Note' })
   })
 
   it('cut a long note at 30 characters', () => {
-    expect(selectionChips(card, new Set(['note:n2']))[0].label).toBe(`✎ ${'x'.repeat(30)}…`)
+    expect(selectionChips(card, new Set(['note:n2']))[0].label).toBe(`${'x'.repeat(30)}…`)
   })
 })
 

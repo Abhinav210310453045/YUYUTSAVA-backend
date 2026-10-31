@@ -1,7 +1,9 @@
 import React, { useState } from 'react'
+import { Plus } from '@phosphor-icons/react'
 import { addTodoObjective } from '../../../api/client'
+import { Tile } from '../../ui'
 
-// The header's "+ Objective" popover — new objectives start in thinking.
+// The header's "add a step" field — new objectives start in thinking.
 export default function ObjectiveComposer({ cardId, onCardChange }) {
   const [objComposerOpen, setObjComposerOpen] = useState(false)
   const [newObjective, setNewObjective] = useState('')
@@ -23,7 +25,7 @@ export default function ObjectiveComposer({ cardId, onCardChange }) {
           ?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' })
       })
     } catch (e) {
-      alert(`Add objective failed: ${e.message}`)
+      alert(`The step could not be added: ${e.message}`)
     } finally {
       setAddingObjective(false)
     }
@@ -32,6 +34,9 @@ export default function ObjectiveComposer({ cardId, onCardChange }) {
   return objComposerOpen ? (
     <input
       autoFocus
+      className="ui-input"
+      aria-label="New step"
+      style={{ width: 220, height: 28 }}
       value={newObjective}
       onChange={(e) => setNewObjective(e.target.value)}
       onKeyDown={(e) => {
@@ -44,37 +49,17 @@ export default function ObjectiveComposer({ cardId, onCardChange }) {
       onBlur={() => {
         if (!newObjective.trim()) setObjComposerOpen(false)
       }}
-      placeholder="objective title… (Enter)"
+      placeholder="New step, then Enter"
       disabled={addingObjective}
-      style={{
-        width: 220,
-        background: 'var(--bg-card)',
-        color: 'var(--text-primary)',
-        border: '1px solid rgba(var(--ink-rgb),0.4)',
-        borderRadius: 6,
-        padding: '5px 10px',
-        fontFamily: 'var(--font-mono)',
-        fontSize: 11,
-        outline: 'none',
-      }}
     />
   ) : (
-    <button
+    <Tile
+      size="s"
+      title="Add a small step you can check off"
       onClick={() => setObjComposerOpen(true)}
-      title="add an objective (a small, checkable step) — starts in thinking"
-      style={{
-        fontFamily: 'var(--font-mono)',
-        fontSize: 11,
-        padding: '5px 12px',
-        background: 'rgba(var(--ink-rgb),0.10)',
-        color: 'var(--text-lavender)',
-        border: '1px solid rgba(var(--ink-rgb),0.3)',
-        borderRadius: 6,
-        cursor: 'pointer',
-        whiteSpace: 'nowrap',
-      }}
     >
-      + Objective
-    </button>
+      <Plus aria-hidden />
+      Step
+    </Tile>
   )
 }

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkIndentedProse from '../../lib/remarkIndentedProse'
+import { Tile } from '../ui'
 
 // Themed Markdown renderer for assistant bubbles. Custom renderers keep the
 // terminal/neon identity (mono code blocks, neon links, tinted tables) and
@@ -40,11 +41,11 @@ function InlineCode({ children }) {
       style={{
         fontFamily: 'var(--mono)',
         fontSize: '0.88em',
-        background: 'var(--glass-bg)',
-        border: '1px solid var(--border-card)',
+        background: 'var(--surface-1)',
+        border: '1px solid var(--line-strong)',
         borderRadius: 5,
         padding: '1px 5px',
-        color: 'var(--text-code)',
+        color: 'var(--text-1)',
       }}
     >
       {children}
@@ -80,8 +81,8 @@ function CodeBlock({ node, children }) {
         margin: '8px 0',
         borderRadius: 10,
         overflow: 'hidden',
-        border: '1px solid var(--border-card)',
-        background: 'var(--bg-deep)',
+        border: '1px solid var(--line-strong)',
+        background: 'var(--amb-canvas)',
       }}
     >
       <div
@@ -90,34 +91,23 @@ function CodeBlock({ node, children }) {
           alignItems: 'center',
           justifyContent: 'space-between',
           padding: '4px 10px',
-          borderBottom: '1px solid var(--border-subtle)',
+          borderBottom: '1px solid var(--line)',
           fontFamily: 'var(--mono)',
-          fontSize: 11,
-          color: 'var(--text-dim)',
+          fontSize: '0.8rem',
+          color: 'var(--text-3)',
         }}
       >
         <span>{lang || 'code'}</span>
-        <button
-          onClick={onCopy}
-          className="tap-pop"
-          style={{
-            background: 'transparent',
-            border: 'none',
-            cursor: 'pointer',
-            color: copied ? 'var(--neon-green)' : 'var(--text-muted)',
-            fontFamily: 'var(--mono)',
-            fontSize: 11,
-          }}
-        >
-          {copied ? 'copied' : 'copy'}
-        </button>
+        <Tile variant="quiet" size="s" onClick={onCopy}>
+          {copied ? 'Copied' : 'Copy'}
+        </Tile>
       </div>
       <pre style={{ margin: 0, padding: '10px 12px', overflowX: 'auto' }}>
         <code
           style={{
             fontFamily: 'var(--mono)',
-            fontSize: 12,
-            color: 'var(--text-secondary)',
+            fontSize: '0.87rem',
+            color: 'var(--text-2)',
             lineHeight: 1.55,
           }}
         >
@@ -136,7 +126,7 @@ const COMPONENTS = {
       href={href}
       target="_blank"
       rel="noreferrer"
-      style={{ color: 'var(--neon-cyan)', textDecoration: 'underline', textUnderlineOffset: 2 }}
+      style={{ color: 'var(--text-2)', textDecoration: 'underline', textUnderlineOffset: 2 }}
     >
       {children}
     </a>
@@ -145,17 +135,23 @@ const COMPONENTS = {
   ol: ({ children }) => <ol style={{ margin: '6px 0', paddingLeft: 20 }}>{children}</ol>,
   li: ({ children }) => <li style={{ margin: '2px 0' }}>{children}</li>,
   p: ({ children }) => <p style={{ margin: '4px 0' }}>{children}</p>,
-  h1: ({ children }) => <h3 style={{ margin: '8px 0 4px', fontSize: 16 }}>{children}</h3>,
-  h2: ({ children }) => <h4 style={{ margin: '8px 0 4px', fontSize: 14 }}>{children}</h4>,
-  h3: ({ children }) => <h5 style={{ margin: '6px 0 4px', fontSize: 13 }}>{children}</h5>,
+  h1: ({ children }) => (
+    <h3 style={{ margin: '12px 0 4px', fontSize: '1.28em', fontWeight: 750 }}>{children}</h3>
+  ),
+  h2: ({ children }) => (
+    <h4 style={{ margin: '10px 0 4px', fontSize: '1.14em', fontWeight: 750 }}>{children}</h4>
+  ),
+  h3: ({ children }) => (
+    <h5 style={{ margin: '8px 0 4px', fontSize: '1em', fontWeight: 750 }}>{children}</h5>
+  ),
   blockquote: ({ children }) => (
     <blockquote
       style={{
         margin: '6px 0',
         padding: '2px 12px',
-        borderLeft: '3px solid var(--border-neon)',
-        color: 'var(--text-muted)',
-        background: 'var(--glass-bg)',
+        borderLeft: '3px solid var(--line-strong)',
+        color: 'var(--text-3)',
+        background: 'var(--surface-1)',
         borderRadius: 4,
       }}
     >
@@ -164,16 +160,18 @@ const COMPONENTS = {
   ),
   table: ({ children }) => (
     <div style={{ overflowX: 'auto', margin: '8px 0' }}>
-      <table style={{ borderCollapse: 'collapse', fontSize: 12, width: '100%' }}>{children}</table>
+      <table style={{ borderCollapse: 'collapse', fontSize: '0.87rem', width: '100%' }}>
+        {children}
+      </table>
     </div>
   ),
   th: ({ children }) => (
     <th
       style={{
-        border: '1px solid var(--border-card)',
+        border: '1px solid var(--line-strong)',
         padding: '4px 8px',
         textAlign: 'left',
-        color: 'var(--neon-green)',
+        color: 'var(--ink)',
       }}
     >
       {children}
@@ -182,9 +180,9 @@ const COMPONENTS = {
   td: ({ children }) => (
     <td
       style={{
-        border: '1px solid var(--border-card)',
+        border: '1px solid var(--line-strong)',
         padding: '4px 8px',
-        color: 'var(--text-secondary)',
+        color: 'var(--text-2)',
       }}
     >
       {children}

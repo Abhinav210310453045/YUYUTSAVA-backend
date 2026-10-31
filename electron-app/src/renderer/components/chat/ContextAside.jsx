@@ -64,7 +64,7 @@ function Bar({ fraction, height = 4 }) {
           width: `${pct > 0 ? Math.max(2, pct) : 0}%`,
           height: '100%',
           borderRadius: height / 2,
-          background: 'var(--neon-green)',
+          background: 'var(--ink)',
           opacity: 0.85,
           transition: 'width 0.3s ease',
         }}
@@ -81,14 +81,13 @@ function Row({ label, value, dim, approx }) {
         alignItems: 'baseline',
         justifyContent: 'space-between',
         gap: 8,
-        fontSize: 11,
+        fontSize: '0.8rem',
       }}
     >
-      <span style={{ color: 'var(--text-muted)' }}>{label}</span>
+      <span style={{ color: 'var(--text-3)' }}>{label}</span>
       <span
         style={{
-          fontFamily: 'var(--font-mono)',
-          color: dim ? 'var(--text-dim)' : 'var(--text-secondary)',
+          color: dim ? 'var(--text-3)' : 'var(--text-2)',
           whiteSpace: 'nowrap',
         }}
       >
@@ -103,11 +102,8 @@ function SectionLabel({ children }) {
   return (
     <div
       style={{
-        fontFamily: 'var(--font-mono)',
-        fontSize: 11,
-        letterSpacing: '0.1em',
-        textTransform: 'uppercase',
-        color: 'var(--text-dim)',
+        fontSize: '0.8rem',
+        color: 'var(--text-3)',
         marginTop: 4,
         marginBottom: 2,
       }}
@@ -129,26 +125,24 @@ export function ContextMeter({ usage, onClick, open }) {
     <button
       onClick={onClick}
       title={open ? 'Hide context panel' : 'Show context panel'}
-      className="hover-bulge"
       style={{
         display: 'flex',
         alignItems: 'center',
         gap: 8,
-        background: open ? 'rgba(var(--accent-rgb), 0.12)' : 'transparent',
-        border: `1px solid ${open ? 'rgba(var(--accent-rgb), 0.3)' : 'var(--border-subtle)'}`,
+        background: open ? 'rgba(var(--ink-rgb), 0.12)' : 'transparent',
+        border: `1px solid ${open ? 'rgba(var(--ink-rgb), 0.3)' : 'var(--line)'}`,
         borderRadius: 'var(--radius-btn)',
         padding: '3px 8px',
         cursor: 'pointer',
-        fontFamily: 'var(--font-mono)',
-        fontSize: 11,
-        color: 'var(--text-secondary)',
+        fontSize: '0.8rem',
+        color: 'var(--text-2)',
       }}
     >
       <span style={{ width: 34 }}>
         <Bar fraction={usage.used_fraction} height={3} />
       </span>
       <span>{fmtPct(usage.used_fraction)}</span>
-      <span style={{ color: 'var(--text-dim)' }}>
+      <span style={{ color: 'var(--text-3)' }}>
         in {fmtTokens(usage.call?.input_tokens)}
         {cacheShare}
       </span>
@@ -166,23 +160,20 @@ export default function ContextAside({ usage }) {
         padding: '14px 14px 20px',
         overflowY: 'auto',
         height: '100%',
-        background: 'var(--bg-panel)',
+        background: 'var(--amb-side)',
       }}
     >
       <div
         style={{
-          fontFamily: 'var(--font-mono)',
-          fontSize: 11,
-          letterSpacing: '0.1em',
-          textTransform: 'uppercase',
-          color: 'var(--neon-green)',
+          fontSize: '0.8rem',
+          color: 'var(--ink)',
         }}
       >
         context
       </div>
 
       {!usage ? (
-        <div style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.6 }}>
+        <div style={{ fontSize: '0.8rem', color: 'var(--text-3)', lineHeight: 1.6 }}>
           No model call yet. The window, the last call and this session&apos;s spend appear here as
           soon as the agent runs.
         </div>
@@ -190,9 +181,8 @@ export default function ContextAside({ usage }) {
         <>
           <div
             style={{
-              fontSize: 11,
-              color: 'var(--text-secondary)',
-              fontFamily: 'var(--font-mono)',
+              fontSize: '0.8rem',
+              color: 'var(--text-2)',
               wordBreak: 'break-all',
             }}
           >
@@ -203,9 +193,8 @@ export default function ContextAside({ usage }) {
             <Bar fraction={usage.used_fraction} />
             <span
               style={{
-                fontFamily: 'var(--font-mono)',
-                fontSize: 11,
-                color: 'var(--text-primary)',
+                fontSize: '0.8rem',
+                color: 'var(--text-1)',
                 whiteSpace: 'nowrap',
               }}
             >
@@ -214,9 +203,8 @@ export default function ContextAside({ usage }) {
           </div>
           <div
             style={{
-              fontSize: 11,
-              color: 'var(--text-dim)',
-              fontFamily: 'var(--font-mono)',
+              fontSize: '0.8rem',
+              color: 'var(--text-3)',
             }}
           >
             {usage.window_measured ? '' : APPROX}
@@ -224,7 +212,7 @@ export default function ContextAside({ usage }) {
           </div>
           {usage.compact_trigger_tokens > 0 &&
             usage.used_tokens >= usage.compact_trigger_tokens && (
-              <div style={{ fontSize: 11, color: 'var(--neon-amber)' }}>
+              <div style={{ fontSize: '0.8rem', color: 'var(--danger)' }}>
                 compaction imminent — older turns will be summarised
               </div>
             )}
@@ -276,8 +264,8 @@ export default function ContextAside({ usage }) {
           <div
             style={{
               marginTop: 10,
-              fontSize: 11,
-              color: 'var(--text-dim)',
+              fontSize: '0.8rem',
+              color: 'var(--text-3)',
               lineHeight: 1.6,
             }}
           >

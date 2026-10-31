@@ -16,7 +16,7 @@ export default function ResizeHandle({ onMouseDown, side }) {
         ...(horizontal ? { height: 4 } : { width: 4 }),
         flexShrink: 0,
         cursor: horizontal ? 'row-resize' : 'col-resize',
-        background: hovered ? 'var(--neon-green)' : 'transparent',
+        background: hovered ? 'var(--ink)' : 'transparent',
         opacity: hovered ? 0.4 : 1,
         transition: 'background 0.15s',
         zIndex: 10,

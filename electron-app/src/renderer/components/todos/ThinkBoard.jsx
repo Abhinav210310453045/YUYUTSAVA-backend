@@ -1,9 +1,9 @@
 import React, { useState, useCallback } from 'react'
 import { assignTodoNote, patchTodoObjective } from '../../api/client'
-import { PHASES, PHASE_ACCENT } from './shared'
+import { PHASES, phaseWords } from './shared'
 import ResizeHandle from '../common/ResizeHandle'
 import ColumnHeader from './thinkboard/ColumnHeader'
-import { NOTE_DND, OBJECTIVE_DND, hasFiles, hasType, mono } from './thinkboard/common'
+import { NOTE_DND, OBJECTIVE_DND, hasFiles, hasType } from './thinkboard/common'
 import NoteCard from './thinkboard/NoteCard'
 import NoteComposer from './thinkboard/NoteComposer'
 import ObjectiveCard from './thinkboard/ObjectiveCard'
@@ -68,7 +68,7 @@ export default function ThinkBoard({
           ),
         }))
       } catch (e) {
-        alert(`Move failed: ${e.message}`)
+        alert(`It could not be moved: ${e.message}`)
         onCardChange((c) => ({
           ...c,
           objectives: c.objectives.map((o) =>
@@ -89,7 +89,7 @@ export default function ThinkBoard({
           notes: c.notes.map((n) => (n.note_id === updated.note_id ? updated : n)),
         }))
       } catch (e) {
-        alert(`Detach failed: ${e.message}`)
+        alert(`It could not be unlinked: ${e.message}`)
       }
     },
     [cardId, onCardChange],
@@ -139,40 +139,15 @@ export default function ThinkBoard({
             if (id) detachNote(id)
           }
         }}
-        style={{
-          flex: `0 0 ${colW}px`,
-          width: colW,
-          minWidth: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 8,
-          padding: 8,
-          background: generalOver === 'note' ? 'rgba(var(--accent-rgb),0.05)' : 'var(--bg-card)',
-          border:
-            generalOver === 'file'
-              ? '1px dashed rgba(var(--accent-rgb),0.6)'
-              : `1px ${generalOver === 'note' ? 'dashed' : 'solid'} ${generalOver === 'note' ? 'var(--neon-green)' : 'var(--border-subtle)'}`,
-          borderRadius: 10,
-        }}
+        className="todo-col"
+        data-over={generalOver || undefined}
+        style={{ flex: `0 0 ${colW}px`, width: colW }}
       >
-        <ColumnHeader
-          label="general notes"
-          accentColor="var(--neon-green)"
-          count={freeNotes.length}
-        />
-        <div
-          style={{
-            flex: 1,
-            minHeight: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-            overflowY: 'auto',
-          }}
-        >
+        <ColumnHeader label="Notes" count={freeNotes.length} />
+        <div className="todo-col__list">
           {freeNotes.length === 0 && (
-            <span style={{ ...mono, fontSize: 11, color: 'var(--text-muted)' }}>
-              {'> think on paper here — or drop a note back to detach it'}
+            <span className="todo-hint">
+              Think on paper here, or drop a note back to unlink it.
             </span>
           )}
           {freeNotes.map((n) => (
@@ -197,7 +172,6 @@ export default function ThinkBoard({
 
       {/* ── one column per phase ── */}
       {PHASES.map((phase) => {
-        const a = PHASE_ACCENT[phase]
         const inPhase = card.objectives.filter((o) => o.phase === phase)
         // Empty phases collapse to slim strips; a hovering objective drag
         // re-expands them so they stay valid drop targets.
@@ -224,49 +198,19 @@ export default function ThinkBoard({
               onDragState(false)
               if (id) moveTo(id, phase)
             }}
+            className="todo-col"
+            data-over={isOver ? 'step' : undefined}
             style={{
-              flex: collapsed ? '0 0 34px' : `0 0 ${colW}px`,
-              width: collapsed ? 34 : colW,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-              padding: 8,
-              background: isOver ? a.glow : 'var(--bg-card)',
-              border: `1px ${isOver ? 'dashed' : 'solid'} ${isOver ? a.bar : 'var(--border-subtle)'}`,
-              borderRadius: 10,
-              transition: 'flex-basis 0.2s ease, background 0.15s ease',
-              overflow: 'hidden',
+              flex: collapsed ? '0 0 38px' : `0 0 ${colW}px`,
+              width: collapsed ? 38 : colW,
             }}
           >
             {collapsed ? (
-              <div
-                style={{
-                  ...mono,
-                  fontSize: 11,
-                  color: a.bar,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.1em',
-                  writingMode: 'vertical-rl',
-                  margin: '4px auto 0',
-                  opacity: 0.7,
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {phase}
-              </div>
+              <div className="todo-col__strip">{phaseWords(phase)}</div>
             ) : (
               <>
-                <ColumnHeader label={phase} accentColor={a.bar} count={inPhase.length} />
-                <div
-                  style={{
-                    flex: 1,
-                    minHeight: 0,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
-                    overflowY: 'auto',
-                  }}
-                >
+                <ColumnHeader label={phaseWords(phase)} count={inPhase.length} />
+                <div className="todo-col__list">
                   {inPhase.map((o) => (
                     <ObjectiveCard
                       key={o.objective_id}

@@ -1,5 +1,6 @@
 import React from 'react'
-import { TagChips, humanAge } from '../shared'
+import { Tile } from '../../ui'
+import { TagChips, humanAge, phaseWords } from '../shared'
 
 // One line per todo_events row — the frontend twin of the journey document's
 // timeline humanizer (block_journey.py).
@@ -8,92 +9,50 @@ function humanizeEvent(e) {
   const title = p.title || ''
   switch (e.kind) {
     case 'card_status':
-      return `card moved ${p.from} → ${p.to}`
+      return `Moved to ${p.to}`
     case 'objective_created':
-      return `objective added: “${title}” [${p.phase}]`
+      return `Added “${title}”`
     case 'objective_phase':
-      return `“${title}”: ${p.from} → ${p.to}${p.reason ? ` — ${p.reason}` : ''}`
+      return `“${title}” moved to ${phaseWords(p.to)}${p.reason ? `: ${p.reason}` : ''}`
     case 'objective_updated':
-      return `“${title}”: ${(p.fields || []).join(', ')} changed`
+      return `Changed “${title}”`
     case 'objective_deleted':
-      return `objective removed: “${title}”`
+      return `Removed “${title}”`
     case 'note_assigned':
-      return 'a note was assigned to an objective'
+      return 'Linked a note to a step'
     case 'artifact_attached':
-      return `attached ${p.kind}${title ? `: ${title}` : ''}`
+      return `Attached ${title || 'a file'}`
     case 'journey_generated':
-      return 'journey document generated'
+      return 'Wrote up the journey'
     default:
       return e.kind
   }
 }
+
+const ACTORS = { user: 'You', tinker: 'Tinker', master: 'YUYUTSAVA' }
 
 // Under the header: tags, the card's ages, and the Activity toggle with its
 // timeline.
 export default function CardMeta({ card, activityOpen, onToggleActivity, events }) {
   return (
     <>
-      {/* Meta strip: tags, timestamps, activity toggle. */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-          padding: '10px 24px 0',
-          fontFamily: 'var(--font-mono)',
-          fontSize: 11,
-          color: 'var(--text-muted)',
-          flexShrink: 0,
-        }}
-      >
+      <div className="todo-meta">
         <TagChips tags={card.tags} />
-        <span style={{ flex: 1 }} />
-        <button
-          onClick={onToggleActivity}
-          style={{
-            fontFamily: 'var(--font-mono)',
-            fontSize: 11,
-            padding: '2px 8px',
-            background: 'transparent',
-            color: 'var(--text-muted)',
-            border: '1px solid var(--border-card)',
-            borderRadius: 6,
-            cursor: 'pointer',
-          }}
-        >
-          {activityOpen ? '▾ Activity' : '▸ Activity'}
-        </button>
-        <span>created {humanAge(card.created_ts)}</span>
-        <span style={{ color: 'var(--text-dim)' }}>·</span>
-        <span>updated {humanAge(card.updated_ts)}</span>
+        <span>Created {humanAge(card.created_ts)}</span>
+        <span>Updated {humanAge(card.updated_ts)}</span>
+        <Tile variant="quiet" size="s" aria-expanded={activityOpen} onClick={onToggleActivity}>
+          Activity
+        </Tile>
       </div>
 
       {activityOpen && (
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 4,
-            fontFamily: 'var(--font-mono)',
-            fontSize: 11,
-            borderLeft: '2px solid var(--border-card)',
-            margin: '8px 24px 0',
-            paddingLeft: 12,
-            maxHeight: 140,
-            overflowY: 'auto',
-            flexShrink: 0,
-          }}
-        >
-          {events.length === 0 && (
-            <span style={{ color: 'var(--text-dim)' }}>{'> no activity recorded yet'}</span>
-          )}
+        <div className="todo-activity">
+          {events.length === 0 && <span>Nothing has happened here yet.</span>}
           {events.map((e) => (
-            <div key={e.event_id} style={{ display: 'flex', gap: 8, color: 'var(--text-muted)' }}>
-              <span style={{ color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
-                {humanAge(e.created_ts)}
-              </span>
-              <span style={{ color: 'var(--text-info)' }}>[{e.actor}]</span>
-              <span style={{ minWidth: 0, wordBreak: 'break-word' }}>{humanizeEvent(e)}</span>
+            <div key={e.event_id}>
+              <span>{humanAge(e.created_ts)}</span>
+              <b>{ACTORS[e.actor] || e.actor}</b>
+              <span>{humanizeEvent(e)}</span>
             </div>
           ))}
         </div>

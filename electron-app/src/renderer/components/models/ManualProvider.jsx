@@ -64,8 +64,8 @@ export default function Manual({ catalog, freeName, onAdd, onBack }) {
         <div style={heading}>Which provider do you want to connect?</div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           {catalog.map((f) => (
-            <div key={f.type} onClick={() => choose(f.type)} className="tap-pop" style={card}>
-              <div style={{ color: 'var(--text-primary)', fontSize: 13 }}>
+            <div key={f.type} onClick={() => choose(f.type)} style={card}>
+              <div style={{ color: 'var(--text-1)', fontSize: '0.93rem' }}>
                 {capitalised(f.label)}
               </div>
               <Muted style={{ marginTop: 3 }}>{f.introduction}</Muted>
@@ -101,8 +101,8 @@ export default function Manual({ catalog, freeName, onAdd, onBack }) {
               style={{
                 display: 'flex',
                 gap: 8,
-                fontSize: 12,
-                color: 'var(--text-secondary)',
+                fontSize: '0.87rem',
+                color: 'var(--text-2)',
                 marginBottom: 4,
               }}
             >
@@ -132,7 +132,7 @@ export default function Manual({ catalog, freeName, onAdd, onBack }) {
       {check && (
         <Panel>
           {check.ok ? (
-            <span style={{ color: 'var(--neon-green)', fontSize: 12 }}>
+            <span style={{ color: 'var(--ink)', fontSize: '0.87rem' }}>
               ✓ {capitalised(form.label)} works: {found(check.models)}
             </span>
           ) : (

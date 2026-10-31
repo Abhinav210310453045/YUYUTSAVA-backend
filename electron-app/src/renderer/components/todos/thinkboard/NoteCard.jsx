@@ -1,34 +1,18 @@
 import React, { useState } from 'react'
+import { PencilSimple, X } from '@phosphor-icons/react'
 import { deleteTodoNote, patchTodoNote } from '../../../api/client'
+import { Tile } from '../../ui'
 import { humanAge } from '../shared'
-import { NOTE_DND, btnStyle, hasFiles, mono } from './common'
+import { NOTE_DND, hasFiles } from './common'
 
-// One note: its author badge, age, body and edit/delete, and the drag that
+// One note: who wrote it and when, its body and edit/delete, and the drag that
 // moves it between homes.
 
-// Per-author badge tint — mirrors the session rows' ORIGIN_ACCENT hues.
-const AUTHOR_COLOR = {
-  user: {
-    fg: 'var(--neon-green)',
-    bg: 'rgba(var(--accent-rgb),0.10)',
-    border: 'rgba(var(--accent-rgb),0.25)',
-  },
-  tinker: {
-    fg: 'var(--text-info)',
-    bg: 'rgba(var(--ink-rgb),0.12)',
-    border: 'rgba(var(--ink-rgb),0.25)',
-  },
-  master: {
-    fg: 'var(--neon-amber)',
-    bg: 'rgba(var(--danger-rgb),0.10)',
-    border: 'rgba(var(--danger-rgb),0.25)',
-  },
-}
+const AUTHORS = { user: 'You', tinker: 'Tinker', master: 'YUYUTSAVA' }
 
 export default function NoteCard({
   cardId,
   note,
-  accent = null,
   onCardChange,
   selectMode,
   selected,
@@ -40,7 +24,6 @@ export default function NoteCard({
   const [draft, setDraft] = useState(note.body)
   const [busy, setBusy] = useState(false)
   const [fileOver, setFileOver] = useState(false)
-  const author = AUTHOR_COLOR[note.author] || AUTHOR_COLOR.user
 
   const onSave = async () => {
     const body = draft.trim()
@@ -58,7 +41,7 @@ export default function NoteCard({
       }))
       setEditing(false)
     } catch (e) {
-      alert(`Save failed: ${e.message}`)
+      alert(`It could not be saved: ${e.message}`)
     } finally {
       setBusy(false)
     }
@@ -71,7 +54,7 @@ export default function NoteCard({
       await deleteTodoNote(cardId, note.note_id)
       onCardChange((c) => ({ ...c, notes: c.notes.filter((n) => n.note_id !== note.note_id) }))
     } catch (e) {
-      alert(`Delete failed: ${e.message}`)
+      alert(`It could not be deleted: ${e.message}`)
       setBusy(false)
     }
   }
@@ -104,119 +87,73 @@ export default function NoteCard({
           objectiveId: note.objective_id || undefined,
         })
       }}
-      style={{
-        background: 'var(--bg-elevated)',
-        border: fileOver
-          ? '1px dashed rgba(var(--accent-rgb),0.6)'
-          : `1px solid ${selected ? accent?.bar || 'var(--text-info)' : 'var(--border-card)'}`,
-        borderRadius: 8,
-        padding: '8px 10px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-        ...mono,
-        fontSize: 12,
-        cursor: editing ? 'auto' : 'grab',
-      }}
+      className="todo-note"
+      data-selected={selected}
+      data-over={fileOver}
+      style={{ cursor: editing ? 'auto' : 'grab' }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div className="todo-note__head">
         {selectMode && (
           <input
             type="checkbox"
+            aria-label="Select this note"
             checked={selected}
             onChange={() => onToggleSelect?.(note.note_id)}
-            style={{ accentColor: accent?.bar || 'var(--text-info)', margin: 0, cursor: 'pointer' }}
           />
         )}
-        <span
-          style={{
-            fontSize: 11,
-            padding: '1px 5px',
-            borderRadius: 8,
-            background: author.bg,
-            color: author.fg,
-            border: `1px solid ${author.border}`,
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
-          }}
-        >
-          {note.author}
+        <span className="todo-note__who">
+          {AUTHORS[note.author] || note.author}, {humanAge(note.updated_ts)}
         </span>
-        <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>{humanAge(note.updated_ts)}</span>
-        <span style={{ flex: 1 }} />
         {!editing && (
-          <>
-            <button
+          <span className="todo-note__acts">
+            <Tile
+              variant="quiet"
+              size="s"
+              square
+              aria-label="Edit note"
+              disabled={busy}
               onClick={() => {
                 setDraft(note.body)
                 setEditing(true)
               }}
-              disabled={busy}
-              style={btnStyle('var(--text-info)', 'rgba(var(--ink-rgb),0.3)')}
             >
-              ✎
-            </button>
-            <button
+              <PencilSimple aria-hidden />
+            </Tile>
+            <Tile
+              variant="quiet"
+              size="s"
+              square
+              aria-label="Delete note"
+              disabled={busy}
               onClick={onDelete}
-              disabled={busy}
-              style={btnStyle('var(--neon-red)', 'rgba(var(--danger-rgb),0.25)')}
             >
-              {busy ? '…' : '✕'}
-            </button>
-          </>
+              <X aria-hidden />
+            </Tile>
+          </span>
         )}
       </div>
 
       {editing ? (
         <>
           <textarea
+            className="todo-field"
+            aria-label="Note"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             autoFocus
             rows={Math.min(8, Math.max(3, draft.split('\n').length))}
-            style={{
-              background: 'var(--bg-card)',
-              color: 'var(--text-primary)',
-              border: '1px solid var(--border-card)',
-              borderRadius: 6,
-              padding: '6px 8px',
-              ...mono,
-              fontSize: 12,
-              resize: 'vertical',
-              outline: 'none',
-            }}
           />
-          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-            <button
-              onClick={() => setEditing(false)}
-              disabled={busy}
-              style={btnStyle('var(--text-muted)', 'var(--border-card)')}
-            >
+          <div className="todo-row">
+            <Tile variant="quiet" size="s" disabled={busy} onClick={() => setEditing(false)}>
               Cancel
-            </button>
-            <button
-              onClick={onSave}
-              disabled={busy || !draft.trim()}
-              style={{
-                ...btnStyle('var(--neon-green)', 'rgba(var(--accent-rgb),0.25)'),
-                background: 'rgba(var(--accent-rgb),0.08)',
-              }}
-            >
-              {busy ? '…' : 'Save'}
-            </button>
+            </Tile>
+            <Tile size="s" disabled={busy || !draft.trim()} onClick={onSave}>
+              Save
+            </Tile>
           </div>
         </>
       ) : (
-        <div
-          style={{
-            color: 'var(--text-primary)',
-            whiteSpace: 'pre-wrap',
-            wordBreak: 'break-word',
-            opacity: 0.9,
-          }}
-        >
-          {note.body}
-        </div>
+        <div className="todo-note__body">{note.body}</div>
       )}
     </div>
   )

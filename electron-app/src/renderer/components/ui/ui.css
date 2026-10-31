@@ -14,7 +14,6 @@
   border: 0;
   border-radius: 9px;
   white-space: nowrap;
-  font-family: var(--sans);
   font-size: 0.9em;
   font-weight: var(--fw-semibold);
   color: var(--text-1);

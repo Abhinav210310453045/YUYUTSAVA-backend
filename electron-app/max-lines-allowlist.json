@@ -3,7 +3,6 @@
   "files": [
     "src/main/daemon.js",
     "src/renderer/audio/index.js",
-    "src/renderer/components/todos/AttachmentsDrawer.jsx",
     "src/renderer/components/voice/VoiceOverlay.jsx",
     "src/renderer/conversations/session.js"
   ]

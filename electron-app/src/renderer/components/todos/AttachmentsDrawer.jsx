@@ -1,8 +1,10 @@
 import React, { useState, useRef, useCallback } from 'react'
+import { ArrowsOut, CaretRight, Plus, X } from '@phosphor-icons/react'
 import { deleteTodoAttachment } from '../../api/client'
 import { humanAge } from './shared'
 import { resolveBlock } from './artifactBlocks'
 import ResizeHandle from '../common/ResizeHandle'
+import { Tile } from '../ui'
 import { clamp, startResize } from '../../lib/resize'
 
 // The card's attachment gallery as a bottom drawer — a slim always-visible
@@ -10,41 +12,8 @@ import { clamp, startResize } from '../../lib/resize'
 // an "on: <objective>" tag when the upload was dropped onto an objective
 // (a meta snapshot, so it survives objective deletion).
 
-const mono = { fontFamily: 'var(--font-mono)' }
-
 const ATT_H_KEY = 'yy.todo.attH'
 const ATT_MIN = 180
-
-const btnStyle = (color, borderColor) => ({
-  ...mono,
-  fontSize: 11,
-  padding: '3px 9px',
-  background: 'transparent',
-  color,
-  border: `1px solid ${borderColor}`,
-  borderRadius: 6,
-  cursor: 'pointer',
-})
-
-// Per-kind badge tint — image/diagram lean blue (visual), link violet.
-const KIND_COLOR = {
-  image: {
-    fg: 'var(--text-info)',
-    bg: 'rgba(var(--ink-rgb),0.12)',
-    border: 'rgba(var(--ink-rgb),0.25)',
-  },
-  diagram: {
-    fg: 'var(--text-info)',
-    bg: 'rgba(var(--ink-rgb),0.12)',
-    border: 'rgba(var(--ink-rgb),0.25)',
-  },
-  link: {
-    fg: 'var(--text-lavender)',
-    bg: 'rgba(var(--ink-rgb),0.12)',
-    border: 'rgba(var(--ink-rgb),0.25)',
-  },
-}
-const KIND_NEUTRAL = { fg: 'var(--text-muted)', bg: 'transparent', border: 'var(--border-card)' }
 
 // Kinds whose preview is a static render — clicking it opens the big view.
 const CLICK_TO_EXPAND = new Set(['image', 'diagram'])
@@ -52,101 +21,47 @@ const CLICK_TO_EXPAND = new Set(['image', 'diagram'])
 function AttachmentTile({ attachment, cardId, onDeleted, onExpand }) {
   const [busy, setBusy] = useState(false)
   const Block = resolveBlock(attachment)
-  const kind = KIND_COLOR[attachment.kind] || KIND_NEUTRAL
   const clickable = CLICK_TO_EXPAND.has(attachment.kind)
   const onObjective = attachment.meta?.objective_title
 
   const onDelete = async () => {
-    if (!confirm('Delete this attachment?')) return
+    if (!confirm('Delete this file?')) return
     setBusy(true)
     try {
       await deleteTodoAttachment(cardId, attachment.attachment_id)
       onDeleted?.(attachment.attachment_id)
     } catch (e) {
-      alert(`Delete failed: ${e.message}`)
+      alert(`It could not be deleted: ${e.message}`)
       setBusy(false)
     }
   }
 
   return (
-    <div
-      style={{
-        background: 'var(--bg-elevated)',
-        border: '1px solid var(--border-card)',
-        borderRadius: 8,
-        padding: '10px 12px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-        ...mono,
-        fontSize: 12,
-        minWidth: 0,
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span
-          style={{
-            fontSize: 11,
-            padding: '1px 6px',
-            borderRadius: 8,
-            background: kind.bg,
-            color: kind.fg,
-            border: `1px solid ${kind.border}`,
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
-          }}
-        >
-          {attachment.kind}
+    <div className="todo-file">
+      <div className="todo-file__head">
+        <span title={onObjective ? `Attached to ${onObjective}` : undefined}>
+          <b>{attachment.title || attachment.kind}</b>
+          {onObjective ? `, on ${onObjective}` : ''}, {humanAge(attachment.created_ts)}
         </span>
-        {onObjective && (
-          <span
-            title={`attached on objective “${onObjective}”`}
-            style={{
-              fontSize: 11,
-              padding: '1px 6px',
-              borderRadius: 8,
-              background: 'rgba(var(--ink-rgb),0.10)',
-              color: 'var(--text-lavender)',
-              border: '1px solid rgba(var(--ink-rgb),0.25)',
-              maxWidth: 120,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            on: {onObjective}
-          </span>
-        )}
-        <span
-          style={{
-            flex: 1,
-            minWidth: 0,
-            color: 'var(--text-muted)',
-            fontSize: 11,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {attachment.title || ''}
-        </span>
-        <span style={{ color: 'var(--text-dim)', fontSize: 11, whiteSpace: 'nowrap' }}>
-          {humanAge(attachment.created_ts)}
-        </span>
-        <button
+        <Tile
+          variant="quiet"
+          size="s"
+          square
+          aria-label="Open large"
           onClick={() => onExpand?.(attachment)}
-          title="open big view"
-          style={btnStyle('var(--text-info)', 'rgba(var(--ink-rgb),0.3)')}
         >
-          ⤢
-        </button>
-        <button
-          onClick={onDelete}
+          <ArrowsOut aria-hidden />
+        </Tile>
+        <Tile
+          variant="quiet"
+          size="s"
+          square
+          aria-label="Delete this file"
           disabled={busy}
-          style={btnStyle('var(--neon-red)', 'rgba(var(--danger-rgb),0.25)')}
+          onClick={onDelete}
         >
-          {busy ? '...' : 'Delete'}
-        </button>
+          <X aria-hidden />
+        </Tile>
       </div>
       <div
         onClick={clickable ? () => onExpand?.(attachment) : undefined}
@@ -199,7 +114,7 @@ export default function AttachmentsDrawer({
         display: 'flex',
         flexDirection: 'column',
         flexShrink: 0,
-        borderTop: '1px solid var(--border-subtle)',
+        borderTop: '1px solid var(--line)',
       }}
     >
       {open && <ResizeHandle onMouseDown={startHDrag} side="top" />}
@@ -217,44 +132,16 @@ export default function AttachmentsDrawer({
           setDragOver(false)
           if (e.dataTransfer?.files?.length) onFiles(e.dataTransfer.files, {})
         }}
-        style={{
-          height: 32,
-          flexShrink: 0,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          padding: '0 16px',
-          cursor: 'pointer',
-          userSelect: 'none',
-          background: dragOver ? 'rgba(var(--accent-rgb),0.06)' : 'var(--bg-card)',
-          borderBottom: open ? '1px solid var(--border-subtle)' : 'none',
-        }}
+        className="todo-files__bar"
+        data-over={dragOver}
       >
-        <span style={{ ...mono, fontSize: 11, color: 'var(--text-muted)' }}>
-          {open ? '▾' : '▸'} Attachments
+        <span>
+          <CaretRight aria-hidden style={{ transform: open ? 'rotate(90deg)' : 'none' }} />
+          Files
+          {attachments.length > 0 && <span className="num">{attachments.length}</span>}
         </span>
-        {attachments.length > 0 && (
-          <span
-            style={{
-              ...mono,
-              fontSize: 11,
-              color: 'var(--neon-green)',
-              background: 'rgba(var(--accent-rgb),0.08)',
-              border: '1px solid rgba(var(--accent-rgb),0.2)',
-              borderRadius: 10,
-              padding: '0 7px',
-            }}
-          >
-            {attachments.length}
-          </span>
-        )}
-        {uploading > 0 && (
-          <span style={{ ...mono, fontSize: 11, color: 'var(--neon-amber)' }}>uploading…</span>
-        )}
-        <span style={{ flex: 1 }} />
-        <span style={{ ...mono, fontSize: 11, color: 'var(--text-dim)' }}>
-          drop files anywhere on the board — onto an objective to tag it
-        </span>
+        {uploading > 0 && <span>Uploading</span>}
+        <span className="todo-files__hint">Drop files anywhere. Drop on a step to link them.</span>
         <input
           ref={fileInputRef}
           type="file"
@@ -265,26 +152,17 @@ export default function AttachmentsDrawer({
             e.target.value = ''
           }}
         />
-        <button
+        <Tile
+          size="s"
+          disabled={uploading > 0}
           onClick={(e) => {
             e.stopPropagation()
             fileInputRef.current?.click()
           }}
-          disabled={uploading > 0}
-          style={{
-            ...mono,
-            fontSize: 11,
-            padding: '3px 10px',
-            background: 'rgba(var(--accent-rgb),0.08)',
-            color: 'var(--neon-green)',
-            border: '1px solid rgba(var(--accent-rgb),0.25)',
-            borderRadius: 6,
-            cursor: uploading > 0 ? 'default' : 'pointer',
-            opacity: uploading > 0 ? 0.5 : 1,
-          }}
         >
-          + Upload
-        </button>
+          <Plus aria-hidden />
+          Upload
+        </Tile>
       </div>
 
       {/* The gallery panel. */}
@@ -304,22 +182,14 @@ export default function AttachmentsDrawer({
             height,
             overflowY: 'auto',
             padding: 14,
-            background: dragOver ? 'rgba(var(--accent-rgb),0.03)' : 'transparent',
+            background: dragOver ? 'var(--surface-1)' : 'transparent',
             transition: hDragging ? 'none' : 'height 0.15s ease',
           }}
         >
           {attachments.length === 0 ? (
-            <div style={{ ...mono, color: 'var(--text-muted)', fontSize: 12 }}>
-              {'> drop files here, upload, or ask the TinkerAgent for a diagram'}
-            </div>
+            <p className="todo-hint">Drop files here, upload one, or ask Tinker for a diagram.</p>
           ) : (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
-                gap: 12,
-              }}
-            >
+            <div className="todo-files__grid">
               {attachments.map((a) => (
                 <AttachmentTile
                   key={a.attachment_id}

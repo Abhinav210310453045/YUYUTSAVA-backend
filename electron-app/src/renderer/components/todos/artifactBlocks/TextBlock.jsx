@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { fetchText } from '../../../api/client'
+import { Alert } from '../../ui'
 import { blockSrc } from './src'
 
 const TEXT_MIMES = ['text/plain', 'text/markdown', 'text/html', 'text/csv', 'application/json']
@@ -31,13 +32,7 @@ export default function TextBlock({ attachment, cardId, expanded }) {
     }
   }, [src])
 
-  if (error) {
-    return (
-      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--neon-red)' }}>
-        {`> ${error}`}
-      </div>
-    )
-  }
+  if (error) return <Alert title="This file could not be opened.">{error}</Alert>
   const limit = expanded ? Infinity : PREVIEW_CHARS
   const truncated = text != null && text.length > limit
   return (
@@ -47,19 +42,16 @@ export default function TextBlock({ attachment, cardId, expanded }) {
         padding: expanded ? '12px 14px' : '8px 10px',
         maxHeight: expanded ? '80vh' : 200,
         overflow: 'auto',
-        background: 'var(--bg-card)',
-        border: '1px solid var(--border-subtle)',
-        borderRadius: 6,
-        fontFamily: 'var(--font-mono)',
-        fontSize: expanded ? 13 : 11,
-        color: 'var(--text-primary)',
+        background: 'var(--surface-2)',
+        borderRadius: 10,
+        font: `400 ${expanded ? 13 : 12}px/1.6 var(--mono)`,
         whiteSpace: 'pre-wrap',
         wordBreak: 'break-word',
         opacity: text == null ? 0.5 : 0.9,
       }}
     >
-      {text == null ? 'loading…' : truncated ? text.slice(0, limit) : text}
-      {truncated ? '\n… (truncated)' : ''}
+      {text == null ? 'Loading' : truncated ? text.slice(0, limit) : text}
+      {truncated ? '\n…' : ''}
     </pre>
   )
 }

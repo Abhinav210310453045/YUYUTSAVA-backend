@@ -86,7 +86,7 @@ async function buildJsxDoc(src) {
   return `<!doctype html><html><head><meta charset="utf-8">${CSP_META}
 <style>
   html, body { margin: 0; padding: 12px; background: ${ground}; color: ${ink};
-               font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+               font-family: ui-monospace, Menlo, monospace; font-size: 0.93rem; }
   #root { min-height: 40px; }
   pre.sandbox-error { color: ${ink}; white-space: pre-wrap; word-break: break-word; }
 </style>

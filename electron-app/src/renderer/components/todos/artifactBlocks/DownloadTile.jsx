@@ -1,4 +1,6 @@
 import React from 'react'
+import { File } from '@phosphor-icons/react'
+import { Tile } from '../../ui'
 import { blockSrc } from './src'
 
 function humanSize(bytes) {
@@ -24,45 +26,30 @@ export default function DownloadTile({ attachment, cardId }) {
         alignItems: 'center',
         gap: 10,
         padding: '10px 12px',
-        background: 'var(--bg-card)',
-        border: '1px solid var(--border-card)',
-        borderRadius: 6,
-        fontFamily: 'var(--font-mono)',
-        fontSize: 11,
+        borderRadius: 10,
+        background: 'var(--surface-2)',
       }}
     >
-      <span style={{ fontSize: 16 }}>📄</span>
+      <File aria-hidden style={{ flex: 'none' }} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div
           style={{
-            color: 'var(--text-primary)',
             overflow: 'hidden',
+            fontWeight: 600,
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
           }}
         >
           {name}
         </div>
-        <div style={{ color: 'var(--text-dim)', fontSize: 11 }}>
-          {attachment.kind}
-          {attachment.mime ? ` · ${attachment.mime}` : ''}
-          {size ? ` · ${size}` : ''}
+        <div style={{ color: 'var(--text-3)', fontSize: '0.86em' }}>
+          {[attachment.mime, size].filter(Boolean).join(', ')}
         </div>
       </div>
-      <a
-        href={blockSrc(attachment, cardId, { download: true })}
-        download
-        style={{
-          fontSize: 11,
-          padding: '3px 9px',
-          color: 'var(--neon-green)',
-          border: '1px solid rgba(var(--accent-rgb),0.25)',
-          borderRadius: 6,
-          textDecoration: 'none',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        Download
+      <a href={blockSrc(attachment, cardId, { download: true })} download>
+        <Tile size="s" tabIndex={-1}>
+          Download
+        </Tile>
       </a>
     </div>
   )

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { Microphone } from '@phosphor-icons/react'
+import { Tile } from '../ui'
 import VoiceOrb from './VoiceOrb'
-
-const BLUE = 'var(--text-info)'
 
 // The voice screen's draggable mic: the orb, its status pill, the speaking
 // bars, and where the user last parked it.
@@ -20,8 +20,8 @@ function loadMicPos() {
 
 // The centerpiece, now a free-floating puck you can drag anywhere in the panel
 // (both axes) so it never sits on top of a chart/answer — tap it to talk, drag
-// it out of the way. The reactive orb (canvas, amplitude-driven) blooms behind a
-// mic glyph; the status pill + stop travel with it. Position persists per device.
+// it out of the way. The reactive orb (canvas, amplitude-driven) sits behind a
+// mic; the status + stop travel with it. Position persists per device.
 export default function FloatingMic({
   boundsRef,
   listening,
@@ -141,7 +141,7 @@ export default function FloatingMic({
       {/* orb + glyph = the drag handle (a clean tap toggles the mic) */}
       <div
         onPointerDown={onPointerDown}
-        title={listening ? 'drag to move · tap to stop' : 'drag to move · tap to talk'}
+        title={listening ? 'Tap to stop, or drag to move' : 'Tap to talk, or drag to move'}
         style={{
           position: 'relative',
           width: ORB,
@@ -168,36 +168,8 @@ export default function FloatingMic({
             justifyContent: 'center',
           }}
         >
-          <div
-            style={{
-              width: 70,
-              height: 70,
-              borderRadius: '50%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: listening ? 'var(--surface-3)' : 'var(--surface-1)',
-              border: `1.5px solid rgba(var(--ink-rgb), ${listening ? 0.65 : 0.32})`,
-              color: BLUE,
-              transition: 'border-color 0.3s, background 0.3s',
-              boxShadow: listening ? 'none' : 'none',
-            }}
-          >
-            <svg
-              width="34"
-              height="34"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <rect x="9" y="2" width="6" height="11" rx="3" />
-              <path d="M5 10v1a7 7 0 0 0 14 0v-1" />
-              <line x1="12" y1="18" x2="12" y2="22" />
-              <line x1="8" y1="22" x2="16" y2="22" />
-            </svg>
+          <div className="voice-mic" data-on={listening}>
+            <Microphone aria-hidden />
           </div>
         </div>
       </div>
@@ -211,41 +183,14 @@ export default function FloatingMic({
           pointerEvents: 'auto',
         }}
       >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '5px 12px',
-            borderRadius: 999,
-            background: 'var(--glass-bg)',
-            border: '1px solid var(--glass-border)',
-            fontFamily: 'var(--font-mono)',
-            fontSize: 11,
-            whiteSpace: 'nowrap',
-            color: listening || speaking ? BLUE : 'var(--text-muted)',
-          }}
-        >
+        <div className="voice-status">
           {speaking && <SpeakingBars />}
           <span>{status}</span>
         </div>
         {busy && (
-          <button
-            onClick={onStop}
-            className="tap-pop"
-            style={{
-              fontFamily: 'var(--font-mono)',
-              fontSize: 11,
-              cursor: 'pointer',
-              padding: '5px 12px',
-              borderRadius: 999,
-              background: 'rgba(var(--danger-rgb),0.1)',
-              border: '1px solid rgba(var(--danger-rgb),0.3)',
-              color: 'var(--neon-red)',
-            }}
-          >
-            stop
-          </button>
+          <Tile size="s" onClick={onStop}>
+            Stop
+          </Tile>
         )}
       </div>
     </div>
@@ -256,19 +201,9 @@ export default function FloatingMic({
 
 function SpeakingBars() {
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 12 }}>
+    <div className="voice-bars">
       {[0, 1, 2, 3, 4].map((i) => (
-        <span
-          key={i}
-          style={{
-            width: 3,
-            height: 12,
-            background: BLUE,
-            borderRadius: 2,
-            transformOrigin: 'bottom',
-            animation: `voice-bar 0.9s ease-in-out ${i * 0.12}s infinite`,
-          }}
-        />
+        <span key={i} style={{ animationDelay: `${i * 0.12}s` }} />
       ))}
     </div>
   )

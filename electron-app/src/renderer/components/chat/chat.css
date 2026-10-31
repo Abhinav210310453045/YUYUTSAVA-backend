@@ -298,3 +298,51 @@ html {
   float: right;
   margin-left: 8px;
 }
+
+.context-chips {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0 0;
+  color: var(--text-3);
+  font-size: 0.9em;
+}
+.context-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+.context-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.context-chip button {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-3);
+}
+
+/* The system saying something: not a bubble, because the agent didn't say it. */
+.notice {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: var(--surface-1);
+  color: var(--text-2);
+}
+.notice__acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}

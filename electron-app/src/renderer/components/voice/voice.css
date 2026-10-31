@@ -1,0 +1,228 @@
+/* The voice screen: the conversation fills the panel, the mic floats over it. */
+.voice-head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 24px;
+}
+.voice-note {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 24px 0;
+  padding: 8px 8px 8px 14px;
+  border-radius: 11px;
+  background: var(--surface-1);
+  color: var(--text-2);
+}
+.voice-note > span {
+  flex: 1;
+}
+.voice-note button.voice-link {
+  font: inherit;
+  text-decoration: underline;
+}
+.voice-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+.voice-empty h1 {
+  font-size: 2em;
+  font-weight: var(--fw-heavy);
+  letter-spacing: -0.03em;
+}
+.voice-empty p {
+  color: var(--text-3);
+}
+
+.voice-turn {
+  display: flex;
+  animation: ui-rise 220ms var(--ease);
+}
+.voice-turn[data-user='true'] {
+  justify-content: flex-end;
+}
+.voice-turn > div {
+  max-width: 82%;
+  word-break: break-word;
+}
+.voice-turn[data-user='true'] > div {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.voice-turn[data-error='true'] > div {
+  color: var(--danger);
+}
+.voice-turn__replay {
+  float: right;
+  margin-left: 8px;
+}
+.voice-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  background: var(--ink);
+  vertical-align: text-bottom;
+  animation: work-pulse 1s ease-in-out infinite;
+}
+
+.voice-mic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+  background: var(--tile-face);
+  box-shadow:
+    inset 0 0 0 1px var(--tile-edge),
+    inset 0 -3px 0 var(--tile-lip);
+  font-size: 1.9em;
+  transition: background-color 200ms;
+}
+.voice-mic[data-on='true'] {
+  background: var(--ink);
+  color: var(--ground);
+}
+.voice-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 9px;
+  background: var(--amb-float);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--text-2);
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+.voice-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 12px;
+}
+.voice-bars span {
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--ink);
+  transform-origin: bottom;
+  animation: voice-bar 0.9s ease-in-out infinite;
+}
+
+/* First-time wake word. */
+.wake-setup {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--ground) 62%, transparent);
+}
+.wake-setup > div {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(400px, 88%);
+  padding: 22px;
+  border-radius: 16px;
+  background: var(--amb-float);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 40px 90px -20px var(--shadow);
+}
+.wake-setup h2 {
+  font-size: 1.28em;
+  font-weight: var(--fw-heavy);
+  letter-spacing: -0.02em;
+}
+.wake-setup p {
+  color: var(--text-2);
+}
+.wake-setup__choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wake-setup__choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--surface-1);
+  text-align: left;
+}
+.wake-setup__choice[aria-checked='true'] {
+  background: var(--ink);
+  color: var(--ground);
+  font-weight: 600;
+}
+.wake-setup__choice small {
+  margin-left: auto;
+  opacity: 0.7;
+}
+.wake-setup__acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* The always-on-top voice window. */
+.voice-pill {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  padding: 16px 18px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--amb-float);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 16px 40px -16px var(--shadow);
+}
+.voice-pill__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.voice-pill__status {
+  font-weight: 700;
+}
+.voice-pill__said {
+  color: var(--text-3);
+  word-break: break-word;
+}
+.voice-pill__reply {
+  max-height: 250px;
+  margin-top: 2px;
+  padding: 9px 11px;
+  overflow-y: auto;
+  border-radius: 11px;
+  background: var(--surface-1);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.voice-pill__made {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}

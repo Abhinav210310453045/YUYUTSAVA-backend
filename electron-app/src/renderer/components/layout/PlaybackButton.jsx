@@ -75,7 +75,6 @@ export default function PlaybackButton() {
       <button
         onClick={onToggle}
         title={paused ? `Resume ${label}'s spoken reply` : `Pause ${label}'s spoken reply`}
-        className="tap-pop"
         style={{
           width: 24,
           height: 24,
@@ -85,7 +84,7 @@ export default function PlaybackButton() {
           justifyContent: 'center',
           background: 'transparent',
           border: 'none',
-          color: 'var(--text-info)',
+          color: 'var(--text-2)',
           cursor: 'pointer',
         }}
       >
@@ -98,11 +97,8 @@ export default function PlaybackButton() {
           background: 'transparent',
           border: 'none',
           padding: 0,
-          color: 'var(--text-info)',
-          fontFamily: 'var(--font-mono)',
-          fontSize: 11,
-          letterSpacing: '0.08em',
-          textTransform: 'uppercase',
+          color: 'var(--text-2)',
+          fontSize: '0.8rem',
           cursor: 'pointer',
           maxWidth: 110,
           overflow: 'hidden',

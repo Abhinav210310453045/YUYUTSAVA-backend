@@ -3,8 +3,9 @@ import { audioPlayer } from '../../audio'
 import { getPair } from '../../lib/themeStore'
 import { hexToRgb } from '../../theme/pairs'
 
-// Reactive audio centerpiece for the Voice panel: an orb in the ink colour whose
-// size tracks live amplitude, ringed by a radial waveform from the FFT.
+// Reactive audio centerpiece for the Voice panel: a ring in the ink colour whose
+// size tracks live amplitude, around a radial waveform from the FFT. No glow:
+// everything here is the flat ink.
 // It reads the mic analyser while `listening`, the TTS analyser while
 // `speaking`, and breathes gently when idle. Pure canvas + requestAnimationFrame
 // — no deps. The clickable MicButton sits on top (this is the backdrop).
@@ -28,10 +29,7 @@ export default function VoiceOrb({ listening, speaking, getMicAnalyser, size = 2
 
     const cx = size / 2
     const cy = size / 2
-    // Keep the core small enough that the outer glow (drawn to R*2.0 below) and
-    // the waveform ring stay inside the canvas — otherwise the bloom gets clipped
-    // by the canvas edge and reads as a hard-cut box.
-    const baseR = size * 0.16
+    const baseR = size * 0.2
     let raf = 0
     let phase = 0
     let smoothLevel = 0
@@ -69,17 +67,6 @@ export default function VoiceOrb({ listening, speaking, getMicAnalyser, size = 2
       const [r, g, b] = hexToRgb(getPair().ink)
       const R = baseR * (1 + smoothLevel * 0.55)
 
-      // Outer glow — kept within the canvas so it fades to nothing instead of
-      // being sliced off at the edge.
-      const glowR = Math.min(R * 2.85, size / 2)
-      const glow = ctx.createRadialGradient(cx, cy, R * 0.3, cx, cy, glowR)
-      glow.addColorStop(0, `rgba(${r},${g},${b},${0.22 + smoothLevel * 0.4})`)
-      glow.addColorStop(1, `rgba(${r},${g},${b},0)`)
-      ctx.fillStyle = glow
-      ctx.beginPath()
-      ctx.arc(cx, cy, glowR, 0, Math.PI * 2)
-      ctx.fill()
-
       // Radial waveform ring
       if (analyser && bins) {
         ctx.lineWidth = 2
@@ -98,14 +85,12 @@ export default function VoiceOrb({ listening, speaking, getMicAnalyser, size = 2
         ctx.stroke()
       }
 
-      // Core orb (gradient fill)
-      const core = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.3, R * 0.1, cx, cy, R)
-      core.addColorStop(0, `rgba(${r},${g},${b},0.95)`)
-      core.addColorStop(1, `rgba(${r},${g},${b},0.35)`)
-      ctx.fillStyle = core
+      // The orb itself: a flat ring that swells with the voice.
+      ctx.lineWidth = 2
+      ctx.strokeStyle = `rgba(${r},${g},${b},${0.3 + smoothLevel * 0.6})`
       ctx.beginPath()
-      ctx.arc(cx, cy, R, 0, Math.PI * 2)
-      ctx.fill()
+      ctx.arc(cx, cy, R * 1.2, 0, Math.PI * 2)
+      ctx.stroke()
 
       raf = requestAnimationFrame(draw)
     }

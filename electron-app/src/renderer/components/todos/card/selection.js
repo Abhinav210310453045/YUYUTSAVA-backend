@@ -1,5 +1,3 @@
-import { PHASE_ACCENT } from '../shared'
-
 // A card's multi-select of objectives and notes, as pure functions. Keys are
 // `obj:<objective_id>` and `note:<note_id>`.
 
@@ -30,9 +28,8 @@ export function selectionChips(card, selected) {
     if (selected.has(`obj:${o.objective_id}`)) {
       chips.push({
         key: `obj:${o.objective_id}`,
-        label: `◆ ${o.title}`,
-        title: `objective “${o.title}” [${o.phase}]`,
-        accent: PHASE_ACCENT[o.phase] || PHASE_ACCENT.abandoned,
+        label: o.title,
+        title: `Step: ${o.title}`,
       })
     }
   }
@@ -41,8 +38,8 @@ export function selectionChips(card, selected) {
       const excerpt = n.body.replace(/\n/g, ' ')
       chips.push({
         key: `note:${n.note_id}`,
-        label: `✎ ${excerpt.length > 30 ? `${excerpt.slice(0, 30)}…` : excerpt}`,
-        title: `note by ${n.author}`,
+        label: excerpt.length > 30 ? `${excerpt.slice(0, 30)}…` : excerpt,
+        title: 'Note',
       })
     }
   }

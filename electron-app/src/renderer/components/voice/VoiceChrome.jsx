@@ -1,49 +1,17 @@
 import React from 'react'
-import NewSessionButton from '../common/NewSessionButton'
+import { X } from '@phosphor-icons/react'
 import { ContextMeter } from '../chat/ContextAside'
+import NewSessionButton from '../common/NewSessionButton'
+import { Tile } from '../ui'
 
 // The voice screen's fixed chrome: its header, the two notices above the
 // thread, and what an empty thread shows.
 
-const BLUE = 'var(--text-info)'
-
-// Borderless, floats over the mesh.
-export function VoiceHeader({ connected, usage, ctxOpen, onToggleContext, onNewSession }) {
+export function VoiceHeader({ usage, ctxOpen, onToggleContext, onNewSession }) {
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 10,
-        padding: '14px 24px',
-        position: 'relative',
-        zIndex: 2,
-      }}
-    >
-      <span
-        style={{
-          width: 8,
-          height: 8,
-          borderRadius: '50%',
-          background: connected ? BLUE : 'var(--neon-red)',
-          boxShadow: connected ? 'none' : 'none',
-        }}
-      />
-      <span
-        style={{
-          fontFamily: 'var(--font-mono)',
-          fontSize: 11,
-          letterSpacing: '0.1em',
-          textTransform: 'uppercase',
-          fontWeight: 700,
-          flex: 1,
-          color: 'var(--text-1)',
-        }}
-      >
-        Voice — talk to YUYUTSAVA
-      </span>
+    <div className="voice-head">
       <ContextMeter usage={usage} open={ctxOpen} onClick={onToggleContext} />
-      <NewSessionButton onClick={onNewSession} label="New" color={BLUE} />
+      <NewSessionButton onClick={onNewSession} />
     </div>
   )
 }
@@ -52,32 +20,14 @@ export function VoiceHeader({ connected, usage, ctxOpen, onToggleContext, onNewS
 // broken when nothing reacts to the wake word. Not dismissible: it disappears
 // the moment voice mode is turned back on.
 export function VoiceModeNotice({ wakeOn, voiceModeOff }) {
+  const words = voiceModeOff
+    ? 'Voice is off, so nothing is listening and replies stay as text. You can still tap the mic.'
+    : !wakeOn
+      ? 'The wake word is off, so nothing is listening. You can still tap the mic.'
+      : 'Spoken replies are off, so answers arrive as text.'
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 10,
-        position: 'relative',
-        zIndex: 2,
-        margin: '4px 24px 0',
-        padding: '8px 12px',
-        background: 'rgba(var(--ink-rgb),0.08)',
-        border: '1px solid var(--border-subtle)',
-        borderRadius: 12,
-        fontSize: 12,
-        color: 'var(--text-secondary)',
-      }}
-    >
-      <span style={{ color: 'var(--text-muted)' }}>◎</span>
-      <span style={{ flex: 1 }}>
-        {voiceModeOff
-          ? 'Voice mode is off — nothing is listening for you and replies stay text. Tap the mic to talk anyway.'
-          : !wakeOn
-            ? 'Wake word is off — nothing is listening for you. Tap the mic to talk.'
-            : 'Spoken replies are off — answers arrive as text.'}{' '}
-        Turn it back on from the title bar.
-      </span>
+    <div className="voice-note">
+      <span>{words} The Voice button at the top turns it back on.</span>
     </div>
   )
 }
@@ -85,92 +35,26 @@ export function VoiceModeNotice({ wakeOn, voiceModeOff }) {
 // Dismissible pointer to where the wake keywords live.
 export function WakeWordNote({ onOpenSettings, onDismiss }) {
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 10,
-        position: 'relative',
-        zIndex: 2,
-        margin: '4px 24px 0',
-        padding: '8px 12px',
-        background: 'rgba(var(--ink-rgb),0.06)',
-        border: '1px solid rgba(var(--ink-rgb),0.22)',
-        borderRadius: 12,
-        fontSize: 12,
-        color: 'var(--text-secondary)',
-      }}
-    >
-      <span style={{ color: BLUE }}>✦</span>
-      <span style={{ flex: 1 }}>
-        You can add or remove wake keywords in{' '}
-        <button
-          onClick={onOpenSettings}
-          style={{
-            background: 'none',
-            border: 'none',
-            color: BLUE,
-            cursor: 'pointer',
-            padding: 0,
-            font: 'inherit',
-            textDecoration: 'underline',
-          }}
-        >
+    <div className="voice-note">
+      <span>
+        You can change your wake words in{' '}
+        <button type="button" className="voice-link" onClick={onOpenSettings}>
           Settings
         </button>
         .
       </span>
-      <button
-        onClick={onDismiss}
-        title="dismiss"
-        style={{
-          background: 'none',
-          border: 'none',
-          color: 'var(--text-muted)',
-          cursor: 'pointer',
-          fontSize: 16,
-          lineHeight: 1,
-          padding: 0,
-        }}
-      >
-        ×
-      </button>
+      <Tile variant="quiet" size="s" square aria-label="Dismiss" onClick={onDismiss}>
+        <X aria-hidden />
+      </Tile>
     </div>
   )
 }
 
 export function EmptyVoiceThread() {
   return (
-    <div
-      style={{
-        flex: 1,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 10,
-        color: 'var(--text-muted)',
-        fontFamily: 'var(--font-mono)',
-        fontSize: 12,
-        textAlign: 'center',
-      }}
-    >
-      <div
-        className="grad-animated"
-        style={{
-          fontSize: 34,
-          fontWeight: 700,
-          background: 'var(--grad-accent)',
-          WebkitBackgroundClip: 'text',
-          backgroundClip: 'text',
-          WebkitTextFillColor: 'transparent',
-        }}
-      >
-        ◍
-      </div>
-      <div style={{ maxWidth: 340, lineHeight: 1.6 }}>
-        say something — your words and YUYUTSAVA&apos;s replies land here
-      </div>
+    <div className="voice-empty">
+      <h1>Say something</h1>
+      <p>Tap the mic, or say the wake word when voice is on.</p>
     </div>
   )
 }

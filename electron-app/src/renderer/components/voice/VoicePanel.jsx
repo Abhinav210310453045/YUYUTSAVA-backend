@@ -10,6 +10,7 @@ import { CTX_MAX_W, CTX_MIN_W, useContextColumn } from '../chat/useContextColumn
 import FloatingMic from './FloatingMic'
 import VoiceBubble from './VoiceBubble'
 import { EmptyVoiceThread, VoiceHeader, VoiceModeNotice, WakeWordNote } from './VoiceChrome'
+import './voice.css'
 
 // Persisted flag (in the daemon .env via main/settings.js) for the dismissible
 // "wake keywords live in Settings" note. Stored as a UI-only env key.
@@ -26,7 +27,6 @@ export default function VoicePanel({
 }) {
   const {
     messages,
-    connected,
     busy,
     pendingAsk,
     listening,
@@ -117,15 +117,7 @@ export default function VoicePanel({
 
   // Kept short — the pill floats with the draggable mic, so a terse label reads
   // cleaner than a full sentence.
-  const status = speaking
-    ? 'speaking…'
-    : busy
-      ? 'working…'
-      : listening
-        ? 'listening…'
-        : voiceModeOff
-          ? 'voice mode off · tap to talk'
-          : 'tap to talk · drag to move'
+  const status = speaking ? 'Speaking' : busy ? 'Working' : listening ? 'Listening' : 'Tap to talk'
 
   return (
     <div style={{ flex: 1, display: 'flex', minWidth: 0, overflow: 'hidden' }}>
@@ -146,7 +138,6 @@ export default function VoicePanel({
         {needsOnboarding && <WakeWordOnboarding save={save} onDone={() => {}} />}
 
         <VoiceHeader
-          connected={connected}
           usage={usage}
           ctxOpen={ctxOpen}
           onToggleContext={() => setCtxOpen(!ctxOpen)}
@@ -227,7 +218,7 @@ export default function VoicePanel({
               minWidth: CTX_MIN_W,
               maxWidth: CTX_MAX_W,
               flexShrink: 0,
-              borderLeft: '1px solid var(--border-subtle)',
+              borderLeft: '1px solid var(--line)',
               overflow: 'hidden',
               transition: ctxDragging ? 'none' : 'width 0.15s ease',
             }}

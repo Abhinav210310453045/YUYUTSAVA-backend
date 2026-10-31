@@ -3,6 +3,7 @@ import { getTodo, patchTodo, listTodoEvents } from '../../api/client'
 import ArtifactModal from '../artifacts/ArtifactModal'
 import ThinkBoard from './ThinkBoard'
 import AttachmentsDrawer from './AttachmentsDrawer'
+import { Alert } from '../ui'
 import CardHeader from './card/CardHeader'
 import CardMeta from './card/CardMeta'
 import TinkerPane from './card/TinkerPane'
@@ -166,34 +167,11 @@ export default function TodoCardView({ cardId }) {
             overflow: 'hidden',
           }}
         >
-          {error && (
-            <div
-              style={{
-                fontFamily: 'var(--font-mono)',
-                fontSize: 11,
-                color: 'var(--neon-red)',
-                margin: '12px 24px',
-                padding: '6px 10px',
-                border: '1px solid rgba(var(--danger-rgb),0.25)',
-                borderRadius: 6,
-                background: 'rgba(var(--danger-rgb),0.05)',
-              }}
-            >
-              {`> card: ${error}`}
-            </div>
-          )}
-
+          {error && <Alert title="This TODO could not be read.">{error}</Alert>}
           {!card && !error && (
-            <div
-              style={{
-                color: 'var(--text-muted)',
-                fontFamily: 'var(--font-mono)',
-                fontSize: 12,
-                margin: '12px 24px',
-              }}
-            >
-              loading…
-            </div>
+            <p className="todo-hint" style={{ margin: '12px 24px' }}>
+              Loading
+            </p>
           )}
 
           {card && (

@@ -114,7 +114,7 @@ export default function TinkerPane({
           minWidth: TINKER_MIN,
           maxWidth: TINKER_MAX,
           flexShrink: 0,
-          borderLeft: '1px solid var(--border-subtle)',
+          borderLeft: '1px solid var(--line)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
