@@ -113,7 +113,7 @@ export function toolFailed(name, body, flagged = false) {
   return Number(exit) > (name === 'tr_grep' ? 1 : 0)
 }
 
-const SAID = { write_todos: 'Updated', start_async_task: 'Started', cancel_async_task: 'Stopped' }
+const SAID = { start_async_task: 'Started', cancel_async_task: 'Stopped' }
 
 function shellOutcome(name, result) {
   const lines = String(result.stdout || '')

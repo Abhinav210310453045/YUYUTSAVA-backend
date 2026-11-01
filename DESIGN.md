@@ -139,6 +139,8 @@ Straight sides and small radii: 8–9px on controls, 11px on panels, 14px on art
 
 **Tool block.** One row per tool the agent uses, between its words, in the order it happened: an uppercase word in `--mono`, what it acted on, how it went. A click opens WHY, IN and OUT. YUYUTSAVA's own tools get a word from `toolWords.json`; an MCP tool keeps its original name. Runs longer than 5 keep the latest on show. A background task's block follows the task and opens into its words, tools and result.
 
+**Steps block.** The agent's list of steps for a turn: one row saying what it is on and how far along it is, `STEPS  Edit the artifact  8 of 9`, opening to a checklist. One per turn, updated where it first appeared, and never folded away. "Plan" stays free for Plan mode.
+
 **Thinking line.** One quiet line where a model thought, above what it said: `Thinking… 6s · ≈110 tokens` while it thinks, then `Thought for 22s · 1,240 tokens`. A click opens the text. `≈` always marks an estimate. Never `tabular-nums`: this font widens a comma in a number.
 
 **Ask card.** One card for every question and permission, in Chat, the Inbox, Tasks and the overlay. In a chat it floats above the box as a popup, and hiding it is not an answer. Who is asking, the question, then keycap answers. Full detail sits behind Details. Consent choices keep every scope.

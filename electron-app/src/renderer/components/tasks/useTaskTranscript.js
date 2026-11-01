@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getTaskLogs } from '../../api/client'
+import { TODO_TOOL } from '../../conversations/steps'
 import { isHousekeeping } from '../../conversations/toolView'
 
 const POLL_MS = 1500
@@ -22,7 +23,10 @@ export function readTranscript(messages = [], live = false) {
   messages.forEach((m, i) => {
     if (m.role === 'tool_call') {
       current = { key: i, name: m.tool_name, args: argsOf(m.tool_args), done: false }
-      if (!isHousekeeping(m.tool_name)) steps.push({ tool: current })
+      // One list, kept where it first appeared, as in a chat.
+      const list = m.tool_name === TODO_TOOL && steps.find((s) => s.tool?.name === TODO_TOOL)
+      if (list) list.tool.args = current.args
+      else if (!isHousekeeping(m.tool_name)) steps.push({ tool: current })
     } else if (m.role === 'tool_result' && current) {
       current.done = true
       current.out = m.text

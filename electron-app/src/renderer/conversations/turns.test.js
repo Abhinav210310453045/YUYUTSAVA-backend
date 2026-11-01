@@ -237,3 +237,57 @@ describe('thinking in a turn', () => {
     expect(voiceRows([assistant('a', 'Hello', [thought])])).toHaveLength(1)
   })
 })
+
+describe('the steps of a turn', () => {
+  const call = (id, status) => ({
+    kind: 'tool_call',
+    id,
+    name: 'write_todos',
+    args: { todos: [{ content: 'Read', status }] },
+  })
+  const read = (id) => ({ kind: 'tool_call', id, name: 'tr_read_file', args: {} })
+  const assistant = (id, events) => ({ id, role: 'assistant', text: '', events })
+  const tools = (messages) =>
+    groupTurns(messages)[0]
+      .blocks.filter((b) => b.kind === 'run')
+      .flatMap((b) => b.tools)
+
+  it('is one list, however often the agent rewrites it', () => {
+    const found = tools([
+      assistant('a', [call('1', 'in_progress')]),
+      assistant('b', [read('2')]),
+      assistant('c', [call('3', 'completed')]),
+    ])
+    expect(found.filter((t) => t.name === 'write_todos')).toHaveLength(1)
+  })
+
+  it('shows the latest state, where it first appeared', () => {
+    const [first] = tools([
+      assistant('a', [call('1', 'in_progress')]),
+      assistant('b', [read('2')]),
+      assistant('c', [call('3', 'completed')]),
+    ])
+    expect(first.args.todos[0].status).toBe('completed')
+  })
+
+  it('still pairs each result with its own call', () => {
+    const [first] = tools([
+      assistant('a', [
+        call('1', 'in_progress'),
+        { kind: 'tool_result', id: '1', name: 'write_todos', preview: 'ok' },
+      ]),
+    ])
+    expect(first.done).toBe(true)
+  })
+
+  it('stays on show however long the run gets', () => {
+    const run = [
+      { key: 's', name: 'write_todos' },
+      ...Array.from({ length: 9 }, (_, i) => ({ key: i, name: 'tr_read_file' })),
+    ]
+    const { earlier, recent } = foldRun(run)
+    expect(recent[0].name).toBe('write_todos')
+    expect(recent).toHaveLength(6)
+    expect(earlier).toHaveLength(4)
+  })
+})

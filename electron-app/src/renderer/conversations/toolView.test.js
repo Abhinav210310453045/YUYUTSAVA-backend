@@ -31,7 +31,7 @@ describe('toolWord', () => {
       tr_fetch_url: 'WEBFETCH',
       ws_exa_get_contents: 'WEBFETCH',
       tr_ask_user: 'ASK',
-      write_todos: 'PLAN',
+      write_todos: 'STEPS',
       task: 'AGENT',
       start_async_task: 'BACKGROUND',
       list_async_tasks: 'BACKGROUND',
@@ -170,7 +170,7 @@ describe('toolOutcome', () => {
   })
 
   it('has its own words for tools that only report back', () => {
-    expect(toolOutcome('write_todos', 'Updated todo list to [...]')).toBe('Updated')
+    expect(toolOutcome('cancel_async_task', '{}')).toBe('Stopped')
     expect(toolOutcome('start_async_task', 'task_id=abc')).toBe('Started')
   })
 

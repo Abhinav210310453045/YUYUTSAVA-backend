@@ -23,7 +23,7 @@
     "tr_fetch_url": ["WEBFETCH", "url"],
     "ws_exa_get_contents": ["WEBFETCH", "urls"],
     "tr_ask_user": ["ASK", "question"],
-    "write_todos": ["PLAN", "todos"],
+    "write_todos": ["STEPS", "todos"],
     "task": ["AGENT", "description"],
     "start_async_task": ["BACKGROUND", "description"],
     "check_async_task": ["BACKGROUND", "task_id"],

@@ -1,3 +1,4 @@
+import { TODO_TOOL } from './steps'
 import { isHousekeeping } from './toolView'
 
 // The chat reads as one reply per turn, however many messages the store holds:
@@ -11,10 +12,15 @@ const hasContent = ({ message: m }) =>
 // How many tools of an unbroken run stay on show. The rest are one click away.
 const SHOWN_IN_A_RUN = 5
 
-export const foldRun = (tools) => ({
-  earlier: tools.slice(0, -SHOWN_IN_A_RUN),
-  recent: tools.slice(-SHOWN_IN_A_RUN),
-})
+// The steps stay on show: they are the map of the work, however long it runs.
+export function foldRun(tools) {
+  const steps = tools.filter((tool) => tool.name === TODO_TOOL)
+  const rest = tools.filter((tool) => tool.name !== TODO_TOOL)
+  return {
+    earlier: rest.slice(0, -SHOWN_IN_A_RUN),
+    recent: [...steps, ...rest.slice(-SHOWN_IN_A_RUN)],
+  }
+}
 
 function runAtEnd(blocks, key) {
   const last = blocks[blocks.length - 1]
@@ -34,8 +40,12 @@ function applyEvent(event, key, tools, blocks) {
   if (event.kind === 'tool_call') {
     const tool = { key: event.id || key, id: event.id, name: event.name, args: event.args }
     tool.done = false
+    // The agent rewrites its whole list each time. One turn has one list, kept where
+    // it first appeared and updated there.
+    const list = event.name === TODO_TOOL && tools.find((t) => t.name === TODO_TOOL)
+    if (list) list.args = event.args
     tools.push(tool)
-    if (!isHousekeeping(event.name)) runAtEnd(blocks, tool.key).tools.push(tool)
+    if (!isHousekeeping(event.name) && !list) runAtEnd(blocks, tool.key).tools.push(tool)
   } else if (event.kind === 'tool_result') {
     const call = callOf(tools, event)
     if (!call) return
