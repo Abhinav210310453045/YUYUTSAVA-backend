@@ -20,8 +20,8 @@ import unittest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from yuyutsava.conversation.recovery import (
-    _CUT_OFF_NUDGE,
-    _NUDGE,
+    CUT_OFF_NUDGE,
+    NUDGE,
     EmptyReply,
     describe_empty_reply,
     recover_empty_turn,
@@ -178,7 +178,7 @@ class AReplyPastTheLimit(unittest.TestCase):
         """Seven identical re-runs is what the 2026-10-31 failure was."""
         ladder = _Ladder(_empty("MAX_TOKENS", thinking=179))
         self.assertEqual(len(ladder.inputs), 1)
-        self.assertEqual(ladder.inputs[0].content, _CUT_OFF_NUDGE)
+        self.assertEqual(ladder.inputs[0].content, CUT_OFF_NUDGE)
 
     def test_a_small_thinking_count_is_not_blamed_on_thinking(self) -> None:
         for text in _Ladder(_empty("MAX_TOKENS", thinking=179)).notices:
@@ -207,7 +207,7 @@ class ANothingReply(unittest.TestCase):
         ladder = _Ladder(_empty("STOP"))
         self.assertEqual(len(ladder.inputs), 2)
         self.assertIsNone(ladder.inputs[0])
-        self.assertEqual(ladder.inputs[1].content, _NUDGE)
+        self.assertEqual(ladder.inputs[1].content, NUDGE)
 
 
 if __name__ == "__main__":

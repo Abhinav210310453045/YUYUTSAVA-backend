@@ -62,10 +62,10 @@ async def list_sessions(
 ) -> list[SessionOut]:
     ws = Path(workspace).resolve() if workspace else None
     rows = await store.list(workspace=ws, origin=origin, limit=limit, cursor=cursor, pinned=pinned)
-    return _with_live_state(request, [SessionOut.from_session(s) for s in rows])
+    return with_live_state(request, [SessionOut.from_session(s) for s in rows])
 
 
-def _with_live_state(request: Request, sessions: list[SessionOut]) -> list[SessionOut]:
+def with_live_state(request: Request, sessions: list[SessionOut]) -> list[SessionOut]:
     """*sessions*, each saying whether a turn is running on it and whether it waits on an answer.
 
     Asks come from the registry, not the run: an ask outlives a daemon restart, and
@@ -295,7 +295,7 @@ async def update_session(
         session = await store.get(session_id)
     except SessionNotFound as exc:
         raise HTTPException(status_code=404, detail=f"no session with id {session_id!r}") from exc
-    return _with_live_state(request, [SessionOut.from_session(session)])[0]
+    return with_live_state(request, [SessionOut.from_session(session)])[0]
 
 
 @router.get("/sessions/{session_id}/messages", summary="Conversation history for resume/replay")

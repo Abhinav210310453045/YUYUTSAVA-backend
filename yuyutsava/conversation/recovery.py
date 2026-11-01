@@ -55,14 +55,14 @@ TOOLS_NODE = "tools"
 #: What the second retry says. It changes the input, which is what breaks a
 #: near-deterministic model out of repeating the same empty think; it is marked
 #: internal, so no history view shows it.
-_NUDGE = (
+NUDGE = (
     "(Automatic retry: your previous reply was empty.) Reply to my last message now, "
     "using the tool results above if there are any. If nothing is left to do, say so briefly."
 )
 
 #: What the only retry says when a reply went past the model's limit. Running the
 #: same call again writes the same reply and bills it again, so the input changes.
-_CUT_OFF_NUDGE = (
+CUT_OFF_NUDGE = (
     "(Automatic retry: your previous reply went past the most you can write at once, so "
     "nothing from it was kept.) Do the work in smaller pieces: split a large file or "
     "artifact across several shorter steps, and think briefly."
@@ -306,7 +306,7 @@ async def recover_empty_turn(
     await notice(on_event, "warning", _retrying_text(facts, found))
 
     cut_off = facts is not None and facts.ran_out_of_room
-    nudge = _nudge(_CUT_OFF_NUDGE if cut_off else _NUDGE)
+    nudge = _nudge(CUT_OFF_NUDGE if cut_off else NUDGE)
     rungs = (("nudge", nudge),) if cut_off else (("re-run", None), ("nudge", nudge))
     for rung, retry_input in rungs:
         try:

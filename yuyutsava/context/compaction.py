@@ -161,7 +161,7 @@ _STUB_MIN_CHARS = 1_000
 _STUB_KEEP_RECENT = 6
 
 
-def _thinking_reported(messages: list[AnyMessage]) -> int:
+def thinking_reported(messages: list[AnyMessage]) -> int:
     """The thinking tokens the latest reply reported, inside its total."""
     reply = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
     return thinking_count(reply)[0] if reply is not None else 0
@@ -410,7 +410,7 @@ class YuyutsavaCompactionMiddleware(SummarizationMiddleware):
         threshold = self._settings.trigger_for(getattr(active, "context_window", None))
         # A reported total includes the reply's thinking, which never joins the context.
         return total_tokens >= threshold or self._should_summarize_based_on_reported_tokens(
-            messages, threshold + _thinking_reported(messages)
+            messages, threshold + thinking_reported(messages)
         )
 
     def _with_readback(self, summary: str) -> str:

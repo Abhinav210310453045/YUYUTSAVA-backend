@@ -16,7 +16,7 @@ from langgraph.types import Command
 from pydantic import SecretStr
 
 from yuyutsava.async_subagents.check_guard_policy import CheckAsyncTaskGuardPolicy
-from yuyutsava.context.compaction import _thinking_reported
+from yuyutsava.context.compaction import thinking_reported
 from yuyutsava.context.tokens import approx_tokens, without_thinking
 from yuyutsava.llm.quirks.gemini_parts import normalize_messages, renders_parts
 from yuyutsava.llm.quirks.history_portable import portable
@@ -288,11 +288,11 @@ class CompactionAndThinking(unittest.TestCase):
         )
 
     def test_the_thinking_in_a_reported_total_is_found(self) -> None:
-        self.assertEqual(_thinking_reported([HumanMessage("q"), self._reply(40)]), 40)
+        self.assertEqual(thinking_reported([HumanMessage("q"), self._reply(40)]), 40)
 
     def test_a_reply_with_none_reports_none(self) -> None:
-        self.assertEqual(_thinking_reported([self._reply(None)]), 0)
-        self.assertEqual(_thinking_reported([HumanMessage("q")]), 0)
+        self.assertEqual(thinking_reported([self._reply(None)]), 0)
+        self.assertEqual(thinking_reported([HumanMessage("q")]), 0)
 
 
 if __name__ == "__main__":

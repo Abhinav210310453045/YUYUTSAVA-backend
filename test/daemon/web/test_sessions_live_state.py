@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
-from yuyutsava.daemon.web.routers.sessions import _with_live_state
+from yuyutsava.daemon.web.routers.sessions import with_live_state
 from yuyutsava.daemon.web.schemas.session import SessionOut
 from yuyutsava.storage.models import Session
 
@@ -45,20 +45,20 @@ def _request(*, running: tuple[str, ...] = (), asks: tuple[str, ...] = (), wired
 
 
 def test_a_running_chat_says_so() -> None:
-    a, b = _with_live_state(_request(running=("a",)), [_row("a"), _row("b")])
+    a, b = with_live_state(_request(running=("a",)), [_row("a"), _row("b")])
     assert (a.running, b.running) == (True, False)
 
 
 def test_a_chat_waiting_on_an_answer_says_so() -> None:
-    a, b = _with_live_state(_request(asks=("b",)), [_row("a"), _row("b")])
+    a, b = with_live_state(_request(asks=("b",)), [_row("a"), _row("b")])
     assert (a.needs_you, b.needs_you) == (False, True)
 
 
 def test_the_two_are_separate_facts() -> None:
-    [a] = _with_live_state(_request(running=("a",), asks=("a",)), [_row("a")])
+    [a] = with_live_state(_request(running=("a",), asks=("a",)), [_row("a")])
     assert (a.running, a.needs_you) == (True, True)
 
 
 def test_a_host_with_neither_registry_reports_nothing_running() -> None:
-    [a] = _with_live_state(_request(wired=False), [_row("a")])
+    [a] = with_live_state(_request(wired=False), [_row("a")])
     assert (a.running, a.needs_you) == (False, False)
