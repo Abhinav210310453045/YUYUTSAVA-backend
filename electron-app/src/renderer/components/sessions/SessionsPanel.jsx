@@ -15,7 +15,7 @@ function plainCount(n) {
 }
 
 // Every conversation on one timeline, whichever way it happened.
-export default function SessionsPanel({ onOpenSession }) {
+export default function SessionsPanel({ onOpenSession, onChatDeleted }) {
   const [sessions, setSessions] = useState([])
   const [error, setError] = useState(null)
   const [loaded, setLoaded] = useState(false)
@@ -40,9 +40,13 @@ export default function SessionsPanel({ onOpenSession }) {
     return () => clearInterval(t)
   }, [refresh])
 
-  const onDeleted = useCallback((id) => {
-    setSessions((cur) => cur.filter((s) => s.id !== id))
-  }, [])
+  const onDeleted = useCallback(
+    (session) => {
+      setSessions((cur) => cur.filter((s) => s.id !== session.id))
+      onChatDeleted?.(session)
+    },
+    [onChatDeleted],
+  )
 
   const groups = useMemo(
     () => historyGroups(chatsShown(sessions, origin, query)),

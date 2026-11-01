@@ -232,6 +232,18 @@ def load_record(artifact_id: str) -> ArtifactRecordV1 | None:
         return None
 
 
+def delete_record(artifact_id: str) -> bool:
+    """Delete an artifact's whole folder; whether there was one to delete.
+
+    The sidecar is the index, so nothing else needs telling. Chats that showed it
+    keep their card, which says it is gone. Blocking IO — call via ``asyncio.to_thread``.
+    """
+    if load_record(artifact_id) is None:
+        return False
+    shutil.rmtree(_artifact_dir(artifact_id))
+    return True
+
+
 def list_records(limit: int = 200) -> list[ArtifactRecordV1]:
     """Every general artifact, newest first — one meta.json per subdir.
 

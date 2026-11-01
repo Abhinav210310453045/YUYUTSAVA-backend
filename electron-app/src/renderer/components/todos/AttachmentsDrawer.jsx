@@ -1,10 +1,10 @@
 import React, { useState, useRef, useCallback } from 'react'
-import { ArrowsOut, CaretRight, Plus, X } from '@phosphor-icons/react'
+import { ArrowsOut, CaretRight, DotsThree, Plus } from '@phosphor-icons/react'
 import { deleteTodoAttachment } from '../../api/client'
 import { humanAge } from './shared'
 import { resolveBlock } from './artifactBlocks'
 import ResizeHandle from '../common/ResizeHandle'
-import { Tile } from '../ui'
+import { Confirm, Menu, Tile, useMenu } from '../ui'
 import { clamp, startResize } from '../../lib/resize'
 
 // The card's attachment gallery as a bottom drawer — a slim always-visible
@@ -19,25 +19,24 @@ const ATT_MIN = 180
 const CLICK_TO_EXPAND = new Set(['image', 'diagram'])
 
 function AttachmentTile({ attachment, cardId, onDeleted, onExpand }) {
-  const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const menu = useMenu()
   const Block = resolveBlock(attachment)
   const clickable = CLICK_TO_EXPAND.has(attachment.kind)
   const onObjective = attachment.meta?.objective_title
 
-  const onDelete = async () => {
-    if (!confirm('Delete this file?')) return
-    setBusy(true)
-    try {
-      await deleteTodoAttachment(cardId, attachment.attachment_id)
-      onDeleted?.(attachment.attachment_id)
-    } catch (e) {
-      alert(`It could not be deleted: ${e.message}`)
-      setBusy(false)
-    }
+  const remove = async () => {
+    await deleteTodoAttachment(cardId, attachment.attachment_id)
+    onDeleted?.(attachment.attachment_id)
   }
 
+  const items = [
+    { id: 'open', label: 'Open large', letter: 'O', onPick: () => onExpand?.(attachment) },
+    { id: 'delete', label: 'Delete', letter: 'D', danger: true, onPick: () => setAsking(true) },
+  ]
+
   return (
-    <div className="todo-file">
+    <div className="todo-file" onContextMenu={menu.open}>
       <div className="todo-file__head">
         <span title={onObjective ? `Attached to ${onObjective}` : undefined}>
           <b>{attachment.title || attachment.kind}</b>
@@ -52,15 +51,8 @@ function AttachmentTile({ attachment, cardId, onDeleted, onExpand }) {
         >
           <ArrowsOut aria-hidden />
         </Tile>
-        <Tile
-          variant="quiet"
-          size="s"
-          square
-          aria-label="Delete this file"
-          disabled={busy}
-          onClick={onDelete}
-        >
-          <X aria-hidden />
+        <Tile variant="quiet" size="s" square aria-label="More for this file" onClick={menu.open}>
+          <DotsThree weight="bold" aria-hidden />
         </Tile>
       </div>
       <div
@@ -69,6 +61,14 @@ function AttachmentTile({ attachment, cardId, onDeleted, onExpand }) {
       >
         <Block attachment={attachment} cardId={cardId} />
       </div>
+      <Menu at={menu.at} onClose={menu.close} items={items} label="Actions for this file" />
+      <Confirm
+        open={asking}
+        title="Delete this file for good?"
+        detail="It goes from this TODO. Your downloads stay."
+        onConfirm={remove}
+        onClose={() => setAsking(false)}
+      />
     </div>
   )
 }

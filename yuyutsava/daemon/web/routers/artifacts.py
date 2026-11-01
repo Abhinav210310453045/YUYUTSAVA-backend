@@ -1,7 +1,7 @@
 """HTTP serving for general (non-card) artifacts.
 
 Serves the bytes an inline chat/voice artifact points at (its record carries a
-relative ``/artifacts/{id}`` url). Read-only: artifacts are produced by the
+relative ``/artifacts/{id}`` url). Delete is the only write: artifacts are produced by the
 ``artifact_create`` tool and swept with their thread, never uploaded here.
 Mirrors ``routers/todos.py``'s attachment-serve FileResponse pattern.
 """
@@ -49,6 +49,12 @@ async def get_artifact(
         media_type=rec.mime or "application/octet-stream",
         filename=os.path.basename(rec.path) if download else None,
     )
+
+
+@router.delete("/artifacts/{artifact_id}", status_code=204, summary="Delete an artifact for good")
+async def delete_artifact(artifact_id: str) -> None:
+    if not await asyncio.to_thread(store.delete_record, artifact_id):
+        raise HTTPException(status_code=404, detail=f"no artifact {artifact_id!r}")
 
 
 @router.get(

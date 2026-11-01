@@ -1067,6 +1067,14 @@ MIGRATIONS: list[tuple[int, str]] = [
             ADD COLUMN IF NOT EXISTS thinking_tokens INTEGER NOT NULL DEFAULT 0;
         """,
     ),
+    (
+        24,
+        """
+        -- Kept at the top of the recent chats. Mirrors SqliteSessionStore v6.
+        ALTER TABLE sessions
+            ADD COLUMN IF NOT EXISTS pinned BOOLEAN NOT NULL DEFAULT FALSE;
+        """,
+    ),
 ]
 
 

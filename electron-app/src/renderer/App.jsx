@@ -13,6 +13,7 @@ import ChatPanel from './components/chat/ChatPanel'
 import VoicePanel from './components/voice/VoicePanel'
 import InWindowToast from './components/notifications/InWindowToast'
 import TasksDialog from './components/tasks/TasksDialog'
+import { chatsChanged } from './conversations/presence'
 import { isLive } from './hooks/backgroundTasks'
 import { useSSE } from './hooks/useSSE.jsx'
 import { useRuntimeSettings } from './hooks/useRuntimeSettings'
@@ -120,8 +121,17 @@ function AppShell() {
 
   // What the chat is and is about, for the frame. The panel knows; the frame shows.
   const [chatTitle, setChatTitle] = useState('')
+  const [chatName, setChatName] = useState('')
   const [chatThread, setChatThread] = useState(null)
   const onChatSession = useCallback((hello) => setChatThread(hello.thread_id), [])
+  // A deleted chat can't stay on screen: it would come back as soon as it was typed in.
+  const onChatDeleted = useCallback(
+    (session) => {
+      chatsChanged()
+      if (session.thread_id === chatThread) onNewChat()
+    },
+    [chatThread, onNewChat],
+  )
 
   useEffect(() => {
     const onKey = (e) => {
@@ -180,7 +190,8 @@ function AppShell() {
   )
   const liveTasks = useMemo(() => Array.from(bgTasks.values()).filter(isLive), [bgTasks])
   const liveThreads = useMemo(() => new Set(liveTasks.map((t) => t.parent_thread_id)), [liveTasks])
-  const title = activePanel === 'chat' ? chatTitle || 'New chat' : PAGE_TITLES[activePanel]
+  const title =
+    activePanel === 'chat' ? chatName || chatTitle || 'New chat' : PAGE_TITLES[activePanel]
 
   return (
     <NotificationsProvider>
@@ -200,6 +211,8 @@ function AppShell() {
           liveThreads={liveThreads}
           onNewChat={onNewChat}
           onOpenSession={onOpenSession}
+          onChatDeleted={onChatDeleted}
+          onChatNamed={setChatName}
         />
         {/* Stateless views remount on tab switch (re-keyed so the entry animation
             replays): their drill-down position comes back from the route and
@@ -216,7 +229,9 @@ function AppShell() {
               {activePanel === 'proposals' && (
                 <ProposalsPanel proposals={proposals} onRemoveProposal={removeProposal} />
               )}
-              {activePanel === 'sessions' && <SessionsPanel onOpenSession={onOpenSession} />}
+              {activePanel === 'sessions' && (
+                <SessionsPanel onOpenSession={onOpenSession} onChatDeleted={onChatDeleted} />
+              )}
               {activePanel === 'todos' && <TodosPanel />}
               {activePanel === 'artifacts' && <ArtifactsPanel />}
               {activePanel === 'settings' && <SettingsPanel />}

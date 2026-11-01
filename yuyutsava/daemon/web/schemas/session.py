@@ -21,6 +21,7 @@ class SessionOut(BaseModel):
     schema_version: int
     origin: str = "cli"
     title: str = ""
+    pinned: bool = False
     #: A turn is running on it now.
     running: bool = False
     #: Its agent is waiting on an answer.
@@ -42,4 +43,12 @@ class SessionOut(BaseModel):
             schema_version=s.schema_version,
             origin=s.origin,
             title=s.title,
+            pinned=s.pinned,
         )
+
+
+class SessionPatch(BaseModel):
+    """What a person can change about a conversation. What is left out stays."""
+
+    title: str | None = None
+    pinned: bool | None = None

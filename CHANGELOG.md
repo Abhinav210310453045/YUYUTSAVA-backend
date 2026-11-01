@@ -24,6 +24,12 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
 - **Typing `/` lists every command.** It narrows as you type, scrolls, and Tab
   completes, Enter runs and Esc closes. `/think` and `/model` offer their choices. A
   lone `/word` that is not a command is no longer sent to the model.
+- **Delete things where you find them.** Right-click a chat in the side panel, or use
+  the dots that show on hover, to rename it, pin it to the top or delete it. Artifacts,
+  charts and TODO files get the same menu on the Artifacts page and on their card. A
+  chat that showed something now deleted says so. `DELETE /artifacts/{id}`,
+  `PATCH /sessions/{id}`, and `?pinned=` on `GET /sessions`. Deleting a chat that is
+  working stops it first.
 - **Recent shows what each chat is doing.** A chat appears the moment you send its
   first message, a dot pulses while it works, and a ring marks one waiting on you.
 - **You can see what agents are doing.** Every tool shows as one line between the

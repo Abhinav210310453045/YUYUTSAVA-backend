@@ -46,7 +46,7 @@ export default function SessionRow({ session, onDeleted, onOpenSession }) {
     setFailed(false)
     try {
       await deleteSession(session.id)
-      onDeleted?.(session.id)
+      onDeleted?.(session)
     } catch {
       setFailed(true)
       setDeleting(false)

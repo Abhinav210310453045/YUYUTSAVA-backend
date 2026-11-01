@@ -418,3 +418,59 @@
   padding: 16px 0;
   color: var(--text-3);
 }
+
+/* A chat in the side panel: its row, and the dots that open what can be done to it. */
+.sidebar__chat {
+  position: relative;
+}
+.sidebar__chat .sidebar__row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sidebar__chat:hover .sidebar__row,
+.sidebar__chat[data-menu='true'] .sidebar__row {
+  padding-right: 30px;
+  background: var(--hover);
+  color: var(--text-1);
+}
+.sidebar__chat:hover .sidebar__live,
+.sidebar__chat[data-menu='true'] .sidebar__live {
+  visibility: hidden;
+}
+.sidebar__more {
+  position: absolute;
+  top: 5px;
+  right: 4px;
+  display: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--text-2);
+}
+.sidebar__more:hover {
+  color: var(--text-1);
+}
+.sidebar__chat:hover .sidebar__more,
+.sidebar__chat[data-menu='true'] .sidebar__more,
+.sidebar__more:focus-visible {
+  display: grid;
+}
+.sidebar__pin {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--text-3);
+}
+.sidebar__rename {
+  width: 100%;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  outline: none;
+  background: var(--surface-1);
+  color: var(--text-1);
+  font: inherit;
+  font-size: 0.94em;
+}

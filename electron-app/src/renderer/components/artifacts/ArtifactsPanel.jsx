@@ -1,12 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { File, Image as ImageIcon, Link, MusicNote, Note, Browser } from '@phosphor-icons/react'
+import {
+  Browser,
+  File,
+  Image as ImageIcon,
+  Link,
+  MusicNote,
+  Note,
+  Trash,
+} from '@phosphor-icons/react'
 import { listAllAttachments, listAllVisuals, listArtifacts, listSessions } from '../../api/client'
 import { useNav } from '../../nav/NavProvider'
 import { useScrollRestore, useViewState } from '../../nav/useViewState'
-import { PageShell, Row, Section, Segmented } from '../ui'
+import { Confirm, PageShell, Row, Section, Segmented, Tile as Keycap, useMenu } from '../ui'
 import ArtifactModal from './ArtifactModal'
 import ArtifactPreview from './ArtifactPreview'
+import { deleteDetail, deleteItem } from './deleting'
 import { captionOf, FILTERS, shapeFeed, toFeed } from './feed'
+import ItemMenu from './ItemMenu'
 import VisualActions from './VisualActions'
 import './ArtifactsPanel.css'
 
@@ -23,33 +33,60 @@ const ROW_ICONS = {
 const shortDate = (seconds) =>
   new Date(seconds * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' })
 
-function Tile({ item, caption, onOpen }) {
+function Tile({ item, caption, onOpen, onDelete }) {
+  const menu = useMenu()
   const [w, h] = item.shape
   return (
-    <button
-      type="button"
+    <div
       className="art"
       data-type={item.type}
+      data-menu={!!menu.at}
       style={{ '--w': w, '--h': h }}
-      onClick={() => onOpen(item)}
+      onContextMenu={menu.open}
     >
-      <div className="art__view">
-        <ArtifactPreview item={item} />
-      </div>
-      <div className="art__cap">
-        <b>{item.title}</b>
-        <span>{caption}</span>
-      </div>
-    </button>
+      <button type="button" className="art__open" onClick={() => onOpen(item)}>
+        <div className="art__view">
+          <ArtifactPreview item={item} />
+        </div>
+        <div className="art__cap">
+          <b>{item.title}</b>
+          <span>{caption}</span>
+        </div>
+      </button>
+      <ItemMenu item={item} menu={menu} onOpen={onOpen} onDelete={onDelete} />
+    </div>
   )
 }
 
-function Mosaic({ items, titles, onOpen }) {
+function Mosaic({ items, titles, onOpen, onDelete }) {
   return (
     <div className="art-grid">
       {items.map((item) => (
-        <Tile key={item.id} item={item} caption={captionOf(item, titles)} onOpen={onOpen} />
+        <Tile
+          key={item.id}
+          item={item}
+          caption={captionOf(item, titles)}
+          onOpen={onOpen}
+          onDelete={onDelete}
+        />
       ))}
+    </div>
+  )
+}
+
+function OlderRow({ item, caption, onOpen, onDelete }) {
+  const menu = useMenu()
+  const Icon = ROW_ICONS[item.type]
+  return (
+    <div className="art-row" data-menu={!!menu.at} onContextMenu={menu.open}>
+      <Row
+        icon={<Icon aria-hidden />}
+        title={item.title}
+        detail={caption}
+        meta={shortDate(item.created_ts)}
+        onClick={() => onOpen(item)}
+      />
+      <ItemMenu item={item} menu={menu} onOpen={onOpen} onDelete={onDelete} />
     </div>
   )
 }
@@ -89,6 +126,7 @@ export default function ArtifactsPanel() {
   const { params, push, pop, switchTab } = useNav()
   const { items, titles, refresh } = useFeed()
   const [filter, setFilter] = useViewState('filter', 'all')
+  const [deleting, setDeleting] = useState(null)
   const scrollRef = useScrollRestore(items !== null)
 
   const shown = useMemo(
@@ -109,6 +147,11 @@ export default function ArtifactsPanel() {
     pop()
     switchTab('chat', { resumeId: threadId })
   }
+  const confirmDelete = async () => {
+    await deleteItem(deleting)
+    if (deleting.id === openId) pop()
+    refresh()
+  }
 
   return (
     <PageShell
@@ -127,29 +170,25 @@ export default function ArtifactsPanel() {
       )}
       {latest.length > 0 && (
         <Section>
-          <Mosaic items={latest} titles={titles} onOpen={onOpen} />
+          <Mosaic items={latest} titles={titles} onOpen={onOpen} onDelete={setDeleting} />
         </Section>
       )}
       {week.length > 0 && (
         <Section title="This week">
-          <Mosaic items={week} titles={titles} onOpen={onOpen} />
+          <Mosaic items={week} titles={titles} onOpen={onOpen} onDelete={setDeleting} />
         </Section>
       )}
       {earlier.length > 0 && (
         <Section title="Earlier">
-          {earlier.map((item) => {
-            const Icon = ROW_ICONS[item.type]
-            return (
-              <Row
-                key={item.id}
-                icon={<Icon aria-hidden />}
-                title={item.title}
-                detail={captionOf(item, titles)}
-                meta={shortDate(item.created_ts)}
-                onClick={() => onOpen(item)}
-              />
-            )
-          })}
+          {earlier.map((item) => (
+            <OlderRow
+              key={item.id}
+              item={item}
+              caption={captionOf(item, titles)}
+              onOpen={onOpen}
+              onDelete={setDeleting}
+            />
+          ))}
         </Section>
       )}
 
@@ -159,6 +198,19 @@ export default function ArtifactsPanel() {
         caption={open ? captionOf(open, titles) : ''}
         onClose={pop}
         onOpenChat={open?.threadId ? () => onOpenChat(open.threadId) : null}
+        extra={
+          open && !open.visual ? (
+            <Keycap
+              variant="quiet"
+              size="s"
+              square
+              aria-label="Delete this"
+              onClick={() => setDeleting(open)}
+            >
+              <Trash aria-hidden />
+            </Keycap>
+          ) : null
+        }
         actions={
           open?.visual ? (
             <VisualActions
@@ -170,6 +222,13 @@ export default function ArtifactsPanel() {
             />
           ) : null
         }
+      />
+      <Confirm
+        open={!!deleting}
+        title="Delete this for good?"
+        detail={deleting ? deleteDetail(deleting) : ''}
+        onConfirm={confirmDelete}
+        onClose={() => setDeleting(null)}
       />
     </PageShell>
   )

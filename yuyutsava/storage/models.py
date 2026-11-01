@@ -79,6 +79,8 @@ class Session:
     # The models this conversation chose, set by /model and the app's model
     # picker; empty follows models.toml.
     models: ModelChoice = ModelChoice()
+    # Kept at the top of the list of recent chats.
+    pinned: bool = False
 
 
 # ---------------------------------------------------------------------------

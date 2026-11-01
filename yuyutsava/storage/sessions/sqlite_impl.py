@@ -45,7 +45,8 @@ class SqliteSessionStore(BaseSqliteStore):
     # v4: `model_ref` and `subagent_models` — the models the conversation chose
     # over models.toml's task defaults (/model, the app's model picker).
     # v5: `thinking` — how hard it thinks, chosen the same way (/think, the app).
-    _SCHEMA_VERSION: ClassVar[int] = 5
+    # v6: `pinned` — kept at the top of the recent chats.
+    _SCHEMA_VERSION: ClassVar[int] = 6
     _META_TABLE: ClassVar[str] = "sessions_meta"
     _SCHEMA_SQL: ClassVar[str] = """
     CREATE TABLE IF NOT EXISTS sessions_meta (
@@ -69,7 +70,8 @@ class SqliteSessionStore(BaseSqliteStore):
         title              TEXT NOT NULL DEFAULT '',
         model_ref          TEXT NOT NULL DEFAULT '',
         subagent_models    TEXT NOT NULL DEFAULT '',
-        thinking           TEXT NOT NULL DEFAULT ''
+        thinking           TEXT NOT NULL DEFAULT '',
+        pinned             INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE INDEX IF NOT EXISTS idx_sessions_workspace_updated
@@ -123,6 +125,14 @@ class SqliteSessionStore(BaseSqliteStore):
                 except sqlite3.OperationalError as exc:
                     if "duplicate column" not in str(exc).lower():
                         raise
+        if current < 6:
+            try:
+                await conn.execute(
+                    "ALTER TABLE sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"
+                )
+            except sqlite3.OperationalError as exc:
+                if "duplicate column" not in str(exc).lower():
+                    raise
         await conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_sessions_origin_updated "
             "ON sessions(origin, updated_at DESC)"
@@ -204,6 +214,26 @@ class SqliteSessionStore(BaseSqliteStore):
             )
 
         await self._run_write(_do)
+
+    async def _change(self, session_id: str, column: str, value: Any) -> None:
+        """Set one *column* of one session, which must exist. *column* is ours, never input."""
+
+        async def _do(conn: aiosqlite.Connection) -> int:
+            cur = await conn.execute(
+                f"UPDATE sessions SET {column}=? WHERE id=?", (value, session_id)
+            )
+            changed = cur.rowcount
+            await cur.close()
+            return changed
+
+        if not await self._run_write(_do):
+            raise SessionNotFound(session_id)
+
+    async def rename(self, session_id: str, title: str) -> None:
+        await self._change(session_id, "title", (title or "").strip()[:_TITLE_MAX])
+
+    async def set_pinned(self, session_id: str, pinned: bool) -> None:
+        await self._change(session_id, "pinned", int(pinned))
 
     async def set_model_choice(self, session_id: str, choice: ModelChoice) -> None:
         model_ref, subagent_models, thinking = model_choice_columns(choice)
@@ -294,7 +324,7 @@ class SqliteSessionStore(BaseSqliteStore):
             cur = await conn.execute(
                 "SELECT id, thread_id, workspace, status, created_at, updated_at, "
                 "message_count, memory_files_count, db_row_bytes, task_preview, "
-                "schema_version, origin, title, model_ref, subagent_models, thinking FROM sessions WHERE id=?",
+                "schema_version, origin, title, model_ref, subagent_models, thinking, pinned FROM sessions WHERE id=?",
                 (session_id,),
             )
             row = await cur.fetchone()
@@ -311,6 +341,7 @@ class SqliteSessionStore(BaseSqliteStore):
         order_by: str = "updated_at",
         cursor: float | None = None,
         origin: str | None = None,
+        pinned: bool | None = None,
     ) -> list[Session]:
         await self._ensure_schema()
         if order_by not in ("updated_at", "created_at"):
@@ -318,7 +349,7 @@ class SqliteSessionStore(BaseSqliteStore):
         sql = (
             "SELECT id, thread_id, workspace, status, created_at, updated_at, "
             "message_count, memory_files_count, db_row_bytes, task_preview, "
-            "schema_version, origin, title, model_ref, subagent_models, thinking FROM sessions"
+            "schema_version, origin, title, model_ref, subagent_models, thinking, pinned FROM sessions"
         )
         clauses: list[str] = []
         params: tuple[Any, ...] = ()
@@ -331,6 +362,9 @@ class SqliteSessionStore(BaseSqliteStore):
         if cursor is not None:
             clauses.append(f"{order_by} < ?")
             params = (*params, float(cursor))
+        if pinned is not None:
+            clauses.append("pinned=?")
+            params = (*params, int(pinned))
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
         sql += f" ORDER BY {order_by} DESC LIMIT ?"
@@ -353,7 +387,7 @@ class SqliteSessionStore(BaseSqliteStore):
             cur = await conn.execute(
                 "SELECT id, thread_id, workspace, status, created_at, updated_at, "
                 "message_count, memory_files_count, db_row_bytes, task_preview, "
-                "schema_version, origin, title, model_ref, subagent_models, thinking FROM sessions "
+                "schema_version, origin, title, model_ref, subagent_models, thinking, pinned FROM sessions "
                 "WHERE id=? OR substr(id, 1, ?)=? "
                 "ORDER BY updated_at DESC LIMIT ?",
                 (base, len(prefix), prefix, int(limit)),
@@ -386,6 +420,7 @@ def _row_to_session(row: Any) -> Session:
         model_ref,
         subagent_models,
         thinking,
+        pinned,
     ) = row
     return Session(
         id=sid,
@@ -402,4 +437,5 @@ def _row_to_session(row: Any) -> Session:
         origin=origin,
         title=title,
         models=model_choice_from_columns(model_ref, subagent_models, thinking),
+        pinned=bool(pinned),
     )

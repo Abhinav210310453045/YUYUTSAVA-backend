@@ -72,6 +72,8 @@ export default function ArtifactModal({
   onOpenChat = null,
   // Replaces Copy and Download, for a record with its own set.
   actions = null,
+  // Sits after them, and on a link too.
+  extra = null,
 }) {
   const Block = attachment ? resolveBlock(attachment) : null
   return (
@@ -90,6 +92,7 @@ export default function ArtifactModal({
           )}
           {attachment?.kind !== 'link' &&
             (actions || <CopyAndSave attachment={attachment} cardId={cardId} />)}
+          {extra}
         </span>
       </DialogHead>
       {caption && <p className="art-modal__caption">{caption}</p>}

@@ -71,6 +71,14 @@ class SessionStore(Protocol):
 
     async def set_title_if_empty(self, session_id: str, title: str) -> None: ...
 
+    async def rename(self, session_id: str, title: str) -> None:
+        """Replace the conversation's title; :class:`SessionNotFound` when there is none."""
+        ...
+
+    async def set_pinned(self, session_id: str, pinned: bool) -> None:
+        """Pin or unpin the conversation; :class:`SessionNotFound` when there is none."""
+        ...
+
     async def set_model_choice(self, session_id: str, choice: ModelChoice) -> None:
         """Replace the conversation's model choice; :class:`SessionNotFound` when there is none."""
         ...

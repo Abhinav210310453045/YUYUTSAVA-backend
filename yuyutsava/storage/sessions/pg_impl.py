@@ -63,7 +63,7 @@ _SELECT_COLS = (
     "extract(epoch FROM created_at)::float8 AS created_at, "
     "extract(epoch FROM updated_at)::float8 AS updated_at, "
     "message_count, memory_files_count, db_row_bytes, task_preview, "
-    "schema_version, origin, title, model_ref, subagent_models, thinking"
+    "schema_version, origin, title, model_ref, subagent_models, thinking, pinned"
 )
 
 
@@ -164,6 +164,22 @@ class PgSessionStore:
                 "UPDATE sessions SET title = %s WHERE id = %s AND (title IS NULL OR title = '')",
                 (t, session_id),
             )
+
+    async def _change(self, session_id: str, column: str, value: Any) -> None:
+        """Set one *column* of one session, which must exist. *column* is ours, never input."""
+        await self._ensure_ready()
+        async with self._conn() as conn:
+            cur = await conn.execute(
+                f"UPDATE sessions SET {column} = %s WHERE id = %s", (value, session_id)
+            )
+            if not cur.rowcount:
+                raise SessionNotFound(session_id)
+
+    async def rename(self, session_id: str, title: str) -> None:
+        await self._change(session_id, "title", (title or "").strip()[:_TITLE_MAX])
+
+    async def set_pinned(self, session_id: str, pinned: bool) -> None:
+        await self._change(session_id, "pinned", pinned)
 
     async def set_model_choice(self, session_id: str, choice: ModelChoice) -> None:
         model_ref, subagent_models, thinking = model_choice_columns(choice)
@@ -266,6 +282,7 @@ class PgSessionStore:
         order_by: str = "updated_at",
         cursor: float | None = None,
         origin: str | None = None,
+        pinned: bool | None = None,
     ) -> list[Session]:
         await self._ensure_ready()
         if order_by not in ("updated_at", "created_at"):
@@ -283,6 +300,9 @@ class PgSessionStore:
             # Compares the raw TIMESTAMPTZ column, so the float cursor is cast.
             clauses.append(f"{order_by} < to_timestamp(%s)")
             params.append(float(cursor))
+        if pinned is not None:
+            clauses.append("pinned = %s")
+            params.append(pinned)
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
         sql += f" ORDER BY {order_by} DESC LIMIT %s"
@@ -329,6 +349,7 @@ def _row_to_session(row: Any) -> Session:
         model_ref,
         subagent_models,
         thinking,
+        pinned,
     ) = tuple(row)
     return Session(
         id=sid,
@@ -345,4 +366,5 @@ def _row_to_session(row: Any) -> Session:
         origin=origin,
         title=title or "",
         models=model_choice_from_columns(model_ref or "", subagent_models or "", thinking or ""),
+        pinned=bool(pinned),
     )

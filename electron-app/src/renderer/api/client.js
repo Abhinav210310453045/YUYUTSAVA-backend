@@ -62,7 +62,11 @@ export const listSessions = (workspace = null, limit = 50, cursor = null, origin
   return _json('GET', `/sessions?${qs}`)
 }
 export const getSession = (id) => _json('GET', `/sessions/${encodeURIComponent(id)}`)
+export const listPinnedSessions = (limit) => _json('GET', `/sessions?pinned=true&limit=${limit}`)
 export const deleteSession = (id) => _json('DELETE', `/sessions/${encodeURIComponent(id)}`)
+export const updateSession = (id, changes) =>
+  _json('PATCH', `/sessions/${encodeURIComponent(id)}`, changes)
+export const deleteArtifact = (id) => _json('DELETE', `/artifacts/${encodeURIComponent(id)}`)
 // Phase 6b: resume-history + replay. messages = ordered chat turns; a turn
 // with stored TTS carries its own audio_url (voice-store seq — do not rebuild
 // it from the row seq), served as a WAV for the ▶ replay.

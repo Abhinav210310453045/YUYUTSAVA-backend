@@ -41,3 +41,9 @@
 .msg-art__body[data-zoom='true'] {
   cursor: zoom-in;
 }
+
+.msg-art__gone {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--text-3);
+}

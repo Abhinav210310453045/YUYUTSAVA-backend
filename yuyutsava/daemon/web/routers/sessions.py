@@ -19,6 +19,7 @@ import logging
 import os
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
@@ -30,7 +31,7 @@ from yuyutsava.core.app_context import AppContext
 from yuyutsava.core.purge import purge_session
 from yuyutsava.core.tool_result import is_tool_error, tool_preview
 from yuyutsava.daemon.web.deps import get_feedback_store, get_session_store, get_visual_store
-from yuyutsava.daemon.web.schemas.session import SessionOut
+from yuyutsava.daemon.web.schemas.session import SessionOut, SessionPatch
 from yuyutsava.storage.sessions import (
     SessionNotFound,
 )
@@ -56,10 +57,11 @@ async def list_sessions(
     cursor: float | None = Query(
         None, description="updated_at of the last row of the previous page (keyset pagination)"
     ),
+    pinned: bool | None = Query(None, description="Only pinned conversations, or only others"),
     store=Depends(get_session_store),
 ) -> list[SessionOut]:
     ws = Path(workspace).resolve() if workspace else None
-    rows = await store.list(workspace=ws, origin=origin, limit=limit, cursor=cursor)
+    rows = await store.list(workspace=ws, origin=origin, limit=limit, cursor=cursor, pinned=pinned)
     return _with_live_state(request, [SessionOut.from_session(s) for s in rows])
 
 
@@ -281,6 +283,21 @@ def _attach_voice_clips(messages: list[dict], voice_rows: list, session_id: str)
                 break
 
 
+@router.patch("/sessions/{session_id}", response_model=SessionOut, summary="Rename or pin a chat")
+async def update_session(
+    session_id: str, body: SessionPatch, request: Request, store=Depends(get_session_store)
+) -> SessionOut:
+    try:
+        if body.title is not None:
+            await store.rename(session_id, body.title)
+        if body.pinned is not None:
+            await store.set_pinned(session_id, body.pinned)
+        session = await store.get(session_id)
+    except SessionNotFound as exc:
+        raise HTTPException(status_code=404, detail=f"no session with id {session_id!r}") from exc
+    return _with_live_state(request, [SessionOut.from_session(session)])[0]
+
+
 @router.get("/sessions/{session_id}/messages", summary="Conversation history for resume/replay")
 async def get_session_messages(
     session_id: str, request: Request, store=Depends(get_session_store), tools: bool = False
@@ -339,6 +356,18 @@ async def get_session_audio(
     return FileResponse(msg.audio_blob_path, media_type="audio/wav")
 
 
+async def _stop_turn(request: Request, sessions: Any, session_id: str) -> None:
+    """End any turn running on *session_id*, and wait until it has."""
+    manager = getattr(request.app.state, "conversation_manager", None)
+    if manager is None:
+        return
+    try:
+        session = await sessions.get(session_id)
+    except SessionNotFound:
+        return  # the purge answers for it
+    await manager.turns.cancel_and_wait(session.thread_id)
+
+
 @router.delete("/sessions/{session_id}", summary="Delete a session + all its data")
 async def delete_session(
     session_id: str,
@@ -354,8 +383,10 @@ async def delete_session(
     full teardown + atomicity model.
 
     Hands over the daemon's own stores, including its already-open events store
-    rather than letting the purge construct a second one per request.
+    rather than letting the purge construct a second one per request. A turn still
+    running on it stops first, or it would go on writing to what was just removed.
     """
+    await _stop_turn(request, sessions, session_id)
     ctx = AppContext(
         session_store=sessions,
         visual_store=visuals,

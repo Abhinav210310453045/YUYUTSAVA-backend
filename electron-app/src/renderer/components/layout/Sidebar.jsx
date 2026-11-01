@@ -28,6 +28,8 @@ export default function Sidebar({
   liveThreads,
   onNewChat,
   onOpenSession,
+  onChatDeleted,
+  onChatNamed,
 }) {
   const { activePanel, switchTab } = useNav()
   const { name } = useProfile()
@@ -62,6 +64,8 @@ export default function Sidebar({
         activeId={activePanel === 'chat' ? activeChatId : null}
         liveThreads={liveThreads}
         onOpen={onOpenSession}
+        onDeleted={onChatDeleted}
+        onActiveTitle={onChatNamed}
       />
       <div className="sidebar__me">
         <div className="sidebar__face" aria-hidden>
