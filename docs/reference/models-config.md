@@ -190,7 +190,7 @@ A model under a short name, with anything that should differ from the provider's
 | `region` | text | optional | Bedrock only: a region for this model instead of the provider's. |
 | `base_model` | text | optional | Bedrock and Azure only: the model behind id when id names an application inference profile (Bedrock) or a deployment (Azure) — what prices and limits are looked up by. |
 | `context_window` | whole number | optional | The input window in tokens, when the known one is wrong or unknown. |
-| `max_output` | whole number | optional | The most tokens one answer may have. |
+| `max_output` | whole number | optional | The most tokens one reply may have, thinking included. Left out, the model writes as much as it needs, up to its own limit. |
 | `thinking` | table | optional | For a thinking model: how many tokens it may think before answering. |
 | `price` | table | optional | Its price, when the provider's own is not known or not wanted. |
 
@@ -200,7 +200,7 @@ How many tokens a thinking model may spend before it answers.
 
 | Setting | Value | | Meaning |
 |---|---|---|---|
-| `budget` | whole number | required | Tokens it may think for, on top of the answer's own; 0 turns thinking off. |
+| `budget` | whole number | required | Tokens it may think for; 0 turns thinking off. |
 
 ### `price`
 

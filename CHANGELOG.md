@@ -203,6 +203,16 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   ignored, not rejected) and every keyword the watchers pass the SDK.
 
 ### Fixed
+- **Nothing caps a reply any more.** A cap of 16,384 tokens covered thinking, text
+  and tool calls together, and a tool call it cut off was thrown away whole, so an
+  agent writing a large artifact failed with nothing to show. Models now write up to
+  their own limit, and `max_output` in `models.toml` is the only cap. Claude still
+  states a number, because its API requires one.
+- **A reply past the limit is no longer blamed on thinking or run again unchanged.**
+  The notice says what happened, the agent is asked once to work in smaller pieces,
+  and one failed turn shows one explanation. Claude's and Bedrock's stop reasons are
+  now read as well.
+- **Bedrock no longer gives up on a call after 60 silent seconds.**
 - **A running background task looked empty until it finished.** Its log and progress
   events read a field the host only fills in when a run ends. They now read the live
   state, so steps appear as they happen.

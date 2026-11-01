@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import ClassVar
+from collections.abc import Mapping
+from typing import Any, ClassVar
 
 from langchain_core.language_models import BaseChatModel
 from pydantic import SecretStr
@@ -10,7 +11,7 @@ from pydantic import SecretStr
 from yuyutsava.llm.base import BuildOptions, Provider
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 from yuyutsava.llm.handle import Capability
-from yuyutsava.llm.providers.gemini import build_gemini
+from yuyutsava.llm.providers.gemini import OUTPUT_FIELD, build_gemini, gemini_output
 from yuyutsava.llm.providers.listing import get_json
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
 
@@ -25,6 +26,12 @@ class GoogleProvider(Provider):
     def build(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
         key = target.secret(target.connection.auth.key)
         return build_gemini(target, options, api_key=SecretStr(key))
+
+    def output_field(self, target: ModelTarget) -> str | None:
+        return OUTPUT_FIELD
+
+    def default_output(self, target: ModelTarget, profile: Mapping[str, Any] | None) -> int | None:
+        return gemini_output(profile)
 
     def discover(self, access: ProviderAccess) -> Discovery:
         """AI Studio's model list: the models that can generate, with their limits."""

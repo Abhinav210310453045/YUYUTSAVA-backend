@@ -43,7 +43,7 @@ OPENAI_BASE_URL = "https://api.openai.com/v1"
 OLLAMA_BASE_URL = "http://localhost:11434"
 
 #: Thinking tokens a thinking model may spend before it answers, unless its alias
-#: sets ``thinking.budget``; on top of the answer's own share.
+#: sets ``thinking.budget``.
 DEFAULT_THINKING_BUDGET = 8192
 
 
@@ -326,7 +326,7 @@ class Thinking(_Table):
     """How many tokens a thinking model may spend before it answers."""
 
     budget: NonNegativeInt = Field(
-        description="Tokens it may think for, on top of the answer's own; 0 turns thinking off."
+        description="Tokens it may think for; 0 turns thinking off."
     )
 
 
@@ -362,7 +362,11 @@ class ModelEntry(_Table):
     context_window: PositiveInt | None = Field(
         None, description="The input window in tokens, when the known one is wrong or unknown."
     )
-    max_output: PositiveInt | None = Field(None, description="The most tokens one answer may have.")
+    max_output: PositiveInt | None = Field(
+        None,
+        description="The most tokens one reply may have, thinking included. Left out, the model "
+        "writes as much as it needs, up to its own limit.",
+    )
     thinking: Thinking | None = Field(
         None, description="For a thinking model: how many tokens it may think before answering."
     )

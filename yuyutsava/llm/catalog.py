@@ -1,4 +1,4 @@
-"""What is known about a model before it is called: its context window.
+"""What is known about a model before it is called: its context window and output limit.
 
 The window is what the context budget steers under — when compaction triggers,
 what the context meter shows. For one model it is, first to last:
@@ -14,6 +14,8 @@ environment route that names no model family (``LLM_PROVIDER``).
 
 from __future__ import annotations
 
+import importlib
+import re
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -70,4 +72,45 @@ def context_window(target: ModelTarget, profile: Mapping[str, Any] | None = None
     return default_context_window(target.type)
 
 
-__all__ = ["FALLBACK_CONTEXT_WINDOW", "context_window", "default_context_window"]
+#: The most a Claude model LangChain does not list yet can write. Every model newer
+#: than its table takes at least this.
+_CLAUDE_OUTPUT = 64_000
+
+#: The part of a Claude window left above the point compaction fires at (0.7 by
+#: default). Claude counts input plus ``max_tokens`` against the window, so asking
+#: for more could refuse a request that fits.
+_CLAUDE_ROOM = 0.3
+
+#: A Claude id inside whatever a route wraps it in: ``us.anthropic.…-v1:0`` on
+#: Bedrock, ``…@20250929`` on Vertex.
+_CLAUDE_ID = re.compile(r"claude-[a-z0-9.-]+?(?=-v\d+(?::\d+)?$|@|$)")
+
+
+def _listed_claude_output(model: str) -> int | None:
+    """What LangChain's own table says *model* can write, on any route.
+
+    ``ChatAnthropicVertex`` carries no profile and Bedrock's misses dated ids, so
+    the table is read directly. Pinned by ``test_output_limit.py``.
+    """
+    found = _CLAUDE_ID.search(model)
+    if found is None:
+        return None
+    try:
+        profiles = importlib.import_module("langchain_anthropic.data._profiles")._PROFILES
+    except ImportError:
+        return None
+    limit = (profiles.get(found.group()) or {}).get("max_output_tokens")
+    return limit if isinstance(limit, int) and limit > 0 else None
+
+
+def claude_output_limit(model: str, window: int) -> int:
+    """The ``max_tokens`` to send for Claude *model*, whose API requires one."""
+    return min(_listed_claude_output(model) or _CLAUDE_OUTPUT, int(window * _CLAUDE_ROOM))
+
+
+__all__ = [
+    "FALLBACK_CONTEXT_WINDOW",
+    "claude_output_limit",
+    "context_window",
+    "default_context_window",
+]

@@ -28,11 +28,13 @@ from typing import Any
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, RemoveMessage
 
 from yuyutsava.conversation.repair import (
+    OUT_OF_ROOM,
     Cause,
     diagnose,
     internal_kwargs,
     is_internal,
     repair_orphan_tool_calls,
+    stop_reason_of,
 )
 from yuyutsava.core.streaming import StreamEvent
 
@@ -57,6 +59,19 @@ _NUDGE = (
     "(Automatic retry: your previous reply was empty.) Reply to my last message now, "
     "using the tool results above if there are any. If nothing is left to do, say so briefly."
 )
+
+#: What the only retry says when a reply went past the model's limit. Running the
+#: same call again writes the same reply and bills it again, so the input changes.
+_CUT_OFF_NUDGE = (
+    "(Automatic retry: your previous reply went past the most you can write at once, so "
+    "nothing from it was kept.) Do the work in smaller pieces: split a large file or "
+    "artifact across several shorter steps, and think briefly."
+)
+
+#: Thinking tokens that can explain a reply cut off at the model's limit. Tokens of
+#: a discarded tool call are not reported, so a cut-off call shows a small count,
+#: 164 to 376 in the seven failures of 2026-10-31, and that is no sign of thinking.
+_LONG_THINK = 4096
 
 
 @dataclass(frozen=True)
@@ -108,12 +123,6 @@ def repair_summary(found: Any, *, close_turn: bool = True) -> str:
     return ", ".join(parts[:-1]) + " and " + parts[-1]
 
 
-#: Finish reasons meaning "the model hit its output cap", as the SDKs spell them
-#: (Gemini ``MAX_TOKENS``, OpenAI-style ``length``), after normalising case and
-#: any ``FinishReason.`` enum prefix.
-_OUT_OF_ROOM = frozenset({"MAX_TOKENS", "LENGTH", "MAX_OUTPUT_TOKENS"})
-
-
 @dataclass(frozen=True)
 class EmptyReply:
     """What the model reported about a reply that carried no text and no call."""
@@ -125,8 +134,13 @@ class EmptyReply:
 
     @property
     def ran_out_of_room(self) -> bool:
-        """The model used its whole output cap — typically all of it thinking."""
-        return self.finish_reason in _OUT_OF_ROOM
+        """The reply went past the model's limit, and nothing of it came back."""
+        return self.finish_reason in OUT_OF_ROOM
+
+    @property
+    def spent_thinking(self) -> bool:
+        """Thinking is what used the limit up, rather than the reply itself."""
+        return self.ran_out_of_room and self.thinking_tokens >= _LONG_THINK
 
     def describe(self) -> str:
         reason = self.finish_reason or "unknown"
@@ -147,22 +161,12 @@ def _token(usage: Any, *path: str) -> int:
         return 0
 
 
-def _normalise_reason(raw: str) -> str:
-    """``MAX_TOKENS`` from any SDK spelling.
-
-    A streamed reply's metadata merges the chunks' reasons by concatenation, so
-    Vertex reports ``FINISH_REASON_UNSPECIFIEDFINISH_REASON_UNSPECIFIEDMAX_TOKENS``;
-    an enum renders as ``FinishReason.MAX_TOKENS``.
-    """
-    return raw.rsplit(".", 1)[-1].upper().replace("FINISH_REASON_UNSPECIFIED", "")
-
-
 def describe_empty_reply(messages: Any) -> EmptyReply | None:
     """What the latest empty reply in *messages* reported, or ``None`` if there is none.
 
     Read before the repair removes the message: it is the only record of why
-    the model said nothing (``finish_reason`` is logged nowhere else, and the
-    usage row counts visible output only).
+    the model said nothing (the reason is logged nowhere else, and the usage row
+    leaves out the tokens of a tool call the limit cut off).
     """
     empty = set(diagnose(messages).empty_assistant)
     reply = next(
@@ -171,10 +175,9 @@ def describe_empty_reply(messages: Any) -> EmptyReply | None:
     )
     if reply is None:
         return None
-    raw = str((getattr(reply, "response_metadata", None) or {}).get("finish_reason") or "")
     usage = getattr(reply, "usage_metadata", None) or {}
     return EmptyReply(
-        finish_reason=_normalise_reason(raw),
+        finish_reason=stop_reason_of(reply),
         input_tokens=_token(usage, "input_tokens"),
         output_tokens=_token(usage, "output_tokens"),
         thinking_tokens=_token(usage, "output_token_details", "reasoning"),
@@ -267,11 +270,13 @@ async def recover_empty_turn(
 ) -> tuple[str, int]:
     """A turn produced nothing. Try to fix it, and never stay silent.
 
-    The failure this exists for: a thinking model spends its whole output cap
-    thinking over a large tool result and stops with no text and no call — and,
-    at a low temperature, does the same again on the same history.
+    Two failures end here: a reply past the model's limit, which comes back with
+    no text and no call because a cut-off call is discarded whole; and a model that
+    says nothing, which at a low temperature does the same again on the same history.
 
-    An escalating ladder, each rung only when the one before came back empty:
+    A reply past the limit goes straight to a nudge to work in smaller pieces:
+    a re-run would write the same reply and bill it again. Anything else climbs a
+    ladder, each rung only when the one before came back empty:
 
     1. **Re-run the model** on the same history: the empty reply is removed and
        the repair is written as the tools node, so the graph's next step is the
@@ -300,8 +305,10 @@ async def recover_empty_turn(
     )
     await notice(on_event, "warning", _retrying_text(facts, found))
 
-    nudge = _nudge()
-    for rung, retry_input in (("re-run", None), ("nudge", nudge)):
+    cut_off = facts is not None and facts.ran_out_of_room
+    nudge = _nudge(_CUT_OFF_NUDGE if cut_off else _NUDGE)
+    rungs = (("nudge", nudge),) if cut_off else (("re-run", None), ("nudge", nudge))
+    for rung, retry_input in rungs:
         try:
             final, taken = await drive(retry_input, None)
             steps += taken
@@ -329,10 +336,7 @@ async def recover_empty_turn(
     await notice(
         on_event, "error", _gave_up_text(facts), code=EMPTY_TURN, actions=(RETRY, NEW_CHAT)
     )
-    logger.warning(
-        "empty turn on thread=%s (re-run and nudge both empty) — surfaced to the user",
-        thread_id,
-    )
+    logger.warning("empty turn on thread=%s (retries empty) — surfaced to the user", thread_id)
     return "", steps
 
 
@@ -347,18 +351,18 @@ async def _remove(agent: Any, thread_id: str, message_id: str | None) -> None:
         logger.debug("removing the retry nudge failed", exc_info=True)
 
 
-def _nudge() -> HumanMessage:
+def _nudge(text: str) -> HumanMessage:
     return HumanMessage(
-        content=_NUDGE, id=str(uuid.uuid4()), additional_kwargs=internal_kwargs("retry_nudge")
+        content=text, id=str(uuid.uuid4()), additional_kwargs=internal_kwargs("retry_nudge")
     )
 
 
 def _retrying_text(facts: EmptyReply | None, found: Any) -> str:
-    why = (
-        "The model used its whole output budget thinking and returned nothing"
-        if facts is not None and facts.ran_out_of_room
-        else "The model returned an empty reply"
-    )
+    why = "The model returned an empty reply"
+    if facts is not None and facts.spent_thinking:
+        why = "The model reached the most it can write in one go while thinking, so no reply came"
+    elif facts is not None and facts.ran_out_of_room:
+        why = "The model's reply went past the most it can write in one go, so none of it came"
     extra = [
         part
         for part, n in (
@@ -368,20 +372,23 @@ def _retrying_text(facts: EmptyReply | None, found: Any) -> str:
         if n
     ]
     repaired = f" (also repaired: {', '.join(extra)})" if extra else ""
+    if facts is not None and facts.ran_out_of_room:
+        return f"{why}{repaired}. Asking it to work in smaller pieces."
     return f"{why}{repaired}. Retrying."
 
 
 def _gave_up_text(facts: EmptyReply | None) -> str:
-    why = (
-        "it kept using its whole output budget thinking"
-        if facts is not None and facts.ran_out_of_room
-        else "it kept replying with nothing — no text and no tool call"
-    )
-    # No "try /new": the app has no slash commands. The actions say what can be
-    # done, and each surface offers them its own way.
+    # No "try /new": the actions say what can be done, and each surface offers them
+    # its own way.
+    kept = "Your message is still in this conversation."
+    if facts is not None and facts.ran_out_of_room:
+        return (
+            "The model could not answer: its reply was too long for it to write in one go, "
+            f"even in smaller pieces. {kept}"
+        )
     return (
-        f"The model could not answer: {why}, on a re-run and after a nudge. "
-        "Your message is still in this conversation."
+        "The model could not answer: it kept replying with nothing — no text and no tool "
+        f"call, on a re-run and after a nudge. {kept}"
     )
 
 

@@ -1,10 +1,10 @@
 """The Gemini chat classes still take the kwargs that bound a reply.
 
-`providers/gemini_budget` passes ``max_output_tokens`` and ``thinking_budget``
-to ``ChatVertexAI`` / ``ChatGoogleGenerativeAI``. If an SDK release renamed
-either, the kwarg would be dropped without an error, and thinking would once
-more eat the answer's share — empty replies again (`R-BUG-23`). A provider
-whose optional extra is not installed is skipped.
+`providers/gemini` sets ``max_output_tokens`` and ``thinking_budget`` on
+``ChatVertexAI`` / ``ChatGoogleGenerativeAI``. If an SDK release renamed either,
+the setting would be dropped without an error, and a reply could stop at the
+SDK's default — empty replies again (`R-BUG-23`). A provider whose optional extra
+is not installed is skipped.
 """
 
 from __future__ import annotations

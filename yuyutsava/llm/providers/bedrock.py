@@ -21,12 +21,14 @@ on the alias, so nothing is looked up at construction.
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, ClassVar
 
 from langchain_core.language_models import BaseChatModel
 
-from yuyutsava.llm.base import ANSWER_TOKENS, BuildOptions, Provider, require
+from yuyutsava.llm.base import BuildOptions, Provider, require
+from yuyutsava.llm.catalog import claude_output_limit, context_window
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 from yuyutsava.llm.handle import Capability
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
@@ -35,6 +37,11 @@ _INSTALL = "'yuyutsava[bedrock]'"
 
 #: Availability lookups made at once while listing: one per model, so they run in parallel.
 _AVAILABILITY_WORKERS = 8
+
+#: How long a model call may stay silent. botocore's default of 60 seconds ends a
+#: long reply: background runs do not stream, and ``ChatBedrockConverse`` ignores
+#: its own ``timeout`` when handed a client, so it is set on the client.
+_READ_TIMEOUT_SEC = 3600
 
 
 def region_of(target: ProviderAccess) -> str:
@@ -75,9 +82,10 @@ def _isolated_session() -> Any:
 def aws_clients(target: ProviderAccess) -> tuple[Any, Any]:
     """``(bedrock-runtime, bedrock)`` clients logged in as the provider's login says."""
     boto3 = require("boto3", provider="Bedrock", install=_INSTALL)
+    botocore_config = require("botocore.config", provider="Bedrock", install=_INSTALL)
     auth = target.connection.auth
     region = region_of(target)
-    config = None
+    config = botocore_config.Config(read_timeout=_READ_TIMEOUT_SEC)
     if auth.method == "aws_default_chain":
         session = boto3.Session(region_name=region)
     elif auth.method == "aws_profile":
@@ -92,14 +100,13 @@ def aws_clients(target: ProviderAccess) -> tuple[Any, Any]:
         )
     else:  # bedrock_api_key
         tokens = require("botocore.tokens", provider="Bedrock", install=_INSTALL)
-        botocore_config = require("botocore.config", provider="Bedrock", install=_INSTALL)
         isolated = _isolated_session()
         isolated.register_component(
             "token_provider",
             tokens.TokenProviderChain(providers=[_StaticToken(target.secret(auth.key))]),
         )
         session = boto3.Session(botocore_session=isolated, region_name=region)
-        config = botocore_config.Config(auth_scheme_preference="httpBearerAuth")
+        config = config.merge(botocore_config.Config(auth_scheme_preference="httpBearerAuth"))
     runtime = session.client("bedrock-runtime", region_name=region, config=config)
     control = session.client("bedrock", region_name=region, config=config)
     return runtime, control
@@ -119,6 +126,13 @@ class BedrockProvider(Provider):
             return self.capabilities | {Capability.CACHE_CONTROL_KWARG}
         return self.capabilities
 
+    def default_output(self, target: ModelTarget, profile: Mapping[str, Any] | None) -> int | None:
+        """Claude takes the most it can write; the rest default to their own limit."""
+        name = self.model_name(target)
+        if "anthropic.claude" in name:
+            return claude_output_limit(name, context_window(target, profile))
+        return None
+
     def build(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
         mod = require("langchain_aws", provider="Bedrock", install=_INSTALL)
         runtime, control = aws_clients(target)
@@ -129,7 +143,6 @@ class BedrockProvider(Provider):
             client=runtime,
             bedrock_client=control,
             temperature=options.temperature,
-            max_tokens=ANSWER_TOKENS,
             **({"base_model": base_model} if base_model else {}),
         )
 

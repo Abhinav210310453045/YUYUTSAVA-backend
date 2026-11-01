@@ -1,11 +1,15 @@
 """An empty reply is described before the repair removes it.
 
 `R-BUG-23`. The empty replies that wedged the user's conversations could only be
-guessed at: ``finish_reason`` was logged nowhere, the repair deleted the empty
-message from the checkpoint, and the usage row counts visible output only. Now
-the reply is read first and one line says why it was empty — "the model thought
-through its whole output cap" (MAX_TOKENS) reads differently from a safety stop
-or a genuine STOP with nothing to say.
+guessed at: ``finish_reason`` was logged nowhere, and the repair deleted the empty
+message from the checkpoint. Now the reply is read first and one line says why it
+was empty: a reply past the model's limit (MAX_TOKENS) reads differently from a
+safety stop or a genuine STOP with nothing to say.
+
+And what it says must be true. On 2026-10-31 every failure said the model "used
+its whole output budget thinking", when it was writing a large artifact: a tool
+call the limit cuts off is discarded whole and its tokens are not reported, so
+the reply showed 164 to 376 thinking tokens against a cap of 16,384.
 """
 
 from __future__ import annotations
@@ -15,7 +19,14 @@ import unittest
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from yuyutsava.conversation.recovery import EmptyReply, describe_empty_reply, recover_empty_turn
+from yuyutsava.conversation.recovery import (
+    _CUT_OFF_NUDGE,
+    _NUDGE,
+    EmptyReply,
+    describe_empty_reply,
+    recover_empty_turn,
+)
+from yuyutsava.conversation.repair import diagnose, stop_reason_of
 
 
 def _empty(finish: object, *, out: int = 0, thinking: int = 4096, inp: int = 97255) -> AIMessage:
@@ -108,6 +119,95 @@ class TheRecoveryLogsIt(unittest.TestCase):
         line = next(r for r in logs.output if "empty reply" in r)
         self.assertIn("thread=t1", line)
         self.assertIn("MAX_TOKENS", line)
+
+
+class EveryProviderSaysItsOwnWay(unittest.TestCase):
+    def test_all_of_them_read_as_out_of_room(self) -> None:
+        for metadata in (
+            {"finish_reason": "MAX_TOKENS"},  # Gemini
+            {"finish_reason": "length"},  # OpenAI-compatible
+            {"stop_reason": "max_tokens"},  # Claude
+            {"stopReason": "max_tokens"},  # Bedrock
+            {"incomplete_details": {"reason": "max_output_tokens"}},  # the Responses API
+        ):
+            with self.subTest(metadata=metadata):
+                reply = AIMessage(content="", id="ai-empty", response_metadata=metadata)
+                self.assertTrue(describe_empty_reply(_history(reply)).ran_out_of_room)
+
+    def test_a_tool_call_the_limit_cut_off_counts_as_empty(self) -> None:
+        cut = AIMessage(
+            content="",
+            id="ai-cut",
+            response_metadata={"stop_reason": "max_tokens"},
+            invalid_tool_calls=[{"name": "artifact_create", "args": '{"a', "id": "c1", "error": ""}],
+        )
+        self.assertIn("ai-cut", diagnose(_history(cut)).empty_assistant)
+
+    def test_a_malformed_call_the_limit_did_not_cut_is_kept(self) -> None:
+        malformed = AIMessage(
+            content="",
+            id="ai-bad",
+            response_metadata={"stop_reason": "tool_use"},
+            invalid_tool_calls=[{"name": "t", "args": "{", "id": "c1", "error": ""}],
+        )
+        self.assertEqual(stop_reason_of(malformed), "TOOL_USE")
+        self.assertNotIn("ai-bad", diagnose(_history(malformed)).empty_assistant)
+
+
+class _Ladder:
+    """Runs recovery on *reply*: records each retry's input and every notice."""
+
+    def __init__(self, reply: AIMessage, *answers: str) -> None:
+        self.inputs: list[object] = []
+        self.notices: list[str] = []
+        self._answers = list(answers)
+        self.result = asyncio.run(
+            recover_empty_turn(_Agent(_history(reply)), "t1", self._heard, self._drive)
+        )
+
+    def _heard(self, event) -> None:
+        self.notices.append(event.data["text"])
+
+    async def _drive(self, task, resume):
+        self.inputs.append(task)
+        return (self._answers.pop(0) if self._answers else ""), 1
+
+
+class AReplyPastTheLimit(unittest.TestCase):
+    def test_is_not_run_again_unchanged(self) -> None:
+        """Seven identical re-runs is what the 2026-10-31 failure was."""
+        ladder = _Ladder(_empty("MAX_TOKENS", thinking=179))
+        self.assertEqual(len(ladder.inputs), 1)
+        self.assertEqual(ladder.inputs[0].content, _CUT_OFF_NUDGE)
+
+    def test_a_small_thinking_count_is_not_blamed_on_thinking(self) -> None:
+        for text in _Ladder(_empty("MAX_TOKENS", thinking=179)).notices:
+            self.assertNotIn("thinking", text)
+            self.assertNotIn("budget", text)
+
+    def test_a_long_think_is(self) -> None:
+        ladder = _Ladder(_empty("MAX_TOKENS", thinking=15_731), "answered")
+        self.assertIn("while thinking", ladder.notices[0])
+
+    def test_it_says_what_happened_and_what_happens_next(self) -> None:
+        ladder = _Ladder(_empty("MAX_TOKENS", thinking=179), "answered")
+        self.assertEqual(ladder.result[0], "answered")
+        self.assertIn("smaller pieces", ladder.notices[0])
+        self.assertEqual(len(ladder.notices), 1)
+
+    def test_giving_up_tells_the_truth_once(self) -> None:
+        ladder = _Ladder(_empty("MAX_TOKENS", thinking=179))
+        self.assertEqual(ladder.result[0], "")
+        self.assertIn("too long", ladder.notices[-1])
+        self.assertNotIn("budget", ladder.notices[-1])
+
+
+class ANothingReply(unittest.TestCase):
+    def test_still_climbs_the_whole_ladder(self) -> None:
+        ladder = _Ladder(_empty("STOP"))
+        self.assertEqual(len(ladder.inputs), 2)
+        self.assertIsNone(ladder.inputs[0])
+        self.assertEqual(ladder.inputs[1].content, _NUDGE)
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ from typing import NamedTuple
 
 from langchain_core.language_models import BaseChatModel
 
-from yuyutsava.llm.base import BuildOptions
+from yuyutsava.llm.base import BuildOptions, Provider
 from yuyutsava.llm.catalog import context_window
 from yuyutsava.llm.handle import Capability, ModelHandle
 from yuyutsava.llm.providers.registry import provider_for
@@ -122,6 +122,19 @@ def provider_of(model: BaseChatModel | object) -> str:
     return identity.provider if identity is not None else ""
 
 
+def _limit_output(provider: Provider, target: ModelTarget, model: BaseChatModel) -> None:
+    """State *model*'s output limit, if it has one to state.
+
+    After the build, because a model's limit is on its ``.profile``, which exists
+    only once it is built. Every SDK reads the field when it makes a request
+    (``test_output_limit.py``, real request builders).
+    """
+    field = provider.output_field(target)
+    limit = provider.output_limit(target, getattr(model, "profile", None))
+    if field is not None and limit is not None:
+        setattr(model, field, limit)
+
+
 def model_handle(
     target: ModelTarget,
     *,
@@ -137,6 +150,7 @@ def model_handle(
     provider = provider_for(target)
     options = BuildOptions(temperature=temperature, disable_reasoning=disable_reasoning)
     model = provider.build(target, options)
+    _limit_output(provider, target, model)
     identity = _Identity(
         name=provider.model_name(target),
         provider=provider.provider_name(target),

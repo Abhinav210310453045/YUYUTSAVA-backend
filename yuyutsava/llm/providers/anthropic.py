@@ -6,12 +6,14 @@ not here.
 
 from __future__ import annotations
 
-from typing import ClassVar
+from collections.abc import Mapping
+from typing import Any, ClassVar
 
 from langchain_core.language_models import BaseChatModel
 from pydantic import SecretStr
 
-from yuyutsava.llm.base import ANSWER_TOKENS, BuildOptions, Provider, require
+from yuyutsava.llm.base import BuildOptions, Provider, require
+from yuyutsava.llm.catalog import claude_output_limit, context_window
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 from yuyutsava.llm.providers.listing import get_json
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
@@ -29,8 +31,11 @@ class AnthropicProvider(Provider):
             api_key=SecretStr(target.secret(target.connection.auth.key)),
             model_name=target.model,
             temperature=options.temperature,
-            max_tokens_to_sample=ANSWER_TOKENS,
         )
+
+    def default_output(self, target: ModelTarget, profile: Mapping[str, Any] | None) -> int:
+        """Anthropic's API requires a limit, so Claude gets the most it can write."""
+        return claude_output_limit(target.model, context_window(target, profile))
 
     def discover(self, access: ProviderAccess) -> Discovery:
         """Anthropic's ``/v1/models``: each model's window and output cap."""

@@ -175,6 +175,33 @@ _TURN_CLOSER = {
 }
 
 
+#: Why a reply stopped, meaning "the model hit its output limit", as the SDKs spell
+#: it (Gemini and Claude ``max_tokens``, OpenAI-style ``length``), normalised by
+#: :func:`stop_reason_of`.
+OUT_OF_ROOM = frozenset({"MAX_TOKENS", "LENGTH", "MAX_OUTPUT_TOKENS"})
+
+
+def stop_reason_of(message: Any) -> str:
+    """Why *message* stopped, in one spelling for every provider: ``MAX_TOKENS``.
+
+    Gemini and OpenAI say ``finish_reason``, Claude ``stop_reason``, Bedrock
+    ``stopReason``, and the Responses API ``incomplete_details.reason``. A streamed
+    reply's metadata merges the chunks' reasons by concatenation, so Vertex reports
+    ``FINISH_REASON_UNSPECIFIEDFINISH_REASON_UNSPECIFIEDMAX_TOKENS``; an enum
+    renders as ``FinishReason.MAX_TOKENS``.
+    """
+    metadata = getattr(message, "response_metadata", None) or {}
+    incomplete = metadata.get("incomplete_details") or {}
+    raw = (
+        metadata.get("finish_reason")
+        or metadata.get("stop_reason")
+        or metadata.get("stopReason")
+        or (incomplete.get("reason") if isinstance(incomplete, dict) else None)
+        or ""
+    )
+    return str(raw).rsplit(".", 1)[-1].upper().replace("FINISH_REASON_UNSPECIFIED", "")
+
+
 def _text_of(msg: Any) -> str:
     """Message text, whether content is a string or a block list.
 
@@ -260,10 +287,13 @@ def diagnose(messages: Any) -> Findings:
             if cid and cid not in answered:
                 dangling.append((cid, _call_field(call, "name") or "tool"))
         # An assistant message with no text and no call says nothing and is
-        # known to make Vertex reject the next request outright.
+        # known to make Vertex reject the next request outright. A malformed call
+        # is an attempt worth keeping, unless the output limit cut it off: then
+        # all that is left of it is half its arguments.
+        malformed = bool(getattr(m, "invalid_tool_calls", None) or ())
         if (
             not calls
-            and not (getattr(m, "invalid_tool_calls", None) or ())
+            and (not malformed or stop_reason_of(m) in OUT_OF_ROOM)
             and not _text_of(m).strip()
             and getattr(m, "id", None)
         ):

@@ -21,9 +21,10 @@ from __future__ import annotations
 
 import importlib
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass
 from types import ModuleType
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from langchain_core.language_models import BaseChatModel
 
@@ -33,13 +34,6 @@ from yuyutsava.llm.pricing import Price
 
 if TYPE_CHECKING:
     from yuyutsava.llm.target import ModelTarget, ProviderAccess
-
-#: What every provider lets the model write for one reply — the answer or tool
-#: call itself. A model that thinks gets its thinking budget *on top* of this (see
-#: ``providers/gemini_budget``), so a long think can never leave the answer
-#: without room.
-ANSWER_TOKENS = 8192
-
 
 @dataclass(frozen=True)
 class BuildOptions:
@@ -103,6 +97,26 @@ class Provider(ABC):
         """Which provider this is, for the handle, usage rows and logs: its type."""
         return target.type
 
+    def output_field(self, target: ModelTarget) -> str | None:
+        """The SDK field that bounds one reply, or ``None`` when the SDK honours none."""
+        return "max_tokens"
+
+    def output_limit(self, target: ModelTarget, profile: Mapping[str, Any] | None) -> int | None:
+        """The most one reply of *target*'s model may hold; ``None`` sends no limit.
+
+        No limit is ours to choose: a model writes as much as it needs, up to what
+        it can. The owner's ``max_output`` is the only cap, and otherwise only a
+        provider that cannot go without a number states one. *profile* is the built
+        model's ``.profile``.
+        """
+        if target.entry is not None and target.entry.max_output:
+            return target.entry.max_output
+        return self.default_output(target, profile)
+
+    def default_output(self, target: ModelTarget, profile: Mapping[str, Any] | None) -> int | None:
+        """The limit to state when the owner set none: by default, none at all."""
+        return None
+
     def discover(self, access: ProviderAccess) -> Discovery:
         """The models *access* can use, and whether each one can be called now.
 
@@ -125,4 +139,4 @@ class Provider(ABC):
         return None
 
 
-__all__ = ["ANSWER_TOKENS", "BuildOptions", "Provider", "require"]
+__all__ = ["BuildOptions", "Provider", "require"]

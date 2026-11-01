@@ -64,7 +64,7 @@ SETTING_EXAMPLES: dict[str, str] = {
     "input": "price = { input = 0.30, output = 2.50 }   # US dollars per million tokens",
     "output": "price = { input = 0.30, output = 2.50 }   # US dollars per million tokens",
     "context_window": "context_window = 1000000",
-    "max_output": "max_output = 8192",
+    "max_output": "max_output = 32000",
     "family": 'family = "anthropic"   # Vertex only: gemini, anthropic or maas',
     "require_user_presence": "require_user_presence = true",
 }

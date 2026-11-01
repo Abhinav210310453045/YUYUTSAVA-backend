@@ -18,7 +18,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_openai import AzureChatOpenAI
 from pydantic import SecretStr
 
-from yuyutsava.llm.base import ANSWER_TOKENS, BuildOptions, Provider
+from yuyutsava.llm.base import BuildOptions, Provider
 from yuyutsava.llm.discovery import Discovery
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
 
@@ -34,7 +34,6 @@ class AzureOpenAIProvider(Provider):
             azure_deployment=target.model,
             api_version=connection.api_version,
             temperature=options.temperature,
-            max_tokens=ANSWER_TOKENS,
         )
 
     def discover(self, access: ProviderAccess) -> Discovery:

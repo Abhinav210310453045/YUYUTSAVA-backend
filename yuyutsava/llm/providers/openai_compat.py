@@ -12,13 +12,14 @@ OpenRouter for a model's live price.
 from __future__ import annotations
 
 import logging
-from typing import ClassVar
+from collections.abc import Mapping
+from typing import Any, ClassVar
 
 from langchain_core.language_models import BaseChatModel
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
-from yuyutsava.llm.base import ANSWER_TOKENS, BuildOptions, Provider
+from yuyutsava.llm.base import BuildOptions, Provider
 from yuyutsava.llm.config.messages import type_label
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 from yuyutsava.llm.handle import Capability
@@ -32,6 +33,10 @@ logger = logging.getLogger(__name__)
 _NO_KEY = "ollama"
 
 _PER_MILLION = 1_000_000
+
+#: Groq's server default is 1,024 tokens, which a reasoning model can spend before
+#: it says anything; every other host defaults to the model's own limit.
+_GROQ_OUTPUT = 8192
 
 _NO_OLLAMA_CHAT_MODEL = (
     "Ollama is running but has no model that can chat — pull one, e.g. `ollama pull llama3.2`"
@@ -92,10 +97,13 @@ class OpenAICompatibleProvider(Provider):
             base_url=base_url_of(target),
             model=target.model,
             temperature=options.temperature,
-            max_completion_tokens=ANSWER_TOKENS,
             **({"default_headers": headers} if headers else {}),
             **({"extra_body": extra_body} if extra_body else {}),
         )
+
+    def default_output(self, target: ModelTarget, profile: Mapping[str, Any] | None) -> int | None:
+        """Nothing, so the host's own limit applies, except on Groq."""
+        return _GROQ_OUTPUT if target.type == "groq" else None
 
     def discover(self, access: ProviderAccess) -> Discovery:
         """The host's model list: ``/models``, or Ollama's ``/api/tags``."""

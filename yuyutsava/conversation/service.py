@@ -261,6 +261,7 @@ class ConversationService:
                 keep_full_payloads=keep_full_payloads,
                 modality=modality,
                 resume_value=resume,
+                recovering=True,
             ):
                 if ev.kind == "final":
                     final_text = ev.data.get("text", "") or final_text

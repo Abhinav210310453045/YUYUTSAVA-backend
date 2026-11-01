@@ -382,15 +382,20 @@ def _message_events(m: Any, *, keep_full_payloads: bool) -> list[StreamEvent]:
 
 
 def _empty_turn_notice(
-    final_text: str, steps_last_pass: int, recursion_limit: int
+    final_text: str, steps_last_pass: int, recursion_limit: int, *, recovering: bool = False
 ) -> StreamEvent | None:
     """A notice when a turn ends without assistant text; ``None`` otherwise.
 
     These are notices, not logs. As logs the app dropped them — it attaches a
     log to the streaming bubble, and a turn that streamed nothing has no bubble
     — so consecutive dead turns reached the user as silence.
+
+    *recovering* says a caller will retry and tell the user how that went, which
+    says more than this could: one failed turn showed this line three times.
     """
     if final_text:
+        return None
+    if recovering and steps_last_pass:
         return None
     if steps_last_pass == 0:
         return StreamEvent(
@@ -425,6 +430,7 @@ async def astream_agent_iter(
     resume: bool = False,
     resume_value: Any | None = None,
     modality: str = "text",
+    recovering: bool = False,
 ):
     """Async generator that yields ``StreamEvent``s instead of printing them.
 
@@ -494,7 +500,7 @@ async def astream_agent_iter(
             yield StreamEvent("log", {"text": f"ask_handler raised: {item}; rejecting"})
 
     final_text = last_assistant_text(final_messages)
-    notice = _empty_turn_notice(final_text, steps_last_pass, recursion_limit)
+    notice = _empty_turn_notice(final_text, steps_last_pass, recursion_limit, recovering=recovering)
     if notice is not None:
         yield notice
     yield StreamEvent("final", {"text": final_text})

@@ -26,7 +26,7 @@ import functools
 import os
 import threading
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, ClassVar
@@ -34,10 +34,11 @@ from typing import Any, ClassVar
 import httpx
 from langchain_core.language_models import BaseChatModel
 
-from yuyutsava.llm.base import ANSWER_TOKENS, BuildOptions, Provider, require
+from yuyutsava.llm.base import BuildOptions, Provider, require
+from yuyutsava.llm.catalog import claude_output_limit, context_window
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 from yuyutsava.llm.handle import Capability
-from yuyutsava.llm.providers.gemini import build_gemini
+from yuyutsava.llm.providers.gemini import OUTPUT_FIELD, build_gemini, gemini_output
 from yuyutsava.llm.providers.listing import LISTING_TIMEOUT_SECONDS, Listing, get_json
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
 
@@ -190,6 +191,15 @@ class VertexProvider(Provider):
             credentials=google_credentials(target),
         )
 
+    def output_field(self, target: ModelTarget) -> str | None:
+        return "max_tokens" if target.family == "maas" else OUTPUT_FIELD
+
+    def default_output(self, target: ModelTarget, profile: Mapping[str, Any] | None) -> int | None:
+        """Claude's API requires a limit and its SDK falls back to 4,096 on a dated id."""
+        if target.family == "anthropic":
+            return claude_output_limit(target.model, context_window(target, profile))
+        return gemini_output(profile) if target.family == "gemini" else None
+
     def _claude(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
         garden = require(
             "langchain_google_vertexai.model_garden", provider="Claude on Vertex", install=_INSTALL
@@ -200,9 +210,6 @@ class VertexProvider(Provider):
             location=location_of(target),
             credentials=google_credentials(target),
             temperature=options.temperature,
-            # Explicit: the SDK's default comes from a profile lookup that misses
-            # dated ids (claude-…@2025…) and falls back to 4096.
-            max_output_tokens=ANSWER_TOKENS,
         )
 
     def _open_model(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
@@ -214,7 +221,6 @@ class VertexProvider(Provider):
             base_url=maas_endpoint(target.connection.project, location_of(target)),
             api_key=token_source(google_credentials(target)),
             temperature=options.temperature,
-            max_completion_tokens=ANSWER_TOKENS,
         )
 
     def discover(self, access: ProviderAccess) -> Discovery:
