@@ -668,9 +668,8 @@ flowchart TD
 
 ### 8.1 Triage
 
-`agents/triage/agent.py` is a **single-shot classifier** — reasoning is *disabled*
-(`disable_reasoning=True`) because thinking models otherwise spend the token budget on
-reasoning and truncate the decision JSON. It emits a `TriageDecision`
+`agents/triage/agent.py` is a **single-shot classifier** — thinking is *off*
+(`thinking=ThinkingLevel.OFF`), because it would only slow a decision this small. It emits a `TriageDecision`
 (`drop`/`log`/`propose`, a subagent hint, a proposed instruction, an urgency, and a
 self-scored complexity 1–5). Each event is handled in its own asyncio task so a slow
 human decision on one proposal can't stall classification of the next; a semaphore
@@ -1395,10 +1394,10 @@ Azure model** — `AzureChatOpenAI` is built from `azure_deployment` and leaves
 `model_name` at `None`, so Azure usage rows recorded a blank model and nothing
 failed.
 
-Only capabilities with a real call site are declared: `REASONING_TOGGLE` (only the
-OpenAI-compatible provider honours `disable_reasoning`; the other seven accept and
-ignore it) and `LOOP_AFFINE` (both Gemini SDKs bind an async client to the first
-event loop that drives them — see `quirks/loop_affinity.py`).
+Only capabilities with a real call site are declared, such as `LOOP_AFFINE` (both
+Gemini SDKs bind an async client to the first event loop that drives them — see
+`quirks/loop_affinity.py`). What a model does about thinking is not a capability: the
+handle carries its `Style` from `llm/thinking/`, which says what each level means on it.
 
 ### 17.5 Cost accounting
 

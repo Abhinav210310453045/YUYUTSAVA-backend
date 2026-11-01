@@ -72,7 +72,7 @@ type = "ollama"
 [models.flash]                      # a short name for a model, and its own settings
 provider = "google"
 id       = "gemini-3.5-flash"
-thinking = { budget = 8192 }
+thinking = { level = "high" }
 ```
 
 - **`[providers.<name>]`** — a place models come from. The name is yours
@@ -80,7 +80,7 @@ thinking = { budget = 8192 }
 - **A model** is named either by an alias from `[models]` (`flash`) or as
   `<provider>/<model id>` (`local/llama3.2:3b`). The full form needs no
   `[models]` entry; an alias exists to give a model a short name or its own
-  settings — a location, a context window, a thinking budget, a price.
+  settings — a location, a context window, a thinking level, a price.
 - **`[tasks]`** — the jobs a model does: `chat` (the CLI, the app's chat and
   voice), `orchestrator` (background tasks and Tinker), `triage` (incoming
   events), `subagent` (and `subagent.<name>` for one of them), `compaction`
@@ -361,6 +361,58 @@ auth     = { method = "none" }
 ```
 
 ---
+
+## Thinking
+
+A model can think before it answers, and every chat chooses how hard: Off, Low,
+Medium, High or Max. New chats think at Medium. Voice and internal jobs, such as
+triage and summaries, stay off.
+
+- **In the app:** the Think tile in the chat box. **In the terminal:** `/think high`,
+  or `Ctrl+T` in the split view to turn it off and back.
+- A chat's level reaches the helpers and background tasks it starts, and stays with
+  the chat when you come back to it here or in the terminal.
+- A change applies from your next message, never in the middle of a turn.
+
+The list is the same on every model, and each provider's own settings stay out of
+your way. A level a model does not have goes to the nearest one it does, and Max is
+always its highest: on Gemini Flash that is `high`, on Claude `max`. Some models
+cannot stop thinking, so Off is their lowest, and the app says so.
+
+To set it in the file, for every new chat or for one model:
+
+```toml
+version = 1
+
+[defaults]
+model    = "flash"
+thinking = "high"          # new chats; left out, medium
+
+[providers.google]
+type     = "vertex"
+project  = "my-project"
+location = "global"
+auth     = { method = "adc" }
+
+[models.flash]
+provider = "google"
+id       = "gemini-3.5-flash"
+thinking = { level = "max" }
+```
+
+`thinking = { budget = 8192 }` from an older file still works, and is read as the
+nearest level.
+
+**What you pay.** Thinking is billed as output. Gemini, OpenRouter and OpenAI-style
+hosts report what it cost, and the count shows exactly. Claude's SDK does not report
+it yet, so its count is an estimate, marked `≈`. While a model thinks, the running
+count is always an estimate, because no provider reports one until the call ends.
+Gemini and Claude send a summary of their thinking, so it reads low until the real
+number replaces it.
+
+**How long a reply can be.** Nothing caps a reply but the model's own limit. To set a
+cap on a model, use `max_output` on its alias. If a reply goes past the model's
+limit, the agent is asked once to work in smaller pieces.
 
 ## Switching models
 

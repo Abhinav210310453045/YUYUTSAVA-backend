@@ -6,6 +6,7 @@ import Markdown from './Markdown'
 import MessageActions from './MessageActions'
 import MessageArtifacts from './MessageArtifacts'
 import MessageImages from './MessageImages'
+import ThinkingLine from './ThinkingLine'
 import ToolRun from './ToolRun'
 import Working from './Working'
 
@@ -60,6 +61,9 @@ export default function AgentTurn({
           return (
             <ToolRun key={block.key} tools={block.tools} live={live} onOpenTasks={onOpenTasks} />
           )
+        }
+        if (block.kind === 'thinking') {
+          return <ThinkingLine key={block.key} thought={block.thought} live={live && block.open} />
         }
         if (block.kind === 'note') {
           return (

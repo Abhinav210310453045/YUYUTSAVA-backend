@@ -187,3 +187,53 @@ describe('isBetweenSteps', () => {
     expect(isBetweenSteps(groupTurns([agent('a', 'Hi', [], { streaming: true })])[0])).toBe(false)
   })
 })
+
+describe('thinking in a turn', () => {
+  const assistant = (id, text, events) => ({ id, role: 'assistant', text, events })
+  const blocks = (messages) => groupTurns(messages)[0].blocks
+
+  it('comes before the words of its message, though its summary arrives after', () => {
+    const thought = { kind: 'thinking', text: 'Hm', tokens: 10, open: false }
+    expect(blocks([assistant('a', 'Hello', [thought])]).map((b) => b.kind)).toEqual([
+      'thinking',
+      'text',
+    ])
+  })
+
+  it('comes before the tools of its message', () => {
+    const thought = { kind: 'thinking', text: 'Hm', open: false }
+    const call = { kind: 'tool_call', id: '1', name: 'tr_read_file', args: {} }
+    expect(blocks([assistant('a', '', [call, thought])]).map((b) => b.kind)).toEqual([
+      'thinking',
+      'run',
+    ])
+  })
+
+  it('stops being live once the words start', () => {
+    const thought = { kind: 'thinking', text: 'Hm', open: true }
+    expect(blocks([assistant('a', '', [thought])])[0].open).toBe(true)
+    expect(blocks([assistant('a', 'Hello', [thought])])[0].open).toBe(false)
+  })
+
+  it('keeps a turn of only thoughts on screen', () => {
+    const thought = { kind: 'thinking', text: 'Hm', open: false }
+    expect(blocks([assistant('a', '', [thought])])).toHaveLength(1)
+  })
+
+  it('needs no Working line while it says so itself', () => {
+    const open = { kind: 'thinking', text: 'Hm', open: true }
+    const [turn] = groupTurns([assistant('a', '', [open])])
+    expect(isBetweenSteps(turn)).toBe(false)
+  })
+
+  it('leaves the Working line to say the turn goes on once it has closed', () => {
+    const closed = { kind: 'thinking', text: 'Hm', open: false }
+    const [turn] = groupTurns([assistant('a', '', [closed])])
+    expect(isBetweenSteps(turn)).toBe(true)
+  })
+
+  it('stays off the voice screen', () => {
+    const thought = { kind: 'thinking', text: 'Hm', open: false }
+    expect(voiceRows([assistant('a', 'Hello', [thought])])).toHaveLength(1)
+  })
+})

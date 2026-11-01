@@ -4,6 +4,7 @@
 // the list transformations themselves live in messages.js.
 
 import { alreadyShown, errorMessage, stripSelection, userMessage } from './messages'
+import { thoughtEnded, withThought } from './thoughts'
 import { chatsChanged, setThreadVisible } from './presence'
 import { VOICE_HANDLERS } from './voiceFrames'
 
@@ -75,6 +76,16 @@ const HANDLERS = {
       return
     }
     s._feedSmoother(msg.text || '')
+  },
+  thinking(s, msg) {
+    s._flushSmoother()
+    s._ensureStreaming()
+    s._appendToStreaming((m) => ({ ...m, events: withThought(m.events, msg.text) }))
+  },
+  thinking_done(s, msg) {
+    s._flushSmoother()
+    s._ensureStreaming()
+    s._appendToStreaming((m) => ({ ...m, events: thoughtEnded(m.events, msg) }))
   },
   image(s, msg) {
     // Inline artifact (chart/diagram/table/…) rendered by a vis_* tool this

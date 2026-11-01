@@ -60,3 +60,19 @@ describe('readTranscript', () => {
     expect(readTranscript([call('ws_search')]).answer).toBe('')
   })
 })
+
+describe('a task that thought', () => {
+  it('keeps its thinking and what it cost, in order', () => {
+    const { steps } = readTranscript(
+      [
+        { role: 'thinking', text: 'Hm', tokens: 90, exact: true },
+        { role: 'assistant', text: 'Working on it' },
+      ],
+      true,
+    )
+    expect(steps).toEqual([
+      { thought: { text: 'Hm', tokens: 90, exact: true } },
+      { text: 'Working on it' },
+    ])
+  })
+})

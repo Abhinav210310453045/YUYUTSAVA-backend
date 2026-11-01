@@ -29,6 +29,8 @@ export function readTranscript(messages = [], live = false) {
       current.failed = m.status === 'error'
     } else if (m.role === 'assistant' && m.text) {
       steps.push({ text: m.text })
+    } else if (m.role === 'thinking') {
+      steps.push({ thought: { text: m.text, tokens: m.tokens, exact: m.exact } })
     }
   })
   const last = messages[messages.length - 1]

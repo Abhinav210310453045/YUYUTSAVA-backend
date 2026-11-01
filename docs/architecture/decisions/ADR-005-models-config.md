@@ -111,6 +111,18 @@ other model receives its text and tool calls alone. This rule was measured, not 
 producers and nine targets, only that form was accepted by every SDK's request builder (see the
 design, §2a).
 
+### 5a. Thinking is a level, and the map says what it means
+
+Added 2026-11-01. A person chooses one of five levels, and `llm/thinking/` turns that
+into each provider's settings. A provider asks the map and passes the answer to its
+SDK, so a provider's own spelling never leaves its module, and moving a chat from one
+provider to another takes the same path. A level is pinned with the model when a turn
+starts, and each level is its own pooled instance, so there is one path, not two.
+
+Reading is universal and sending is verified. `text.thinking_text` reads every shape
+from every host, and a model with no row in the map is sent nothing, so it cannot
+refuse us. If a row is wrong, the refusal is caught and the call retried without it.
+
 ### 6. Scope: global now, layered by design
 
 The configuration is global. A later workspace layer (`<workspace>/.yuyutsava/models.toml`, trusted

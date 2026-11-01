@@ -33,6 +33,7 @@ from yuyutsava.llm.discovery import Discovery
 from yuyutsava.llm.selection import reference_for
 from yuyutsava.llm.target import ProviderAccess, access_for
 from yuyutsava.llm.tasks import TASKS
+from yuyutsava.llm.thinking import DEFAULT_LEVEL
 
 
 class ModelsService:
@@ -96,6 +97,7 @@ class ModelsService:
             return base
         config = snapshot.config
         base["default"] = config.defaults.model
+        base["thinking"] = config.defaults.thinking or DEFAULT_LEVEL.value
         base["tasks"] = [
             {
                 "name": task.name,

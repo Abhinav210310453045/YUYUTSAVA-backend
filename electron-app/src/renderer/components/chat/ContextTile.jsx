@@ -63,6 +63,12 @@ export default function ContextTile({ usage }) {
                 </div>
               ))}
               <hr />
+              {usage.session?.thinking_tokens > 0 && (
+                <div className="ctx-row">
+                  <span>Spent thinking</span>
+                  <b>{fmtTokens(usage.session.thinking_tokens)}</b>
+                </div>
+              )}
               <div className="ctx-row">
                 <span>This chat so far</span>
                 <b>

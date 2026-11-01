@@ -346,6 +346,25 @@ as `events`, with `kind` set to `tool_call` or `tool_result`. A turn of tool cal
 alone gets a row with empty `text`. Each long text is cut to 4,000 characters, and a
 JSON output stays valid JSON. Without the option the response is plain prose.
 
+### Thinking frames (`WS /ws/converse`)
+
+`thinking` carries `text` as a model thinks. It is not kept for a viewer who attaches
+later. Each model call that thought ends with one `thinking_done`: `text` (all of it),
+`tokens`, `exact` (false when the count is an estimate from the text) and `seconds`.
+The text is empty when a provider counts its thinking but does not show it.
+
+Frames carry `ts`, and `hello` carries `replay_from`, the `ts` of the first frame it
+is about to replay. A client that also loads history drops rows from that moment on.
+
+`GET /models/sessions/{id}` adds `thinking`: `chosen`, `level`, `thinks`, `stops`,
+`shows_text`, and `applied`, each level in the model's own word.
+`PUT /models/sessions/{id}/thinking` takes `{"level": "high"}`, and `""` follows
+`models.toml` again. `PUT /models/thinking` sets the default for new chats.
+
+`GET /sessions` adds `running` and `needs_you` to each row. History with
+`?tools=true` adds a `thinking` event, without `seconds`. The `usage` frame adds
+`thinking_tokens` under `call` and `session`.
+
 ### Live context telemetry (`WS /ws/converse`)
 
 While a turn runs, the socket also carries `usage` frames — the context meter's

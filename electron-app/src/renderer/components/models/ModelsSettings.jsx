@@ -9,12 +9,14 @@ import {
   removeLeftovers,
   removeProvider,
   setDefault,
+  setDefaultThinking,
   setSecurity,
   setTasks,
 } from '../../api/models'
 import { useModels } from '../../hooks/useModels'
-import { Alert, Field, Setting, Tile } from '../ui'
+import { Alert, Field, Segmented, Setting, Tile } from '../ui'
 import SetupWizard from './SetupWizard'
+import { LEVELS } from './ThinkTile'
 import {
   Leftovers,
   ModelSelect,
@@ -105,6 +107,17 @@ export default function ModelsSettings() {
           {s.fix}
         </Alert>
       ))}
+      <Setting
+        title="Thinking in new chats"
+        about="How hard a model thinks before it answers. Each chat can change it for itself."
+      >
+        <Segmented
+          label="Thinking in new chats"
+          options={LEVELS.map(({ id, name }) => ({ value: id, label: name }))}
+          value={status.thinking}
+          onChange={(level) => change(() => setDefaultThinking(rev, level).then(refresh))}
+        />
+      </Setting>
       <Setting title="Default model" about="Used for every new chat.">
         <Field label="Model">
           <ModelSelect

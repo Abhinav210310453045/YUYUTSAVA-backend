@@ -51,14 +51,23 @@ function applyEvent(event, key, tools, blocks) {
   }
 }
 
-// Words and tools in the order they happened.
+// Words and tools in the order they happened. A message's thinking came first,
+// though its summary arrives once the words have.
 function blocksOf(rows) {
   const blocks = []
   const tools = []
   for (const row of rows) {
-    if (hasContent(row)) blocks.push({ kind: 'text', key: row.message.id, message: row.message })
+    const { id, text } = row.message
     const events = row.message.events || []
-    events.forEach((event, i) => applyEvent(event, `${row.message.id}-${i}`, tools, blocks))
+    events.forEach((event, i) => {
+      if (event.kind !== 'thinking') return
+      const open = !!event.open && !text
+      blocks.push({ kind: 'thinking', key: `${id}-${i}`, thought: event, open })
+    })
+    if (hasContent(row)) blocks.push({ kind: 'text', key: id, message: row.message })
+    events.forEach((event, i) => {
+      if (event.kind !== 'thinking') applyEvent(event, `${id}-${i}`, tools, blocks)
+    })
   }
   return blocks
 }
@@ -106,6 +115,8 @@ export function isBetweenSteps(turn) {
   const last = turn.blocks[turn.blocks.length - 1]
   if (last?.kind === 'text') return !last.message.streaming
   if (last?.kind === 'run') return last.tools.every((t) => t.done)
+  // The line says it is thinking, so nothing else need say the turn is alive.
+  if (last?.kind === 'thinking') return !last.open
   return true
 }
 
@@ -114,7 +125,7 @@ export function voiceRows(messages) {
   return groupTurns(messages).flatMap((item) => {
     if (item.kind === 'row') return [item]
     return item.blocks
-      .filter((block) => block.kind !== 'note')
+      .filter((block) => block.kind !== 'note' && block.kind !== 'thinking')
       .map((block) =>
         block.kind === 'run'
           ? { key: block.key, tools: block.tools }

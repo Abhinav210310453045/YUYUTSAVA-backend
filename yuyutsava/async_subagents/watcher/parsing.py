@@ -15,6 +15,7 @@ from typing import Any
 
 from yuyutsava.async_subagents.mirror import TERMINAL_STATUSES
 from yuyutsava.text import flatten_content
+from yuyutsava.text import thinking_count, thinking_text
 
 # Statuses we treat as "still running" for HITL/polling purposes.
 NON_TERMINAL = frozenset({"pending", "running"})
@@ -217,6 +218,15 @@ def error_text_from_thread(values: Any) -> str:
     return ""
 
 
+class _Spent:
+    """A stored message, as much of it as :func:`thinking_count` reads."""
+
+    def __init__(self, message: dict) -> None:
+        self.content = message.get("content")
+        self.additional_kwargs = message.get("additional_kwargs")
+        self.usage_metadata = message.get("usage_metadata")
+
+
 def transcript_rows(values: Any) -> list[dict]:
     """Flatten a sub-thread's ``messages`` into UI-friendly transcript rows.
 
@@ -235,18 +245,24 @@ def transcript_rows(values: Any) -> list[dict]:
             tcs = m.get("tool_calls")
             status = m.get("status")
             name = m.get("name")
+            extra = m.get("additional_kwargs")
         else:
             mtype = getattr(m, "type", "") or ""
             content = getattr(m, "content", "")
             tcs = getattr(m, "tool_calls", None)
             status = getattr(m, "status", None)
             name = getattr(m, "name", None)
+            extra = getattr(m, "additional_kwargs", None)
         role = (
             "assistant"
             if mtype in ("ai", "assistant")
             else ("user" if mtype in ("human", "user") else (mtype or "message"))
         )
         text = content_text(content).strip()
+        thought = thinking_text(content, extra).strip() if role == "assistant" else ""
+        if thought:
+            tokens, exact = thinking_count(m if not isinstance(m, dict) else _Spent(m))
+            rows.append({"role": "thinking", "text": thought, "tokens": tokens, "exact": exact})
         if text:
             rows.append({"role": role, "text": text})
         for tc in tcs or []:

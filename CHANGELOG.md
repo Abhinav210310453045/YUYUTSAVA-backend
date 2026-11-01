@@ -9,6 +9,20 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- **Thinking, on every provider, with one control.** Each chat chooses Off, Low,
+  Medium, High or Max, in the app's Think tile or with `/think` and `Ctrl+T`. A level
+  a model lacks goes to the nearest it has, and Max is always its highest. The level
+  stays with the chat and reaches the helpers and background tasks it starts. New
+  chats think at Medium; Voice and internal jobs stay off. `[defaults] thinking` and
+  `thinking = { level = "high" }` set it in `models.toml`.
+- **You can see the thinking and what it cost.** One line while a model thinks, with a
+  running estimate, then how long it took and the real token count. A click opens the
+  text. Reopened chats and background tasks keep it, and `/context`, `/usage`, the app
+  and Settings count thinking tokens.
+- **OpenRouter, Ollama and other OpenAI-compatible hosts keep their reasoning**, which
+  was being thrown away in both directions, and now report tokens on streamed turns.
+- **Recent shows what each chat is doing.** A chat appears the moment you send its
+  first message, a dot pulses while it works, and a ring marks one waiting on you.
 - **You can see what agents are doing.** Every tool shows as one line between the
   agent's words, as it happens: READ, WRITE, WEBSEARCH, RUN and so on, with what it
   acted on and how it went. A click shows why it ran, what went in and what came
@@ -203,6 +217,12 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   ignored, not rejected) and every keyword the watchers pass the SDK.
 
 ### Fixed
+- **Opening a running chat shows it once.** A chat started here and reopened from
+  Recent drew its running turn twice, or lost its earlier turns.
+- **A model that refuses a thinking setting no longer stops the chat.** The call is
+  tried again without it, once, and a notice says so.
+- **A compaction's summary no longer leaks into the reply.**
+- **Claude no longer gets `temperature`**, which its newest models refuse outright.
 - **Nothing caps a reply any more.** A cap of 16,384 tokens covered thinking, text
   and tool calls together, and a tool call it cut off was thrown away whole, so an
   agent writing a large artifact failed with nothing to show. Models now write up to

@@ -114,6 +114,7 @@ function Stats({ totals, unpriced }) {
     [totals.calls.toLocaleString(), 'Model calls'],
     [fmtTokens(totals.input_tokens), 'Tokens sent'],
     [fmtTokens(totals.output_tokens), 'Tokens received'],
+    ...(totals.thinking_tokens ? [[fmtTokens(totals.thinking_tokens), 'Spent thinking']] : []),
     [cost, 'Estimated cost'],
   ]
   return (

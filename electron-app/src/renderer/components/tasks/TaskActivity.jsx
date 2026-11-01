@@ -1,5 +1,6 @@
 import React from 'react'
 import Markdown from '../chat/Markdown'
+import ThinkingLine from '../chat/ThinkingLine'
 import ToolBlock from '../chat/ToolBlock'
 import Working from '../chat/Working'
 import { useTaskTranscript } from './useTaskTranscript'
@@ -18,15 +19,15 @@ export default function TaskActivity({ taskId, live, summary = '', showAnswer = 
           <Markdown>{result}</Markdown>
         </div>
       )}
-      {steps.map((step, i) =>
-        step.tool ? (
-          <ToolBlock key={i} tool={step.tool} live={live} />
-        ) : (
+      {steps.map((step, i) => {
+        if (step.tool) return <ToolBlock key={i} tool={step.tool} live={live} />
+        if (step.thought) return <ThinkingLine key={i} thought={step.thought} />
+        return (
           <div className="tasks__said" key={i}>
             <Markdown>{step.text}</Markdown>
           </div>
-        ),
-      )}
+        )
+      })}
       {live && <Working />}
       {!live && !result && steps.length === 0 && (
         <p className="tasks__empty">Its steps are no longer available.</p>

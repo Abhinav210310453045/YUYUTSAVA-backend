@@ -45,6 +45,10 @@ export const removeProvider = (revision, name) =>
 export const getSessionModels = (sessionId) => call('GET', `/models/sessions/${enc(sessionId)}`)
 export const setSessionModels = (sessionId, model, subagents = {}) =>
   call('PUT', `/models/sessions/${enc(sessionId)}`, { model, subagents })
+export const setSessionThinking = (sessionId, level) =>
+  call('PUT', `/models/sessions/${enc(sessionId)}/thinking`, { level })
+export const setDefaultThinking = (revision, level) =>
+  call('PUT', '/models/thinking', { revision, level })
 // Whether changing a key needs the owner confirmed present (Touch ID, Windows
 // Hello, a password). Turning it off asks the OS first, on the daemon's machine.
 export const setSecurity = (revision, required) =>

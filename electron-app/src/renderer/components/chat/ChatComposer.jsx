@@ -2,6 +2,7 @@ import React, { forwardRef, useEffect, useRef } from 'react'
 import { ArrowUp, Microphone, Stop, X } from '@phosphor-icons/react'
 import { Tile } from '../ui'
 import ModelTile from '../models/ModelTile'
+import ThinkTile from '../models/ThinkTile'
 import AttachMenu from './AttachMenu'
 import ContextTile from './ContextTile'
 
@@ -86,6 +87,7 @@ const ChatComposer = forwardRef(function ChatComposer(
           {taskChip}
           <span className="composer__gap" />
           <ContextTile usage={usage} />
+          <ThinkTile sessionId={sessionId} />
           <ModelTile sessionId={sessionId} />
           {showVoice && (
             <Tile

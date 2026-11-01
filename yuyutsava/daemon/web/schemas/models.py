@@ -10,6 +10,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from yuyutsava.llm.thinking import DEFAULT_LEVEL
+
 
 class IssueOut(BaseModel):
     path: str
@@ -75,6 +77,8 @@ class ModelsStatusOut(BaseModel):
     problem: str | None = None
     issues: list[IssueOut] = Field(default_factory=list)
     default: str | None = None
+    #: How hard new chats think.
+    thinking: str = DEFAULT_LEVEL.value
     tasks: list[TaskOut] = Field(default_factory=list)
     providers: list[ProviderOut] = Field(default_factory=list)
     models: list[AliasOut] = Field(default_factory=list)
@@ -182,6 +186,11 @@ class SecurityIn(BaseModel):
 class DefaultIn(BaseModel):
     revision: str
     reference: str
+
+
+class DefaultThinkingIn(BaseModel):
+    revision: str
+    level: str
 
 
 class TasksIn(BaseModel):

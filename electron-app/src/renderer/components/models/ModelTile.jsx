@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import { Check } from '@phosphor-icons/react'
-import { getSessionModels, modelChoices, modelLabel, setSessionModels } from '../../api/models'
+import { modelChoices, modelLabel, setSessionModels } from '../../api/models'
 import { useModels } from '../../hooks/useModels'
+import { useSessionModels } from '../../hooks/useSessionModels'
 import { Popover, Tile } from '../ui'
 
 // Which model this chat runs on, by name. A change applies from the next message,
@@ -10,18 +11,11 @@ import { Popover, Tile } from '../ui'
 // one line offers to move them too.
 export default function ModelTile({ sessionId }) {
   const { status } = useModels()
-  const [mine, setMine] = useState(null) // GET /models/sessions/{id}
+  const [mine, setMine] = useSessionModels(sessionId, status)
   const [open, setOpen] = useState(false)
   const [nudge, setNudge] = useState(null) // { model, behind }
   const [problem, setProblem] = useState('')
   const close = useCallback(() => setOpen(false), [])
-
-  useEffect(() => {
-    if (!sessionId || !status?.configured) return
-    getSessionModels(sessionId)
-      .then(setMine)
-      .catch(() => setMine(null))
-  }, [sessionId, status])
 
   if (!status?.configured) return null
   // Until the chat has connected, it will run on the default: show that, so the

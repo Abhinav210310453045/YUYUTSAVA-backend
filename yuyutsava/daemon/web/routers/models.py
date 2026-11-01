@@ -7,6 +7,7 @@ POST   /models/check                    — log in to a provider before saving i
 GET    /models/providers/{name}/models  — what a saved provider lists now (free)
 POST   /models/setup                    — providers, aliases, the default and tasks, at once
 PUT    /models/default                  — the default model
+PUT    /models/thinking                 — how hard new chats think
 PUT    /models/tasks                    — tasks' model, or back to the default
 POST   /models/aliases?revision=        — name a model
 DELETE /models/aliases/{name}?revision= — remove a name
@@ -41,6 +42,7 @@ from yuyutsava.daemon.web.schemas.models import (
     CheckProviderIn,
     CheckProviderOut,
     DefaultIn,
+    DefaultThinkingIn,
     DiscoveryOut,
     FindingOut,
     ModelsStatusOut,
@@ -59,9 +61,10 @@ from yuyutsava.daemon.web.schemas.models import (
 )
 from yuyutsava.daemon.web.services.models_service import ModelsService
 from yuyutsava.llm.config.edits import (
-    ConfigEditError,
-    Edit,
     add_model,
+    ConfigEditError,
+    default_thinking,
+    Edit,
     follow_default,
     remove_model,
     remove_provider,
@@ -182,6 +185,15 @@ async def models_default(
     body: DefaultIn, service: ModelsService = Depends(get_models_service)
 ) -> ModelsStatusOut:
     return await _write(service, use(body.reference), body.revision)
+
+
+@router.put("/thinking", response_model=ModelsStatusOut, summary="Set how hard new chats think")
+async def models_thinking(
+    body: DefaultThinkingIn, service: ModelsService = Depends(get_models_service)
+) -> ModelsStatusOut:
+    if level_named(body.level) is None:
+        raise ValidationError(f"no thinking level {body.level!r}")
+    return await _write(service, default_thinking(body.level), body.revision)
 
 
 @router.put("/tasks", response_model=ModelsStatusOut, summary="Give tasks a model, or the default")
