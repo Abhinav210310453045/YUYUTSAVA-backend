@@ -88,7 +88,11 @@ def latest_usage_snapshot(thread_id: str) -> dict | None:
 
 
 def hello_frame(
-    spec: ConverseSpec, chan: Any, live_run: TurnRun | None, policy: VoicePolicy
+    spec: ConverseSpec,
+    chan: Any,
+    live_run: TurnRun | None,
+    policy: VoicePolicy,
+    replay: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The first frame on a socket: who this conversation is, and where it stands."""
     toggles = spec.voice_toggles
@@ -106,6 +110,10 @@ def hello_frame(
         # releasing the composer.
         "seq": chan.seq,
         "run": live_run.to_wire() if live_run is not None else None,
+        # When the frames about to be replayed begin. A client that also loads
+        # history drops rows from this moment on, or it shows a running turn
+        # twice. Not the run's start: the ring may have lost a long turn's head.
+        "replay_from": replay[0]["ts"] if replay else None,
         # The voice interruption policy, so the client can match it:
         # when barge-in is off (default) the client runs half-duplex,
         # muting the mic while the reply is still playing so noise
@@ -260,8 +268,10 @@ class ConverseConnection:
         task.add_done_callback(self._bg.discard)
         return task
 
-    async def _handshake(self, chan: Any, live_run: TurnRun | None) -> None:
-        await self._send(hello_frame(self._spec, chan, live_run, self._policy))
+    async def _handshake(
+        self, chan: Any, live_run: TurnRun | None, replay: list[dict[str, Any]]
+    ) -> None:
+        await self._send(hello_frame(self._spec, chan, live_run, self._policy, replay))
 
     async def _pump(self, sub_q: Any) -> None:
         """Relay this thread's live frames onto the socket, in seq order."""
@@ -456,7 +466,7 @@ class ConverseConnection:
         chan, replay, sub_q, floor = self._registry.attach(self._thread_id, self._since_seq)
         self._last_sent_seq = replay[-1]["seq"] if replay else floor
 
-        await self._handshake(chan, chan.run)
+        await self._handshake(chan, chan.run, replay)
         # The gap this client missed while it was away (or the in-flight turn
         # from its start, for a client with no prior state), oldest first.
         for frame in replay:

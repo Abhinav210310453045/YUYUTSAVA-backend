@@ -201,8 +201,8 @@ class ConversationService:
 
         Each :class:`StreamEvent` is forwarded to ``on_event`` in arrival order
         (the terminating ``final`` event included, so renderers can close their
-        stream). Session bookkeeping (message counter, ``task_preview``) is
-        coalesced and flushed once per turn when ``bookkeep`` is on.
+        stream). A session is named and previewed when its turn starts; its message
+        counter is coalesced and flushed when the turn ends.
 
         ``resume_value`` answers an interrupt this conversation was parked on
         when a *previous* daemon process died: no new user message is sent, the
@@ -213,8 +213,13 @@ class ConversationService:
         on the history as it stands (:func:`~.recovery.retry_last_turn`).
         ``text`` is ignored here too.
         """
-        bundle = await self._ensure_bundle()
         self._turns_ran += 1
+        # Before the bundle, which can take seconds on a first turn: a chat is
+        # listed from its first message, not from the end of its first answer, or
+        # one left running can't be found again.
+        if self._ticker is not None and resume_value is None and not retry:
+            await self._introduce(text)
+        bundle = await self._ensure_bundle()
         # Tools that arrived since the last turn — an MCP server that came up
         # after the chat opened — join now, between turns: one turn, one graph.
         refresh = getattr(bundle, "refresh_agent", None)  # any bundle-shaped object may be given
@@ -285,15 +290,21 @@ class ConversationService:
                 steps += extra
 
         if self._ticker is not None and resume_value is None:
-            await self._bookkeep(text, steps)
+            await self._count(steps)
         return final
 
-    async def _bookkeep(self, text: str, steps: int) -> None:
-        """Count the turn, preview it, and name a session that has no title yet."""
+    async def _count(self, steps: int) -> None:
+        """Count the turn."""
         assert self._ticker is not None
-        preview = (text or "").strip().replace("\n", " ")
         try:
             await self._ticker.tick(max(steps, 1))
+        except Exception:  # noqa: BLE001 — bookkeeping never breaks a turn
+            logger.debug("turn bookkeeping failed", exc_info=True)
+
+    async def _introduce(self, text: str) -> None:
+        """Preview the turn, and name a session that has no title yet."""
+        preview = (text or "").strip().replace("\n", " ")
+        try:
             if preview:
                 await self.store.touch(self.session.id, task_preview=preview)
             if not self.session.title:

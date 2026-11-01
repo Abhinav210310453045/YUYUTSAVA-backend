@@ -21,6 +21,10 @@ class SessionOut(BaseModel):
     schema_version: int
     origin: str = "cli"
     title: str = ""
+    #: A turn is running on it now.
+    running: bool = False
+    #: Its agent is waiting on an answer.
+    needs_you: bool = False
 
     @classmethod
     def from_session(cls, s: Session) -> "SessionOut":

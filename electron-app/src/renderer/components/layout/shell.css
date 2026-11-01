@@ -188,6 +188,18 @@
   animation: work-pulse 1.6s ease-in-out infinite;
 }
 
+/* A background task the chat started: the chat itself is at rest, so it is quieter. */
+.sidebar__live--task {
+  background: var(--text-3);
+}
+
+/* Waiting on you: a ring that holds still, because nothing moves until you answer. */
+.sidebar__live--asks {
+  background: none;
+  border: 2px solid var(--ink);
+  animation: none;
+}
+
 /* The rail: icons only, for narrow windows or by choice. */
 .shell--rail .sidebar {
   align-items: center;

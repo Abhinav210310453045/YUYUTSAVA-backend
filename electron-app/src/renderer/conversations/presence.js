@@ -3,6 +3,21 @@
 // (ask routing). Sessions report into it; nothing here knows about sockets.
 
 // ---------------------------------------------------------------------------
+// That the list of chats has changed — read by Recent, so a chat shows on send
+// ---------------------------------------------------------------------------
+
+const chatListeners = new Set()
+
+export function subscribeChats(fn) {
+  chatListeners.add(fn)
+  return () => chatListeners.delete(fn)
+}
+
+export function chatsChanged() {
+  for (const fn of chatListeners) fn()
+}
+
+// ---------------------------------------------------------------------------
 // Who is currently speaking — read by the titlebar transport button
 // ---------------------------------------------------------------------------
 

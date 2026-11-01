@@ -89,6 +89,8 @@ export function fromHistory(history, base) {
     // The verbatim transcript stores the server-composed selection block ahead
     // of what the user typed — strip it so resumed threads match the live view.
     text: m.role === 'user' ? stripSelection(m.text) : m.text || '',
+    // When it was said, to tell what a replay will rebuild.
+    ts: m.ts,
     // The steps of the turn, in the same shape the live frames leave them.
     events: m.events || [],
     // Inline artifact cards made during the turn — rebuilt server-side from the
@@ -99,6 +101,11 @@ export function fromHistory(history, base) {
     audioUrl: m.audio_url ? `${base}${m.audio_url}` : null,
   }))
 }
+
+// What stays on screen when the daemon replays everything from *from* on: history
+// rows older than that. Only history rows have a time, so nothing live is touched.
+export const beforeReplay = (messages, from) =>
+  from == null ? messages : messages.filter((m) => m.ts == null || m.ts < from)
 
 // ---- the ask queue ------------------------------------------------------
 //

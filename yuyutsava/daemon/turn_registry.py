@@ -155,6 +155,9 @@ class ThreadChannel:
         self.seq += 1
         out = dict(frame)
         out["seq"] = self.seq
+        # When it happened, on the clock history rows use: a client that loads both
+        # can tell what a replay will rebuild.
+        out.setdefault("ts", time.time())
         ephemeral = out.get("type") in EPHEMERAL_TYPES
         if not ephemeral:
             self.ring.append(out)

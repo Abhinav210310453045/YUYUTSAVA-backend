@@ -18,8 +18,21 @@ export function conversationKey({
   return `${origin}|${agent || ''}|${card || ''}|${resumeId || ''}`
 }
 
+// A conversation already open, whatever key it opened under. A chat started here
+// has no resumeId in its key, so reopening it from Recent would otherwise build a
+// second session on the same thread and draw the running turn twice.
+function openOn(origin, id) {
+  if (!id) return null
+  for (const s of sessions.values()) {
+    const { hello } = s.state
+    const same = s.resumeId === id || hello?.session_id === id || hello?.thread_id === id
+    if (same && !s.disposed && s.origin === origin) return s
+  }
+  return null
+}
+
 export function acquireSession(key, opts) {
-  let s = sessions.get(key)
+  let s = openOn(opts?.origin, opts?.resumeId) || sessions.get(key)
   if (!s || s.disposed) {
     s = new ConversationSession(key, opts)
     s.onDispose = () => {

@@ -3,9 +3,9 @@
 // Handlers receive the session and use its message and playback operations;
 // the list transformations themselves live in messages.js.
 
-import { audioPlayer, base64ToInt16 } from '../audio'
-import { alreadyShown, errorMessage, nextId, stripSelection, userMessage } from './messages'
-import { setThreadVisible } from './presence'
+import { alreadyShown, errorMessage, stripSelection, userMessage } from './messages'
+import { chatsChanged, setThreadVisible } from './presence'
+import { VOICE_HANDLERS } from './voiceFrames'
 
 // Consecutive tokens from one helper are one step, not one step per token.
 function withHelperText(events, ns, text = '') {
@@ -16,10 +16,12 @@ function withHelperText(events, ns, text = '') {
 }
 
 const HANDLERS = {
+  ...VOICE_HANDLERS,
   hello(s, msg) {
     // Adopt the handshake's usage snapshot, but never overwrite a live one
     // with null: a reconnect mid-turn would blank a panel that is correct.
     s._set(msg.usage ? { hello: msg, usage: msg.usage } : { hello: msg })
+    s._replayStarts(msg.replay_from)
     // Whether the server allows voice barge-in (talk-over). Default off:
     // while off we mute the mic and ignore interrupt-y events until the
     // reply finishes PLAYING, so background noise can't cut it off.
@@ -57,6 +59,7 @@ const HANDLERS = {
     // one who sent it (send() already added the bubble optimistically) or
     // when the voice path already echoed the transcript.
     s._set({ busy: true })
+    chatsChanged()
     const text = stripSelection(msg.text || '')
     if (!text) return
     if (alreadyShown(s.state.messages, text)) return
@@ -201,78 +204,23 @@ const HANDLERS = {
     // the turn was cancelled. Either way the prompt is no longer live.
     s._resolveAsk(msg.ask_id)
   },
-  speech_started(s, _msg) {
-    // The user is talking — cut off any agent audio still playing (barge-in).
-    // But with barge-in off, a "speech onset" during playback is almost
-    // always the agent's own audio echo / room noise: DON'T stop a reply
-    // that's still playing, or it gets chopped mid-sentence. A real user
-    // interrupt goes through the Stop button (interrupt()).
-    if (s.bargeIn || !audioPlayer.isPlaying()) s._stopPlayback()
-  },
-  transcript(s, msg) {
-    // STT of the user's spoken utterance becomes the user turn.
-    s._setMessages((cur) => [...cur, userMessage(msg.text)])
-    s._set({ busy: true })
-  },
-  audio_chunk(s, msg) {
-    try {
-      const pcm = base64ToInt16(msg.pcm)
-      const sr = msg.sample_rate || 22050
-      audioPlayer.enqueuePcm(pcm, sr)
-      // Retain the chunk on the streaming assistant message so the Voice UI
-      // can offer a ▶ replay of this turn's spoken reply.
-      s._appendToStreaming((m) => ({
-        ...m,
-        audioChunks: [...(m.audioChunks || []), pcm],
-        audioSampleRate: sr,
-      }))
-      // The live reply is now audible — light up this message's Stop toggle
-      // and name this conversation as the one the titlebar transport drives.
-      if (s.streamingId) s._watchPlayback(s.streamingId)
-    } catch {
-      /* ignore */
-    }
-  },
   // Context-meter reading, twice per model call. Ephemeral on the wire —
   // never replayed — so this is the only place it lands, and the last one
   // simply wins.
   usage(s, msg) {
     s._set({ usage: msg })
   },
-  speaking_start(s, _msg) {
-    s._set({ speaking: true })
-  },
-  speaking_end(s, _msg) {
-    s._set({ speaking: false })
-  },
   turn_end(s, _msg) {
     s._flushSmoother()
     s._stopSmoother()
     s._finalizeStreaming()
     s._set({ busy: false, speaking: false, pendingAsks: [] })
+    chatsChanged()
     // Anything typed during the turn goes now. Deferred a tick so `busy`
     // is observably false first — otherwise send() would re-queue it.
     if (s.state.queued) setTimeout(() => s._flushQueued(), 0)
     // Nothing is watching and nothing is running — start the idle countdown.
     if (s.refs === 0) s._armIdle()
-  },
-  clarify(s, msg) {
-    // Low-confidence ASR: the agent turn was skipped on purpose. Show a
-    // gentle re-prompt instead of running on a garbled transcript. A
-    // turn_end follows to release the busy/speaking state. Never let a stray
-    // low-confidence "utterance" (usually background noise) stop a reply
-    // that's still playing.
-    if (s.bargeIn || !audioPlayer.isPlaying()) s._stopPlayback()
-    s._setMessages((cur) => [
-      ...cur,
-      {
-        id: nextId(),
-        role: 'assistant',
-        text: msg.message || "I didn't quite catch that. Could you say it again?",
-        events: [],
-        clarify: true,
-      },
-    ])
   },
   error(s, msg) {
     s._flushSmoother()
@@ -281,6 +229,7 @@ const HANDLERS = {
     s._setMessages((cur) => [...cur, errorMessage(msg.message)])
     s._finalizeStreaming()
     s._set({ busy: false, speaking: false })
+    chatsChanged()
   },
 }
 

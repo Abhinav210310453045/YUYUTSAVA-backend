@@ -24,11 +24,25 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
+from types import SimpleNamespace
+
 from test.support.converse import FakeConversationManager
 from test.support.ws import collect_until
+from yuyutsava.daemon.turn_registry import ThreadChannel
 from yuyutsava.daemon.web.app import create_app
 from yuyutsava.daemon.web.app_deps import AppDeps
+from yuyutsava.daemon.web.services.converse_connection import hello_frame
 from yuyutsava.daemon.web.services.stream_service import WebHub
+
+_SPEC = SimpleNamespace(
+    convo=SimpleNamespace(session_id="s", thread_id="t"),
+    origin="ui",
+    agent=None,
+    card_id=None,
+    resuming=False,
+    voice_toggles=None,
+)
+_POLICY = SimpleNamespace(barge_in_enabled=False)
 
 
 class _RecordingStore:
@@ -130,6 +144,33 @@ def test_user_text_runs_a_turn_and_closes_it():
     # replay the gap; connection-scoped frames (pong) carry none.
     seqs = [f["seq"] for f in frames if "seq" in f]
     assert seqs == sorted(seqs)
+
+
+def test_a_frame_says_when_it_happened():
+    """History rows and replayed frames share a clock, so a client can line them up."""
+    app, _ = _app()
+    with TestClient(app).websocket_connect("/ws/converse") as ws:
+        ws.receive_json()  # hello
+        ws.send_json({"type": "user_text", "text": "hello there"})
+        frames = _drain_to_turn_end(ws)
+    stamped = [f["ts"] for f in frames if "seq" in f]
+    assert stamped == sorted(stamped)
+    assert len(stamped) == len([f for f in frames if "seq" in f])
+
+
+def test_hello_says_where_a_replay_starts():
+    """Not the run's start: the ring may have lost the head of a long turn."""
+    channel = ThreadChannel("t")
+    channel.emit({"type": "turn_start", "text": "hi"})
+    channel.emit({"type": "token", "text": "a"})
+    replay, _, _ = channel.attach(since_seq=1)
+    frame = hello_frame(_SPEC, channel, None, _POLICY, replay)
+    assert frame["replay_from"] == replay[0]["ts"]
+
+
+def test_hello_says_nothing_is_replayed_when_nothing_is():
+    channel = ThreadChannel("t")
+    assert hello_frame(_SPEC, channel, None, _POLICY, [])["replay_from"] is None
 
 
 def test_blank_user_text_starts_no_turn():

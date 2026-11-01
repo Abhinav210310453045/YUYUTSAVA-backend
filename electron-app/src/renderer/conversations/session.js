@@ -5,6 +5,7 @@ import { audioPlayer } from '../audio'
 import { MicCapture } from '../audio/capture'
 import { applyFrame } from './frames'
 import {
+  beforeReplay,
   errorMessage,
   fromHistory,
   lastAssistantId,
@@ -81,6 +82,8 @@ export class ConversationSession {
     // reconnect so the daemon replays exactly the gap — this is what makes a
     // dropped socket (or a renderer reload) lossless instead of fatal.
     this.lastSeq = null
+    // When the frames the daemon is replaying to us begin, if it is replaying any.
+    this.replayFrom = null
     this.streamingId = null
     this.smoother = null
     this.mic = null
@@ -259,20 +262,29 @@ export class ConversationSession {
 
   // Resume-history render: hydrate the past turns of a resumed thread so it
   // doesn't open empty. Voice turns carry an audio_url for ▶ replay; text chats
-  // their tool steps. Runs alongside the WS connect — the user hasn't sent
-  // anything yet, so there's no ordering race with new turns.
+  // their tool steps. Runs alongside the WS connect, so on a chat with a turn
+  // running, history and the replay of that turn race. Either may land first:
+  // both keep to the line `replay_from` draws, and the result is the same.
   _hydrate() {
     if (!this.resumeId) return
     const forId = this.resumeId
     getSessionMessages(forId)
       .then((res) => {
-        if (this.disposed || this.resumeId !== forId) return
-        if (!res?.messages?.length || this.state.messages.length > 0) return
-        this._set({ messages: fromHistory(res, getBase()) })
+        if (this.disposed || this.resumeId !== forId || !res?.messages?.length) return
+        if (this.state.messages.length > 0 && this.replayFrom == null) return
+        const past = beforeReplay(fromHistory(res, getBase()), this.replayFrom)
+        this._setMessages((cur) => [...past, ...cur])
       })
       .catch(() => {
         /* history is best-effort — a fresh thread is fine */
       })
+  }
+
+  // The daemon replays what happened from this moment on, so history must not
+  // also show it, whichever of the two arrived first.
+  _replayStarts(from) {
+    this.replayFrom = from ?? null
+    if (this.replayFrom != null) this._setMessages((cur) => beforeReplay(cur, from))
   }
 
   // ---- streaming text -------------------------------------------------
@@ -630,6 +642,7 @@ export class ConversationSession {
     this.client = null
     this.resumeId = null
     this.lastSeq = null
+    this.replayFrom = null
     this.streamingId = null
     this._set({
       messages: [],

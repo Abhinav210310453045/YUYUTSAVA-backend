@@ -45,6 +45,7 @@ _SHORTENED = " …[shortened]"
 
 @router.get("/sessions", response_model=list[SessionOut], summary="List persisted sessions")
 async def list_sessions(
+    request: Request,
     workspace: str | None = Query(None, description="Filter to a single workspace path"),
     origin: str | None = Query(
         None, description="Filter by interface that created the session: 'cli', 'ui' or 'voice'"
@@ -57,7 +58,23 @@ async def list_sessions(
 ) -> list[SessionOut]:
     ws = Path(workspace).resolve() if workspace else None
     rows = await store.list(workspace=ws, origin=origin, limit=limit, cursor=cursor)
-    return [SessionOut.from_session(s) for s in rows]
+    return _with_live_state(request, [SessionOut.from_session(s) for s in rows])
+
+
+def _with_live_state(request: Request, sessions: list[SessionOut]) -> list[SessionOut]:
+    """*sessions*, each saying whether a turn is running on it and whether it waits on an answer.
+
+    Asks come from the registry, not the run: an ask outlives a daemon restart, and
+    the run that raised it does not.
+    """
+    state = request.app.state
+    manager = getattr(state, "conversation_manager", None)
+    registry = getattr(state, "ask_registry", None)
+    waiting = {ask.get("thread_id") for ask in registry.pending()} if registry else set()
+    for session in sessions:
+        session.running = manager is not None and manager.turns.active(session.thread_id) is not None
+        session.needs_you = session.thread_id in waiting
+    return sessions
 
 
 @router.get("/sessions/{session_id}", response_model=SessionOut, summary="Fetch one session")

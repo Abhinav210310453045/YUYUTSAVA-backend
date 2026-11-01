@@ -321,6 +321,111 @@ describe('asks', () => {
   })
 })
 
+// A chat left running and opened again: the daemon replays the running turn while
+// history, which already holds part of it, loads beside it. Whichever lands first,
+// the turn must show once, under the turns before it.
+describe('reopening a chat with a turn running', () => {
+  const history = {
+    messages: [
+      { role: 'user', text: 'first', ts: 100 },
+      { role: 'assistant', text: 'first answer', ts: 101 },
+      { role: 'user', text: 'second', ts: 200 },
+      { role: 'assistant', text: 'part of it', ts: 201 },
+    ],
+  }
+  const hello = {
+    type: 'hello',
+    thread_id: 'th',
+    session_id: 'th',
+    run: { status: 'running', text: 'second' },
+    replay_from: 199,
+  }
+  const replay = (s) => {
+    frame(s, { type: 'turn_start', seq: 2, text: 'second' })
+    frame(s, { type: 'token', seq: 3, text: 'part of it' })
+    s._flushSmoother()
+  }
+  const said = (s) => msgs(s).map((m) => m.text)
+  const expected = ['first', 'first answer', 'second', 'part of it']
+
+  it('shows the turn once when history lands first', async () => {
+    h.history = history
+    const { s } = session({ resumeId: 'th', origin: 'ui' })
+    await vi.advanceTimersByTimeAsync(0)
+    frame(s, hello)
+    replay(s)
+    expect(said(s)).toEqual(expected)
+  })
+
+  it('shows the turn once when the replay lands first', async () => {
+    h.history = history
+    const { s } = session({ resumeId: 'th', origin: 'ui' })
+    frame(s, hello)
+    replay(s)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(said(s)).toEqual(expected)
+  })
+
+  it('keeps what a long turn has lost from the replay ring', async () => {
+    // The ring holds 500 frames, so the replay starts part-way through the turn:
+    // only rows from there on are rebuilt, and the rest stay.
+    h.history = history
+    const { s } = session({ resumeId: 'th', origin: 'ui' })
+    await vi.advanceTimersByTimeAsync(0)
+    frame(s, { ...hello, replay_from: 200.5 })
+    frame(s, { type: 'token', seq: 900, text: 'part of it' })
+    s._flushSmoother()
+    expect(said(s)).toEqual(expected)
+  })
+
+  it('leaves history alone when nothing is being replayed', async () => {
+    h.history = history
+    const { s } = session({ resumeId: 'th', origin: 'ui' })
+    frame(s, { ...hello, run: null, replay_from: null })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(said(s)).toEqual(expected)
+  })
+
+  it('still ignores history once a live chat has moved on', async () => {
+    const { s } = session({ resumeId: 'th', origin: 'ui' })
+    s.state.messages = [{ id: 'mine', role: 'user', text: 'typed already' }]
+    h.history = history
+    await vi.advanceTimersByTimeAsync(0)
+    expect(said(s)).toEqual(['typed already'])
+  })
+})
+
+describe('opening a chat that is already open', () => {
+  const started = () => {
+    const { s } = session({ origin: 'ui' })
+    frame(s, { type: 'hello', thread_id: 'th-1', session_id: 'se-1', run: { status: 'running' } })
+    return s
+  }
+
+  it('finds a chat started here, which has no resumeId in its key', () => {
+    const s = started()
+    const before = h.clients.length
+    expect(acquireSession('ui|||se-1', { origin: 'ui', resumeId: 'se-1' })).toBe(s)
+    expect(h.clients.length).toBe(before)
+  })
+
+  it('finds it by thread as well as by session', () => {
+    const s = started()
+    expect(acquireSession('other', { origin: 'ui', resumeId: 'th-1' })).toBe(s)
+  })
+
+  it('does not hand a voice view the chat session of another surface', () => {
+    const s = started()
+    expect(acquireSession('voice|||se-1', { origin: 'voice', resumeId: 'se-1' })).not.toBe(s)
+  })
+
+  it('does not find a chat that has since been reset to a new one', () => {
+    const s = started()
+    s.newSession()
+    expect(acquireSession('ui|||se-1', { origin: 'ui', resumeId: 'se-1' })).not.toBe(s)
+  })
+})
+
 describe('history and lifecycle', () => {
   it('hydrates a resumed thread from its history', async () => {
     h.history = {
