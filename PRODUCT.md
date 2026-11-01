@@ -42,8 +42,9 @@ Success is someone with no technical background opening the app, understanding w
 - Frameless Electron window, minimum size 900×600. React 18 with plain JSX and Vite. The content security policy is `default-src 'self'`, so fonts and scripts must be bundled.
 - A daemon on the user's machine serves the app over HTTP, SSE and WebSocket. It can be stopped, restarted or still starting, and the app has to say so plainly.
 - Chat messages carry text only for now. File attachments in chat are planned, and the button exists before the backend does.
-- Thinking output is stripped by the server, so it cannot be shown.
+- Thinking shows as one line with its token count, and a click opens the text, on any provider that returns it. Claude and Gemini return summaries, not raw thoughts, some models cannot fully stop thinking, and a count marked ≈ is an estimate.
 - Some model costs are unknown. An unpriced model is unknown, never free.
+- **Plan mode, not built yet.** The word Plan is kept for it, so the agent's list of steps shows as STEPS.
 - **Company server, not built yet.** The backend can listen on a network behind one shared bearer token. The desktop app only connects to `127.0.0.1` and sends no token, and no data is separated per user. Screens must not claim this works until it does, and must not assume the backend runs on the user's machine.
 
 ## Brand Commitments
