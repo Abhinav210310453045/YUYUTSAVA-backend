@@ -19,7 +19,9 @@ Two jobs, without touching the vendored deepagents tool:
 2. **Error compaction** (``after_tool``). When a check returns ``status=error``,
    the possibly-huge ``error`` field is reduced to a one-line reason via
    ``watcher.compact_error`` so it never bloats the launching agent's context.
-   The full text stays available through ``GET /tasks/{id}/logs``.
+   The full text stays available through ``GET /tasks/{id}/logs``. A success is
+   reduced to its text: deepagents returns the task's last message as written,
+   thinking and signatures included.
 
 ## Why ``Raw``
 
@@ -44,6 +46,7 @@ from langgraph.types import Command
 from yuyutsava.async_subagents.watcher import compact_error
 from yuyutsava.policy.base import Policy
 from yuyutsava.policy.types import Raw, ToolCall, ToolDecision
+from yuyutsava.text import flatten_content
 
 logger = logging.getLogger("yuyutsava.async_subagents.check_guard_policy")
 
@@ -97,6 +100,8 @@ class CheckAsyncTaskGuardPolicy(Policy):
         # Compact the error so it never bloats context.
         if status == "error" and data.get("error"):
             data["error"] = compact_error(data.get("error"))
+        if isinstance(data.get("result"), list):
+            data["result"] = flatten_content(data["result"])
         self._terminal[task_id] = data
         # Re-serialize the (possibly compacted) terminal result in place.
         try:

@@ -40,6 +40,7 @@ from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 from yuyutsava.llm.handle import Capability
 from yuyutsava.llm.providers.gemini import OUTPUT_FIELD, build_gemini, gemini_output
 from yuyutsava.llm.providers.listing import LISTING_TIMEOUT_SECONDS, Listing, get_json
+from yuyutsava.llm.providers.openai_compat import build_chat_openai
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
 from yuyutsava.llm.thinking import NO_THINKING, Style, claude_style, gemini_style
 
@@ -220,14 +221,12 @@ class VertexProvider(Provider):
         )
 
     def _open_model(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
-        openai = require(
-            "langchain_openai", provider="open models on Vertex", install="langchain-openai"
-        )
-        return openai.ChatOpenAI(
-            model=target.model,
+        return build_chat_openai(
+            target,
+            self.settings_for(target, options),
+            self.thinking_for(target),
             base_url=maas_endpoint(target.connection.project, location_of(target)),
             api_key=token_source(google_credentials(target)),
-            **self.settings_for(target, options),
         )
 
     def discover(self, access: ProviderAccess) -> Discovery:

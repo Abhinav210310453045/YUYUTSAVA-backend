@@ -39,6 +39,7 @@ from typing import Any
 from langchain.agents.middleware import SummarizationMiddleware
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
+    AIMessage,
     AnyMessage,
     HumanMessage,
     RemoveMessage,
@@ -49,6 +50,7 @@ from langgraph.graph.message import REMOVE_ALL_MESSAGES
 from yuyutsava.context.config import ContextSettings
 from yuyutsava.context.meter import note_compaction
 from yuyutsava.context.summary_store import ThreadSummaryStore
+from yuyutsava.context.tokens import without_thinking
 from yuyutsava.llm.overflow import is_context_overflow
 from yuyutsava.run_context import thread_id_from_runtime
 
@@ -158,6 +160,13 @@ _STUB_MIN_CHARS = 1_000
 _STUB_KEEP_RECENT = 6
 
 
+def _thinking_reported(messages: list[AnyMessage]) -> int:
+    """The thinking tokens the latest reply reported, inside its total."""
+    reply = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
+    usage = (reply.usage_metadata if reply is not None else None) or {}
+    return (usage.get("output_token_details") or {}).get("reasoning") or 0
+
+
 class YuyutsavaCompactionMiddleware(SummarizationMiddleware):
     """SummarizationMiddleware + pinning, persistence, and resume injection."""
 
@@ -181,6 +190,8 @@ class YuyutsavaCompactionMiddleware(SummarizationMiddleware):
             ),
             trim_tokens_to_summarize=settings.summarizer_input_tokens,
         )
+        count = self.token_counter
+        self.token_counter = lambda messages: count(without_thinking(messages))
         self._settings = settings
         self._summary_store = summary_store
         self._memory = memory_sink
@@ -397,8 +408,9 @@ class YuyutsavaCompactionMiddleware(SummarizationMiddleware):
         """
         active = self._active(thread_id) if self._active is not None else None
         threshold = self._settings.trigger_for(getattr(active, "context_window", None))
+        # A reported total includes the reply's thinking, which never joins the context.
         return total_tokens >= threshold or self._should_summarize_based_on_reported_tokens(
-            messages, threshold
+            messages, threshold + _thinking_reported(messages)
         )
 
     def _with_readback(self, summary: str) -> str:

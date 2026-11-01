@@ -34,6 +34,7 @@ class AzureOpenAIProvider(Provider):
             azure_endpoint=connection.endpoint,
             azure_deployment=target.model,
             api_version=connection.api_version,
+            stream_usage=True,
             **self.settings_for(target, options),
         )
 

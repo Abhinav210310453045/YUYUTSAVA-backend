@@ -50,8 +50,23 @@ from yuyutsava.llm.quirks.history_portable import portable
 
 #: Planted in every producer's provider-specific fields. Any of them in a
 #: payload means a foreign field crossed over.
-_SENTINELS = ("VTX_SIG", "GEN_SIG", "ANT_SIG", "ANT_REDACTED", "BR_SIG", "FOREIGN_THOUGHT")
-_FOREIGN_KEYS = ('"thought_signature"', '"signature"', '"redacted_thinking"', '"reasoning_content"')
+_SENTINELS = (
+    "VTX_SIG",
+    "GEN_SIG",
+    "ANT_SIG",
+    "ANT_REDACTED",
+    "BR_SIG",
+    "OR_SIG",
+    "FOREIGN_THOUGHT",
+)
+_FOREIGN_KEYS = (
+    '"thought_signature"',
+    '"signature"',
+    '"redacted_thinking"',
+    '"reasoning_content"',
+    '"reasoning_details"',
+    '"host_reasoning"',
+)
 
 Turn = tuple[AIMessage, AIMessage]  # (tool-calling turn, final answer)
 
@@ -129,7 +144,11 @@ def _anthropic() -> Turn:
 def _openai_compatible() -> Turn:
     from langchain_openai import ChatOpenAI
 
-    model = ChatOpenAI(api_key="unused", model="any", base_url="http://127.0.0.1:9/v1")
+    from yuyutsava.llm.quirks.openai_reasoning import reasoning_safe
+
+    model = reasoning_safe(ChatOpenAI, ("reasoning_details",))(
+        api_key="unused", model="any", base_url="http://127.0.0.1:9/v1"
+    )
 
     def turn(message: dict, finish: str) -> AIMessage:
         response = {
@@ -141,10 +160,22 @@ def _openai_compatible() -> Turn:
 
     call_dict = {"id": "call_01", "type": "function",
                  "function": {"name": "read_file", "arguments": '{"path": "a.txt"}'}}  # fmt: skip
+    reasoning = {
+        "reasoning": "FOREIGN_THOUGHT",
+        "reasoning_details": [
+            {"type": "reasoning.text", "text": "FOREIGN_THOUGHT", "signature": "OR_SIG", "index": 0}
+        ],
+    }
     call = turn(
-        {"role": "assistant", "content": "I'll read it.", "tool_calls": [call_dict]}, "tool_calls"
+        {
+            "role": "assistant",
+            "content": "I'll read it.",
+            "tool_calls": [call_dict],
+            **reasoning,
+        },
+        "tool_calls",
     )
-    return call, turn({"role": "assistant", "content": "It says hello."}, "stop")
+    return call, turn({"role": "assistant", "content": "It says hello.", **reasoning}, "stop")
 
 
 def _bedrock() -> Turn:
@@ -191,7 +222,23 @@ PRODUCERS: dict[str, Callable[[], Turn]] = {
 def _to_openai_compatible(messages: list[BaseMessage]) -> object:
     from langchain_openai import ChatOpenAI
 
-    model = ChatOpenAI(api_key="unused", model="any", base_url="http://127.0.0.1:9/v1")
+    from yuyutsava.llm.quirks.openai_reasoning import reasoning_safe
+
+    model = reasoning_safe(ChatOpenAI, ("reasoning_details",))(
+        api_key="unused", model="any", base_url="http://127.0.0.1:9/v1"
+    )
+    return model._get_request_payload(messages)
+
+
+def _to_openai_responses(messages: list[BaseMessage]) -> object:
+    from langchain_openai import ChatOpenAI
+
+    model = ChatOpenAI(
+        api_key="unused",
+        model="gpt-5.5",
+        use_responses_api=True,
+        reasoning={"effort": "high", "summary": "auto"},
+    )
     return model._get_request_payload(messages)
 
 
@@ -267,6 +314,7 @@ def _to_cohere(messages: list[BaseMessage]) -> object:
 
 TARGETS: dict[str, Callable[[list[BaseMessage]], object]] = {
     "openai_compatible": _to_openai_compatible,
+    "openai_responses": _to_openai_responses,
     "anthropic": _to_anthropic,
     "anthropic+thinking": _to_anthropic_thinking,
     "anthropic_vertex": _to_anthropic_vertex,

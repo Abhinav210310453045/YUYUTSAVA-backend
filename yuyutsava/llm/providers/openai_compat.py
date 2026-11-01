@@ -25,6 +25,7 @@ from yuyutsava.llm.config.messages import type_label
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 from yuyutsava.llm.pricing import Price
 from yuyutsava.llm.providers.listing import get_json
+from yuyutsava.llm.quirks.openai_reasoning import reasoning_safe
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
 from yuyutsava.llm.thinking import (
     Style,
@@ -83,6 +84,18 @@ def _openrouter_headers(target: ProviderAccess) -> dict[str, str]:
     return headers
 
 
+def build_chat_openai(
+    target: ModelTarget, settings: dict[str, Any], style: Style, **route: Any
+) -> BaseChatModel:
+    """``ChatOpenAI`` for *target*, on any host that speaks OpenAI's chat API.
+
+    ``stream_usage`` because it stays off by itself once a ``base_url`` is given,
+    which leaves a streamed turn with no token counts at all.
+    """
+    cls = reasoning_safe(ChatOpenAI, style.echo)
+    return cls(model=target.model, stream_usage=True, **settings, **route)
+
+
 class OpenAICompatibleProvider(Provider):
     types: ClassVar[tuple[str, ...]] = (
         "groq",
@@ -94,11 +107,12 @@ class OpenAICompatibleProvider(Provider):
 
     def build(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
         headers = _openrouter_headers(target)
-        return ChatOpenAI(
+        return build_chat_openai(
+            target,
+            self.settings_for(target, options),
+            self.thinking_for(target),
             api_key=SecretStr(api_key_of(target)),
             base_url=base_url_of(target),
-            model=target.model,
-            **self.settings_for(target, options),
             **({"default_headers": headers} if headers else {}),
         )
 
@@ -252,6 +266,7 @@ __all__ = [
     "OpenAICompatibleProvider",
     "api_key_of",
     "base_url_of",
+    "build_chat_openai",
     "parse_groq_models",
     "parse_ollama_tags",
     "parse_openai_models",

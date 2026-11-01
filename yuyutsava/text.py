@@ -99,6 +99,55 @@ def flatten_content(content: object) -> str:
     return ""
 
 
+#: Where the OpenAI-compatible quirk keeps a host's reasoning fields as they arrived
+#: (``llm/quirks/openai_reasoning``).
+HOST_REASONING = "host_reasoning"
+
+
+def _thought_of_block(block: dict[str, Any]) -> str:
+    """The readable thinking in one content block, in any provider's shape."""
+    kind = block.get("type")
+    if kind == "thinking":  # Gemini and Claude a string, Mistral a list of text chunks
+        return flatten_content(block.get("thinking"))
+    if kind == "reasoning_content":  # Bedrock
+        return str((block.get("reasoning_content") or {}).get("text") or "")
+    if kind == "reasoning":  # OpenAI's Responses API and Cohere summarise
+        return str(block.get("reasoning") or "") or "".join(
+            str(part.get("text") or "") for part in block.get("summary") or []
+        )
+    return ""
+
+
+def _thought_of_host(delta: dict[str, Any]) -> str:
+    """The readable thinking in one reasoning delta from an OpenAI-compatible host.
+
+    Hosts send the plain text, the structured details, or both at once, and only
+    one may be read or the text doubles.
+    """
+    plain = delta.get("reasoning") or delta.get("reasoning_content") or delta.get("thinking")
+    if isinstance(plain, str):
+        return plain
+    return "".join(
+        str(item.get("text") or item.get("summary") or "")
+        for item in delta.get("reasoning_details") or []
+    )
+
+
+def thinking_text(content: object, additional_kwargs: dict[str, Any] | None = None) -> str:
+    """A model's thinking from a message or chunk, whichever provider wrote it.
+
+    The one reader, beside :func:`flatten_content`, which never returns any of
+    this. Signatures and encrypted reasoning have no text, so they read as nothing.
+    """
+    parts = [
+        _thought_of_block(block)
+        for block in (content if isinstance(content, list) else ())
+        if isinstance(block, dict)
+    ]
+    parts += [_thought_of_host(delta) for delta in (additional_kwargs or {}).get(HOST_REASONING, ())]
+    return "".join(parts)
+
+
 def humanize_duration(seconds: float) -> str:
     """A span of time as a short label: ``42s``, ``3m05s``, ``2h07m``.
 

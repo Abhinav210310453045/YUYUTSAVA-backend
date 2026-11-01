@@ -24,6 +24,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from langchain_core.messages import AIMessage
 from langchain_core.messages.utils import count_tokens_approximately
 
 logger = logging.getLogger("yuyutsava.context.tokens")
@@ -46,6 +47,29 @@ def chars_per_token_for(model: Any | None = None) -> float:
     return DEFAULT_CHARS_PER_TOKEN
 
 
+def without_thinking(messages: Any) -> list[Any]:
+    """*messages* as far as counting goes: thoughts and signatures are not context.
+
+    The approximate counter charges a block it does not know the ``repr`` of, so a
+    60k-character thought read as 15,500 tokens and could trigger a compaction.
+    """
+    counted = []
+    for message in messages or ():
+        if isinstance(message, AIMessage) and isinstance(message.content, list):
+            kept = [
+                block
+                for block in message.content
+                if not (
+                    isinstance(block, dict)
+                    and block.get("type") in ("thinking", "reasoning", "reasoning_content")
+                )
+            ]
+            if len(kept) != len(message.content):
+                message = message.model_copy(update={"content": kept})
+        counted.append(message)
+    return counted
+
+
 def approx_tokens(messages: Any, *, model: Any | None = None) -> int:
     """Approximate tokens for a message list, the way the compactor counts.
 
@@ -56,7 +80,7 @@ def approx_tokens(messages: Any, *, model: Any | None = None) -> int:
     try:
         return int(
             count_tokens_approximately(
-                messages or [],
+                without_thinking(messages),
                 chars_per_token=chars_per_token_for(model),
                 use_usage_metadata_scaling=True,
             )

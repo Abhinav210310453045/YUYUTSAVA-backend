@@ -42,6 +42,15 @@ returns, and checkpoints that are already poisoned cannot be rewritten. Dropping
 the empty message on the way out both **self-heals already-wedged threads** and
 makes the failure unreachable.
 
+## Thought text does not go back
+
+A reply's thoughts are for reading. Sent back they cost input tokens on every later
+call, and what the model needs to carry on is its signatures, which ride on tool
+calls and text parts. So a thought goes unless it carries a signature of its own,
+and this runs before the zero-parts check, because a reply that was only thoughts
+has nothing left and is as empty as any other. ``repair.diagnose`` reads it the
+same way.
+
 ## Deliberately NOT touched
 
 * ``ToolMessage``/``FunctionMessage`` — the converter always emits a
@@ -79,6 +88,26 @@ def renders_parts(message: BaseMessage) -> bool:
     return False
 
 
+def _is_bare_thought(block: object) -> bool:
+    """Whether *block* is thought text with no signature to keep."""
+    return (
+        isinstance(block, dict)
+        and block.get("type") in ("thinking", "reasoning")
+        and not block.get("signature")
+        and not (block.get("extras") or {}).get("signature")
+    )
+
+
+def _without_thought_text(message: BaseMessage) -> BaseMessage:
+    """*message* with its bare thoughts gone; the message itself when it has none."""
+    if not isinstance(message, AIMessage) or not isinstance(message.content, list):
+        return message
+    kept = [block for block in message.content if not _is_bare_thought(block)]
+    if len(kept) == len(message.content):
+        return message
+    return message.model_copy(update={"content": kept})
+
+
 def _with_content(message: BaseMessage, text: str) -> BaseMessage:
     """A copy of *message* carrying *text*, preserving its class and every other
     field (``tool_call_id``, ``id``, ``additional_kwargs``, …)."""
@@ -98,7 +127,7 @@ def normalize_messages(messages: Iterable[BaseMessage]) -> list[BaseMessage]:
     an all-empty input keeps its last message with a placeholder, so we never
     trade a 400 for a different 400.
     """
-    messages = list(messages)
+    messages = [_without_thought_text(message) for message in messages]
     out: list[BaseMessage] = []
     for message in messages:
         if renders_parts(message):
