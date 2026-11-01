@@ -27,6 +27,16 @@ _DANGEROUS = re.compile(
 )
 
 
+def thought_line(data: dict) -> str:
+    """One model call's thinking, as one line: ``Thought for 22s · 1,240 tokens``.
+
+    ``≈`` marks a count worked out from the text, because the provider gave none.
+    """
+    seconds = data.get("seconds") or 0
+    tokens = f"{'' if data.get('exact', True) else '≈'}{data.get('tokens', 0):,} tokens"
+    return f"Thought for {seconds:.0f}s · {tokens}" if seconds >= 1 else f"Thought · {tokens}"
+
+
 def sanitize(value: Any) -> str:
     """Flatten to a single spoof-safe display line."""
     s = str(value)

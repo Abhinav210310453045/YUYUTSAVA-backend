@@ -189,6 +189,7 @@ LABELS = {
     "cost": "Cost",
     "calls": "Model calls",
     "cached": "Reused",
+    "thinking": "Thinking",
     "compacted": "Compactions",
     "offloaded": "Offloaded",
     "digests": "Digests kept",
@@ -237,6 +238,13 @@ def _last_call_rows(col: _Column, snap: Any) -> None:
     cache = f"  ↺{fmt_pct(snap.cache_hit_fraction)}" if snap.cache_read_tokens else ""
     col.pair(_P_LAST_CALL, LABELS["input"], fmt_tokens(snap.input_tokens) + cache)
     col.pair(_P_LAST_CALL, LABELS["output"], fmt_tokens(snap.output_tokens))
+    if snap.thinking_tokens:
+        col.pair(
+            _P_LAST_CALL,
+            LABELS["thinking"],
+            fmt_tokens(snap.thinking_tokens),
+            approx=not snap.thinking_exact,
+        )
     col.pair(_P_LAST_CALL, LABELS["cost"], fmt_cost(snap.est_cost_usd, snap.priced))
 
 
@@ -246,6 +254,8 @@ def _session_rows(col: _Column, snap: Any) -> None:
     col.pair(_P_SESSION, LABELS["calls"], str(snap.calls))
     col.pair(_P_SESSION, LABELS["input"], fmt_tokens(snap.session_input_tokens))
     col.pair(_P_SESSION, LABELS["output"], fmt_tokens(snap.session_output_tokens))
+    if snap.session_thinking_tokens:
+        col.pair(_P_DETAIL, LABELS["thinking"], fmt_tokens(snap.session_thinking_tokens))
     if snap.session_cache_read_tokens:
         col.pair(_P_DETAIL, LABELS["cached"], fmt_tokens(snap.session_cache_read_tokens))
     col.pair(_P_SESSION, LABELS["cost"], fmt_cost(snap.session_cost_usd, snap.priced))

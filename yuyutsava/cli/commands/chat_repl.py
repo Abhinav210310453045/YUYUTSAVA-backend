@@ -43,6 +43,7 @@ from yuyutsava.cli.background_approvals import BackgroundApprovals
 from yuyutsava.cli.commands.options import ChatOptions
 from yuyutsava.cli.line_reader import read_line
 from yuyutsava.cli.model_command import ModelCommand
+from yuyutsava.cli.think_command import ThinkCommand
 from yuyutsava.cli.render import panels, reports, startup
 from yuyutsava.cli.render.console import make_console, rich_capable
 from yuyutsava.cli.render.dashboard import (
@@ -405,6 +406,7 @@ SLASH_COMMANDS: tuple[SlashCommand, ...] = (
     SlashCommand("/voice", "voice mode: /voice on|off, /voice wake off, /voice tts off", group=2),
     SlashCommand("/subagents", "dedicated subagents: /subagents off face-watcher", group=2),
     SlashCommand("/model", "this chat's model: /model to list, /model <n|name> to switch", group=2),
+    SlashCommand("/think", "how hard this chat thinks: /think to list, /think <level>", group=2),
     SlashCommand("/usage", "tokens and estimated cost for this session", group=2),
     SlashCommand("/context", "what is in the context window right now, by segment", group=2),
     SlashCommand("/skills", "skills recalled this turn, and all available ones", group=2),
@@ -713,6 +715,7 @@ class ReplCommands:
     dashboard: Any | None = None
     #: ``/model``; absent where the chat has no session store to keep a choice in.
     model_command: ModelCommand | None = None
+    think_command: ThinkCommand | None = None
 
     @property
     def banner_width(self) -> int | None:
@@ -743,6 +746,7 @@ class ReplCommands:
             return Outcome.HANDLED
         report = {
             "/model": self._model,
+            "/think": self._think,
             "/usage": self._usage,
             "/context": self._context,
             "/skills": self._skills,
@@ -772,6 +776,15 @@ class ReplCommands:
             await self.model_command.run(self.session.id, list(cmd.args))
             if self.model_command is not None
             else [f"  {DIM}switching model needs a session store{RESET}"]
+        )
+        for line in lines:
+            print(line, file=sys.stderr)
+
+    async def _think(self, cmd: CommandLine) -> None:
+        lines = (
+            await self.think_command.run(self.session.id, list(cmd.args))
+            if self.think_command is not None
+            else [f"  {DIM}changing how a chat thinks needs a session store{RESET}"]
         )
         for line in lines:
             print(line, file=sys.stderr)
@@ -1216,6 +1229,11 @@ async def run_chat_repl(
                 session=convo.session,
                 remote=approvals.remote,
                 dashboard=dashboard,
+                think_command=ThinkCommand(
+                    models=opts.models,
+                    sessions=store,
+                    store=ConfigStore(models_config_path(), secrets_path()),
+                ),
                 model_command=ModelCommand(
                     models=opts.models,
                     sessions=store,

@@ -33,6 +33,7 @@ from yuyutsava.core.streaming import StreamEvent
 DISCRETE: dict[str, dict] = {
     "tool_call": {"name": "tr_read_file", "args": {"path": "/tmp/x"}},
     "tool_result": {"name": "tr_read_file", "result": "contents"},
+    "thinking_done": {"text": "I think", "tokens": 1240, "exact": True, "seconds": 22.0},
     "log": {"text": "preparing agent"},
     "notice": {"text": "heads up"},
     "image": {"title": "chart.png", "path": "/tmp/chart.png"},

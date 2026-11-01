@@ -37,6 +37,7 @@ EXPECTED = {
     "/voice",
     "/subagents",
     "/model",
+    "/think",
     "/usage",
     "/context",
     "/skills",

@@ -159,6 +159,15 @@ def use(reference: str, *, tasks: Iterable[str] = ()) -> Edit:
     return edit
 
 
+def default_thinking(level: str) -> Edit:
+    """*level* as how hard every model thinks unless it or a chat says otherwise."""
+
+    def edit(document: TOMLDocument) -> None:
+        _table(document, "defaults")["thinking"] = level
+
+    return edit
+
+
 def follow_default(tasks: Iterable[str]) -> Edit:
     """*tasks* back on the default model: their ``[tasks]`` entries removed."""
     tasks = tuple(tasks)
@@ -308,6 +317,7 @@ __all__ = [
     "add_model",
     "add_provider",
     "combine",
+    "default_thinking",
     "follow_default",
     "keep_keys_in_secrets",
     "remove_model",

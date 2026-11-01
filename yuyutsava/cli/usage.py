@@ -46,6 +46,8 @@ def format_usage(rows: list[Any]) -> str:
     cached = sum(getattr(r, "cache_read_tokens", 0) for r in rows)
     cache_note = f" (↺{cached / tin:.0%})" if cached and tin else ""
     out = f"{calls} call{'s' if calls != 1 else ''} · in {tin:,}{cache_note} · out {tout:,}"
+    if thought := sum(getattr(r, "thinking_tokens", 0) for r in rows):
+        out += f" (thinking {thought:,})"
     # A zero estimate means the model is missing from the price table, which
     # is not the same as free — say nothing rather than "$0.00".
     return f"{out} · ~${cost:,.4f}" if cost > 0 else out

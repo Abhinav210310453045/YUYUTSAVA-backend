@@ -176,6 +176,8 @@ class ChatRenderer:
 
         data = ev.data
         match ev.kind:
+            case "thinking_done":
+                _err(f"  {CHROME}› {tf.thought_line(data)}{RESET}")
             case "tool_call":
                 self._on_tool_call(data)
             case "tool_result":

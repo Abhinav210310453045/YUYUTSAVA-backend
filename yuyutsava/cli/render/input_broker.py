@@ -73,6 +73,10 @@ class InputBroker:
         self._queue.put_nowait(text)
         return text
 
+    def send(self, line: str) -> None:
+        """Queue *line* as if it were typed, leaving what is being typed alone."""
+        self._queue.put_nowait(line)
+
     def clear_line(self) -> None:
         self.buffer.reset()
 

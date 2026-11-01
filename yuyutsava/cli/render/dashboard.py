@@ -393,6 +393,10 @@ class ChatDashboard:
                 ttl=90.0,
             )
 
+    def toggle_thinking(self) -> None:
+        """Turn thinking off, and back: ``/think toggle``, from one key."""
+        self.input.send("/think toggle")
+
     def send_now(self) -> None:
         """Interrupt the running turn so a queued message goes immediately.
 
@@ -484,6 +488,7 @@ class ChatDashboard:
         bind("c-g", self.toggle_panel)
         bind("c-o", self.toggle_mouse)
         bind("c-s", self.send_now)
+        bind("c-t", self.toggle_thinking)
         return kb
 
     # -- rendering ----------------------------------------------------------

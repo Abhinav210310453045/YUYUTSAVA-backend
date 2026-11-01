@@ -130,6 +130,7 @@ class RichChatRenderer:
         self._in_flight: deque[str] = deque()
         self._opened_prose = False
         self._sub_activity = ""  # last line of nested subagent prose
+        self._thought_tail = ""
         self._retry_note = ""  # provider-busy banner while a 429 is retried
         #: False under the chat dashboard, which draws the status itself: a
         #: transient Live region inside a full-screen application would fight
@@ -290,7 +291,7 @@ class RichChatRenderer:
                 n = len(self._in_flight)
                 return "subagent", f"({n} in flight)" if n > 1 else ""
             return "tool", name
-        return ("writing", "") if self._md.started else ("thinking", "")
+        return ("writing", "") if self._md.started else ("thinking", self._thought_tail)
 
     def status_text(self) -> str:
         """The status line as plain text, for a host that draws its own status
@@ -304,7 +305,7 @@ class RichChatRenderer:
             return f"Running {detail}…"
         if state == "writing":
             return "Writing…"
-        return "Thinking…" if self._in_turn else ""
+        return f"Thinking… {detail}".rstrip() if self._in_turn else ""
 
     def status_state(self) -> str:
         """The phase :meth:`status_text` is describing, or ``""`` when idle."""
@@ -349,6 +350,10 @@ class RichChatRenderer:
         match ev.kind:
             case "token":
                 self._on_token(data)
+            case "thinking":
+                self._on_thinking(data)
+            case "thinking_done":
+                self._on_thought(data)
             case "tool_call":
                 self._on_tool_call(data)
             case "tool_result":
@@ -384,10 +389,24 @@ class RichChatRenderer:
         self._show_pending()
         self._frame.close_frame()
 
+    def _on_thinking(self, data: dict) -> None:
+        """Keep the last line of what the model is thinking, for the status line."""
+        last = (data.get("text") or "").strip().splitlines()
+        if last:
+            self._thought_tail = tf.truncate(tf.sanitize(last[-1]), 80)
+        self._refresh()
+
+    def _on_thought(self, data: dict) -> None:
+        """One line for a model call's thinking. It is ready only once the call ends."""
+        self._close_prose()
+        self._thought_tail = ""
+        self._console.print(Text(f"  › {tf.thought_line(data)}", style="chrome"))
+
     def _on_token(self, data: dict) -> None:
         text = data.get("text", "")
         if not text:
             return
+        self._thought_tail = ""
         if self._is_subagent_token(data):
             last = text.strip().splitlines()
             if last:
