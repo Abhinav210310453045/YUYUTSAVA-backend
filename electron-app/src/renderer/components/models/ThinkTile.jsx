@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { Check } from '@phosphor-icons/react'
 import { setSessionThinking } from '../../api/models'
 import { useModels } from '../../hooks/useModels'
@@ -23,12 +23,15 @@ export function levelNote(thinking, id) {
 
 // How hard this chat thinks. A change applies from the next message, never in the
 // middle of a turn, and reaches the helpers and background tasks the chat starts.
-export default function ThinkTile({ sessionId }) {
+export default function ThinkTile({ sessionId, openSignal = 0 }) {
   const { status } = useModels()
   const [mine, publish] = useSessionModels(sessionId, status)
   const [open, setOpen] = useState(false)
   const [problem, setProblem] = useState('')
   const close = useCallback(() => setOpen(false), [])
+  useEffect(() => {
+    if (openSignal) setOpen(true)
+  }, [openSignal])
 
   const thinking = mine?.thinking
   // A model with no setting has nothing to offer, and the box says nothing about it.

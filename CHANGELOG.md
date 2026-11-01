@@ -21,6 +21,9 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   and Settings count thinking tokens.
 - **OpenRouter, Ollama and other OpenAI-compatible hosts keep their reasoning**, which
   was being thrown away in both directions, and now report tokens on streamed turns.
+- **Typing `/` lists every command.** It narrows as you type, scrolls, and Tab
+  completes, Enter runs and Esc closes. `/think` and `/model` offer their choices. A
+  lone `/word` that is not a command is no longer sent to the model.
 - **Recent shows what each chat is doing.** A chat appears the moment you send its
   first message, a dot pulses while it works, and a ring marks one waiting on you.
 - **You can see what agents are doing.** Every tool shows as one line between the

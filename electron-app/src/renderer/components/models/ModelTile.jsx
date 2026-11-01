@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { Check } from '@phosphor-icons/react'
 import { modelChoices, modelLabel, setSessionModels } from '../../api/models'
 import { useModels } from '../../hooks/useModels'
@@ -9,13 +9,16 @@ import { Popover, Tile } from '../ui'
 // never mid-turn, and is kept with the chat, so it stays when the chat is resumed
 // here or in the terminal. After a change, if helpers still run on another model,
 // one line offers to move them too.
-export default function ModelTile({ sessionId }) {
+export default function ModelTile({ sessionId, openSignal = 0 }) {
   const { status } = useModels()
   const [mine, setMine] = useSessionModels(sessionId, status)
   const [open, setOpen] = useState(false)
   const [nudge, setNudge] = useState(null) // { model, behind }
   const [problem, setProblem] = useState('')
   const close = useCallback(() => setOpen(false), [])
+  useEffect(() => {
+    if (openSignal) setOpen(true)
+  }, [openSignal])
 
   if (!status?.configured) return null
   // Until the chat has connected, it will run on the default: show that, so the

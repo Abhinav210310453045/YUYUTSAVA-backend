@@ -1,16 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { commandAction, liveActions } from '../../conversations/noticeActions'
+import { liveActions } from '../../conversations/noticeActions'
 import { groupTurns } from '../../conversations/turns'
 import { useConverse } from '../../hooks/useConverse'
 import AskPopup from '../asks/AskPopup'
 import AgentTurn from './AgentTurn'
 import ChatComposer from './ChatComposer'
 import ChatHeader from './ChatHeader'
+import CommandPopups from './CommandList'
 import { ChatHello, ChatStarters } from './ChatHome'
 import ContextChips from './ContextChips'
 import { EmptyThread, JumpToLatest, ThreadRow } from './ThreadItems'
 import TaskChip from '../tasks/TaskChip'
 import { Tile } from '../ui'
+import { useComposerCommands } from './useComposerCommands'
 import { useFollowOutput } from './useFollowOutput'
 import { useGlide } from './useGlide'
 import { useStarters } from './useStarters'
@@ -173,16 +175,16 @@ export default function ChatPanel({
     })
   }
 
-  const onSubmit = () => {
-    const typed = commandAction(draft)
-    if (typed) {
-      onNoticeAction(typed)
-      setDraft('')
-      return
-    }
-    sendText(draft)
-  }
+  const commands = useComposerCommands({
+    draft,
+    setDraft,
+    sessionId: hello?.session_id || null,
+    onNotice: onNoticeAction,
+    onTasks: onOpenTasks && (() => onOpenTasks(hello?.thread_id)),
+  })
+  const onSubmit = () => commands.submit(draft) || sendText(draft)
   const onKeyDown = (e) => {
+    if (commands.onKeyDown(e)) return
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       onSubmit()
@@ -259,16 +261,20 @@ export default function ChatPanel({
             {onOpenTasks && <TaskChip threadId={hello?.thread_id} onOpen={onOpenTasks} />}
           </>
         }
+        tile={commands.tile}
         popup={
-          shownAsks[0] && (
-            <AskPopup
-              ask={shownAsks[0]}
-              position={pendingAsks.length - shownAsks.length + 1}
-              count={pendingAsks.length}
-              onAnswer={(ask, response) => answerAsk(response, ask.ask_id)}
-              onHide={hideAsk}
-            />
-          )
+          <>
+            <CommandPopups commands={commands} onSend={sendText} />
+            {shownAsks[0] && (
+              <AskPopup
+                ask={shownAsks[0]}
+                position={pendingAsks.length - shownAsks.length + 1}
+                count={pendingAsks.length}
+                onAnswer={(ask, response) => answerAsk(response, ask.ask_id)}
+                onHide={hideAsk}
+              />
+            )}
+          </>
         }
         draft={draft}
         setDraft={setDraft}

@@ -31,6 +31,7 @@ const ChatComposer = forwardRef(function ChatComposer(
     usage = null,
     taskChip = null,
     popup = null,
+    tile = null,
   },
   ref,
 ) {
@@ -48,6 +49,8 @@ const ChatComposer = forwardRef(function ChatComposer(
     else onSubmit()
   }
   const stopping = busy && !draft.trim()
+  // A command that opens one of these tiles says which, and bumps a count to say when.
+  const signalFor = (name) => (tile?.name === name ? tile.nonce : 0)
 
   return (
     <div className="composer-wrap chat__column">
@@ -86,9 +89,9 @@ const ChatComposer = forwardRef(function ChatComposer(
           <AttachMenu />
           {taskChip}
           <span className="composer__gap" />
-          <ContextTile usage={usage} />
-          <ThinkTile sessionId={sessionId} />
-          <ModelTile sessionId={sessionId} />
+          <ContextTile usage={usage} openSignal={signalFor('context')} />
+          <ThinkTile sessionId={sessionId} openSignal={signalFor('think')} />
+          <ModelTile sessionId={sessionId} openSignal={signalFor('model')} />
           {showVoice && (
             <Tile
               size="s"

@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { fmtCost, fmtPct, fmtTokens } from './ContextAside'
 import { Popover, Tile } from '../ui'
 
@@ -15,9 +15,12 @@ const shade = (i) => SHADES[Math.min(i, SHADES.length - 1)]
 
 // How full this chat is, in the box it belongs to. The figures are estimates until
 // a call has run, and an unpriced model says so rather than reading as free.
-export default function ContextTile({ usage }) {
+export default function ContextTile({ usage, openSignal = 0 }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
+  useEffect(() => {
+    if (openSignal) setOpen(true)
+  }, [openSignal])
   const fraction = usage?.used_fraction || 0
   const total = usage?.max_input_tokens || 1
   const segments = usage?.segments || []
