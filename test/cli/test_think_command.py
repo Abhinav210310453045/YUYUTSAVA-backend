@@ -176,7 +176,7 @@ class TheRenderers(unittest.TestCase):
         )
         renderer.begin_turn()
         asyncio.run(renderer.render(StreamEvent("thinking", {"text": "check the log\nnow the test"})))
-        self.assertEqual(renderer.status_text(), "Thinking… now the test")
+        self.assertEqual(renderer.status_text(), "Thinking… ≈6 tokens · now the test")
 
     def test_usage_shows_what_was_spent_thinking(self) -> None:
         row = SimpleNamespace(

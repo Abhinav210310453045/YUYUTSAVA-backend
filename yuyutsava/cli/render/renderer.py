@@ -131,6 +131,7 @@ class RichChatRenderer:
         self._opened_prose = False
         self._sub_activity = ""  # last line of nested subagent prose
         self._thought_tail = ""
+        self._thought_chars = 0
         self._retry_note = ""  # provider-busy banner while a 429 is retried
         #: False under the chat dashboard, which draws the status itself: a
         #: transient Live region inside a full-screen application would fight
@@ -391,15 +392,19 @@ class RichChatRenderer:
 
     def _on_thinking(self, data: dict) -> None:
         """Keep the last line of what the model is thinking, for the status line."""
-        last = (data.get("text") or "").strip().splitlines()
-        if last:
-            self._thought_tail = tf.truncate(tf.sanitize(last[-1]), 80)
+        text = data.get("text") or ""
+        self._thought_chars += len(text)
+        last = text.strip().splitlines()
+        tokens = f"≈{self._thought_chars // tf.CHARS_PER_TOKEN:,} tokens"
+        tail = f" · {tf.truncate(tf.sanitize(last[-1]), 80)}" if last else ""
+        self._thought_tail = f"{tokens}{tail}"
         self._refresh()
 
     def _on_thought(self, data: dict) -> None:
         """One line for a model call's thinking. It is ready only once the call ends."""
         self._close_prose()
         self._thought_tail = ""
+        self._thought_chars = 0
         self._console.print(Text(f"  › {tf.thought_line(data)}", style="chrome"))
 
     def _on_token(self, data: dict) -> None:

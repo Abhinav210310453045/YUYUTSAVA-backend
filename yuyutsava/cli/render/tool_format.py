@@ -27,6 +27,11 @@ _DANGEROUS = re.compile(
 )
 
 
+#: Characters per token, for a running count of thinking: no provider reports one
+#: until the call ends.
+CHARS_PER_TOKEN = 4
+
+
 def thought_line(data: dict) -> str:
     """One model call's thinking, as one line: ``Thought for 22s · 1,240 tokens``.
 
