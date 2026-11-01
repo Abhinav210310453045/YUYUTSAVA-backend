@@ -37,6 +37,7 @@ from yuyutsava.context.tools import make_context_tools
 from yuyutsava.core.engine import context_middleware
 from yuyutsava.llm.factory import chat_model
 from yuyutsava.llm.target import ModelTarget
+from yuyutsava.llm.thinking import ThinkingLevel
 from yuyutsava.ports.models import TaskModelSource
 
 logger = logging.getLogger("yuyutsava.core.async_host")
@@ -160,7 +161,9 @@ async def start_background(
             subagents,
             model=model,
             # The host's own instance: its graphs run on another loop.
-            compaction_model=models.build("compaction", temperature=0.0),
+            compaction_model=models.build(
+                "compaction", temperature=0.0, thinking=ThinkingLevel.OFF
+            ),
             checkpointer=checkpointer,
             allow_blocking=allow_blocking,
             stores=stores,

@@ -17,6 +17,7 @@ from yuyutsava.llm.catalog import claude_output_limit, context_window
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 from yuyutsava.llm.providers.listing import get_json
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
+from yuyutsava.llm.thinking import Style, claude_style
 
 MODELS_URL = "https://api.anthropic.com/v1/models"
 
@@ -30,8 +31,11 @@ class AnthropicProvider(Provider):
         return mod.ChatAnthropic(
             api_key=SecretStr(target.secret(target.connection.auth.key)),
             model_name=target.model,
-            temperature=options.temperature,
+            **self.settings_for(target, options),
         )
+
+    def thinking_for(self, target: ModelTarget) -> Style:
+        return claude_style(target.model)
 
     def default_output(self, target: ModelTarget, profile: Mapping[str, Any] | None) -> int:
         """Anthropic's API requires a limit, so Claude gets the most it can write."""

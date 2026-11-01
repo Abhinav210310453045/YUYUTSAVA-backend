@@ -26,6 +26,12 @@ from yuyutsava.llm.config.schema import (
     parse_model_ref,
 )
 from yuyutsava.llm.config.secrets import Secret
+from yuyutsava.llm.thinking.levels import (
+    DEFAULT_LEVEL,
+    ThinkingLevel,
+    level_named,
+    level_of_budget,
+)
 
 
 class SecretMissing(RuntimeError):
@@ -76,6 +82,18 @@ class ModelTarget(ProviderAccess):
     model: str
     #: The alias's settings, when the model was chosen through ``[models]``.
     entry: ModelEntry | None = None
+    #: ``[defaults] thinking``: how hard a model with no level of its own thinks.
+    default_thinking: ThinkingLevel = DEFAULT_LEVEL
+
+    @property
+    def thinking(self) -> ThinkingLevel:
+        """How hard this model thinks unless a conversation says otherwise."""
+        setting = self.entry.thinking if self.entry is not None else None
+        if setting is None:
+            return self.default_thinking
+        if setting.level is not None:
+            return ThinkingLevel(setting.level)
+        return self.default_thinking if setting.budget is None else level_of_budget(setting.budget)
 
     @property
     def reference(self) -> str:
@@ -141,6 +159,7 @@ def target_for(
         connection=config.providers[provider],
         model=model,
         entry=entry,
+        default_thinking=level_named(config.defaults.thinking) or DEFAULT_LEVEL,
         secrets=MappingProxyType(dict(secrets)),
         unavailable=MappingProxyType(dict(unavailable)),
     )

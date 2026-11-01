@@ -14,6 +14,7 @@ from yuyutsava.llm.handle import Capability
 from yuyutsava.llm.providers.gemini import OUTPUT_FIELD, build_gemini, gemini_output
 from yuyutsava.llm.providers.listing import get_json
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
+from yuyutsava.llm.thinking import Style, gemini_style
 
 MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 
@@ -25,7 +26,10 @@ class GoogleProvider(Provider):
 
     def build(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
         key = target.secret(target.connection.auth.key)
-        return build_gemini(target, options, api_key=SecretStr(key))
+        return build_gemini(target, self.settings_for(target, options), api_key=SecretStr(key))
+
+    def thinking_for(self, target: ModelTarget) -> Style:
+        return gemini_style(target.model)
 
     def output_field(self, target: ModelTarget) -> str | None:
         return OUTPUT_FIELD

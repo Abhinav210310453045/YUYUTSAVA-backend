@@ -31,6 +31,7 @@ from langchain_core.language_models import BaseChatModel
 from yuyutsava.llm.discovery import Discovery
 from yuyutsava.llm.handle import Capability
 from yuyutsava.llm.pricing import Price
+from yuyutsava.llm.thinking import NO_THINKING, Style, ThinkingLevel
 
 if TYPE_CHECKING:
     from yuyutsava.llm.target import ModelTarget, ProviderAccess
@@ -40,10 +41,9 @@ class BuildOptions:
     """How one call site wants its model, as opposed to which model it is."""
 
     temperature: float = 0.1
-    #: Turn a thinking model's reasoning off. Honoured only by providers that
-    #: declare :attr:`Capability.REASONING_TOGGLE`; the triage agent sets it
-    #: because reasoning tokens truncate its small structured output.
-    disable_reasoning: bool = False
+    #: How hard the model thinks. What that means is the provider's to say
+    #: (:meth:`Provider.thinking_for`). Internal jobs such as triage build at Off.
+    thinking: ThinkingLevel = ThinkingLevel.OFF
 
 
 def require(module: str, *, provider: str, install: str) -> ModuleType:
@@ -96,6 +96,26 @@ class Provider(ABC):
     def provider_name(self, target: ModelTarget) -> str:
         """Which provider this is, for the handle, usage rows and logs: its type."""
         return target.type
+
+    def thinking_for(self, target: ModelTarget) -> Style:
+        """How *target*'s model is asked to think. By default nothing is sent."""
+        return NO_THINKING
+
+    def settings_for(
+        self, target: ModelTarget, options: BuildOptions, *, within: str | None = None
+    ) -> dict[str, Any]:
+        """The constructor kwargs every provider builds with: temperature and thinking.
+
+        The map says whether the model takes a ``temperature``, so no provider
+        decides that alone. *within* names the SDK field to put the thinking
+        settings in, for an SDK that has no fields of its own for them.
+        """
+        style = self.thinking_for(target)
+        request = style.request(options.thinking)
+        settings: dict[str, Any] = {"temperature": options.temperature} if style.temperature else {}
+        if within is not None:
+            return {**settings, within: request} if request else settings
+        return {**settings, **request}
 
     def output_field(self, target: ModelTarget) -> str | None:
         """The SDK field that bounds one reply, or ``None`` when the SDK honours none."""

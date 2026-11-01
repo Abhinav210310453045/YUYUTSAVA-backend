@@ -27,6 +27,7 @@ The model YUYUTSAVA uses unless told otherwise.
 | Setting | Value | | Meaning |
 |---|---|---|---|
 | `model` | text | required | The model every task uses unless [tasks] gives it one: an alias or &lt;provider&gt;/&lt;model id&gt;. |
+| `thinking` | `"off"` · `"low"` · `"medium"` · `"high"` · `"max"` | optional | How hard models think unless a model or a chat says otherwise: off, low, medium, high or max. Left out, medium. Voice and internal jobs stay off. |
 
 ## `[tasks]`
 
@@ -191,16 +192,17 @@ A model under a short name, with anything that should differ from the provider's
 | `base_model` | text | optional | Bedrock and Azure only: the model behind id when id names an application inference profile (Bedrock) or a deployment (Azure) — what prices and limits are looked up by. |
 | `context_window` | whole number | optional | The input window in tokens, when the known one is wrong or unknown. |
 | `max_output` | whole number | optional | The most tokens one reply may have, thinking included. Left out, the model writes as much as it needs, up to its own limit. |
-| `thinking` | table | optional | For a thinking model: how many tokens it may think before answering. |
+| `thinking` | table | optional | How hard this model thinks, in place of [defaults] thinking. |
 | `price` | table | optional | Its price, when the provider's own is not known or not wanted. |
 
 ### `thinking`
 
-How many tokens a thinking model may spend before it answers.
+How hard a model thinks before it answers, unless a chat says otherwise.
 
 | Setting | Value | | Meaning |
 |---|---|---|---|
-| `budget` | whole number | required | Tokens it may think for; 0 turns thinking off. |
+| `level` | `"off"` · `"low"` · `"medium"` · `"high"` · `"max"` | optional | off, low, medium, high or max. A level the model lacks goes to the nearest it has, and max is always its highest. |
+| `budget` | whole number | optional | The older way to set this: thinking tokens, read as the nearest level. 0 is off. |
 
 ### `price`
 

@@ -83,7 +83,7 @@ class _Models:
     def resolve(self, reference: str):
         return _target(reference)
 
-    def pooled(self, target, *, temperature: float, disable_reasoning: bool = False):
+    def pooled(self, target, *, temperature: float, thinking=None):
         self.built.append(target.reference)
         return ModelHandle(model=self.models[target.model], name=target.model, provider=target.type)
 

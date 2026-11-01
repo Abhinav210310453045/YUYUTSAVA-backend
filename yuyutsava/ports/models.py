@@ -23,11 +23,11 @@ class TaskModelSource(Protocol):
         """The input window, in tokens, the context budget steers under for *target*."""
         ...
 
-    def model(self, task: str, *, temperature: float, disable_reasoning: bool = False) -> Any:
+    def model(self, task: str, *, temperature: float, thinking: Any = None) -> Any:
         """*task*'s model for the running event loop, rebuilt when the config changes."""
         ...
 
-    def build(self, task: str, *, temperature: float, disable_reasoning: bool = False) -> Any:
+    def build(self, task: str, *, temperature: float, thinking: Any = None) -> Any:
         """A new model for *task*, for code that builds before any loop runs it."""
         ...
 
@@ -35,7 +35,7 @@ class TaskModelSource(Protocol):
         """The target a ``models.toml`` reference names; ``KeyError`` when there is none."""
         ...
 
-    def pooled(self, target: Any, *, temperature: float, disable_reasoning: bool = False) -> Any:
+    def pooled(self, target: Any, *, temperature: float, thinking: Any = None) -> Any:
         """*target*'s model for the running event loop (a ``ModelHandle``)."""
         ...
 

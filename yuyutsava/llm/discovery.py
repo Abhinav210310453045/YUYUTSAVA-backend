@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from yuyutsava.llm.pricing import Price
+from yuyutsava.llm.thinking.facts import ThinkingFacts
 
 
 class Availability(str, Enum):
@@ -47,6 +48,8 @@ class DiscoveredModel:
     #: Whether it can call tools, when the provider says.
     tools: bool | None = None
     price: Price | None = None
+    #: What it says about thinking on this model, when it says.
+    thinking: ThinkingFacts | None = None
     availability: Availability = Availability.UNKNOWN
     #: Why it is not available, and what to do — shown next to it.
     note: str = ""

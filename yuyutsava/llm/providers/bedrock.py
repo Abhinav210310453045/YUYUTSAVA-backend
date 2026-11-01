@@ -32,6 +32,7 @@ from yuyutsava.llm.catalog import claude_output_limit, context_window
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 from yuyutsava.llm.handle import Capability
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
+from yuyutsava.llm.thinking import NO_THINKING, Style, claude_style
 
 _INSTALL = "'yuyutsava[bedrock]'"
 
@@ -126,6 +127,11 @@ class BedrockProvider(Provider):
             return self.capabilities | {Capability.CACHE_CONTROL_KWARG}
         return self.capabilities
 
+    def thinking_for(self, target: ModelTarget) -> Style:
+        """Only Claude: its other models each have their own way, or none."""
+        name = self.model_name(target)
+        return claude_style(name) if "anthropic.claude" in name else NO_THINKING
+
     def default_output(self, target: ModelTarget, profile: Mapping[str, Any] | None) -> int | None:
         """Claude takes the most it can write; the rest default to their own limit."""
         name = self.model_name(target)
@@ -142,7 +148,7 @@ class BedrockProvider(Provider):
             region_name=region_of(target),
             client=runtime,
             bedrock_client=control,
-            temperature=options.temperature,
+            **self.settings_for(target, options, within="additional_model_request_fields"),
             **({"base_model": base_model} if base_model else {}),
         )
 

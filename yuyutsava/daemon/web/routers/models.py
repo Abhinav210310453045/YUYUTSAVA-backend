@@ -69,9 +69,11 @@ from yuyutsava.llm.config.store import StaleWrite
 from yuyutsava.llm.factory import chat_model
 from yuyutsava.llm.failures import describe_model_failure
 from yuyutsava.llm.selection import reference_for
+from yuyutsava.llm.thinking import ThinkingLevel
 from yuyutsava.platform.user_presence import PresenceNotConfirmed
 from yuyutsava.storage.models import ModelChoice
 from yuyutsava.storage.sessions.store import SessionNotFound
+from yuyutsava.text import flatten_content
 
 router = APIRouter(prefix="/models", tags=["models"])
 
@@ -278,14 +280,15 @@ async def models_test(body: TestMessageIn, request: Request) -> TestMessageOut:
 
     started = time.monotonic()
     try:
-        reply = await chat_model(target, temperature=0.0).ainvoke("Reply with just: OK")
+        model = chat_model(target, temperature=0.0, thinking=ThinkingLevel.OFF)
+        reply = await model.ainvoke("Reply with just: OK")
     except Exception as exc:  # noqa: BLE001 — the point is to report how the call failed
         return TestMessageOut(
             ok=False,
             reference=body.reference,
             problem=describe_model_failure(exc) or f"{type(exc).__name__}: {exc}",
         )
-    text = reply.content if isinstance(reply.content, str) else str(reply.content)
+    text = flatten_content(reply.content)
     return TestMessageOut(
         ok=True,
         reference=body.reference,

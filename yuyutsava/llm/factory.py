@@ -27,6 +27,7 @@ from yuyutsava.llm.catalog import context_window
 from yuyutsava.llm.handle import Capability, ModelHandle
 from yuyutsava.llm.providers.registry import provider_for
 from yuyutsava.llm.target import ModelTarget
+from yuyutsava.llm.thinking import NO_THINKING, Style, ThinkingLevel
 
 
 class _Identity(NamedTuple):
@@ -44,6 +45,7 @@ class _Identity(NamedTuple):
     provider: str
     capabilities: frozenset[Capability]
     context_window: int
+    thinking: Style = NO_THINKING
 
 
 # What the provider knew about each model this system built, keyed by object
@@ -83,6 +85,7 @@ def handle_for(model: BaseChatModel | object) -> ModelHandle | None:
         provider=identity.provider,
         capabilities=identity.capabilities,
         context_window=identity.context_window,
+        thinking=identity.thinking,
     )
 
 
@@ -139,16 +142,19 @@ def model_handle(
     target: ModelTarget,
     *,
     temperature: float = 0.1,
-    disable_reasoning: bool = False,
+    thinking: ThinkingLevel | None = None,
 ) -> ModelHandle:
     """Build a chat model together with what its provider knows about it.
 
     The honest path for new code: it carries the model's identity and its
     provider's capabilities instead of leaving callers to interrogate the SDK
     object. :func:`chat_model` is this function with the metadata discarded.
+
+    *thinking* left out is the level *target* thinks at unless told otherwise.
     """
     provider = provider_for(target)
-    options = BuildOptions(temperature=temperature, disable_reasoning=disable_reasoning)
+    level = thinking if thinking is not None else target.thinking
+    options = BuildOptions(temperature=temperature, thinking=level)
     model = provider.build(target, options)
     _limit_output(provider, target, model)
     identity = _Identity(
@@ -156,6 +162,7 @@ def model_handle(
         provider=provider.provider_name(target),
         capabilities=provider.capabilities_for(target),
         context_window=context_window(target, getattr(model, "profile", None)),
+        thinking=provider.thinking_for(target),
     )
     _remember(model, identity)
     return ModelHandle(
@@ -164,6 +171,7 @@ def model_handle(
         provider=identity.provider,
         capabilities=identity.capabilities,
         context_window=identity.context_window,
+        thinking=identity.thinking,
     )
 
 
@@ -171,16 +179,10 @@ def chat_model(
     target: ModelTarget,
     *,
     temperature: float = 0.1,
-    disable_reasoning: bool = False,
+    thinking: ThinkingLevel | None = None,
 ) -> BaseChatModel:
-    """Return a chat model for tool calling, built by *target*'s provider.
-
-    ``disable_reasoning`` turns off a thinking model's internal reasoning; only
-    the OpenAI-compatible provider implements it (see
-    ``providers/openai_compat.py``), the rest ignore it — ask
-    :attr:`Capability.REASONING_TOGGLE` on the handle if that matters.
-    """
-    return model_handle(target, temperature=temperature, disable_reasoning=disable_reasoning).model
+    """Return a chat model for tool calling, built by *target*'s provider."""
+    return model_handle(target, temperature=temperature, thinking=thinking).model
 
 
 def supports(model: BaseChatModel | object, capability: Capability) -> bool:

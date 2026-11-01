@@ -61,6 +61,7 @@ SETTING_EXAMPLES: dict[str, str] = {
     "defaults": '[defaults]\nmodel = "<an alias from [models], or provider/model-id>"',
     "providers": '[providers.<name>]\ntype = "<provider type>"\nauth = { … }',
     "budget": "thinking = { budget = 8192 }",
+    "level": 'thinking = { level = "high" }',
     "input": "price = { input = 0.30, output = 2.50 }   # US dollars per million tokens",
     "output": "price = { input = 0.30, output = 2.50 }   # US dollars per million tokens",
     "context_window": "context_window = 1000000",

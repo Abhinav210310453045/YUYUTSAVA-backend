@@ -147,15 +147,12 @@ class Capabilities(unittest.TestCase):
             with self.subTest(provider=key):
                 self.assertFalse(supports(chat_model(TARGETS[key]), Capability.LOOP_AFFINE))
 
-    def test_only_openai_compatible_toggles_reasoning(self) -> None:
-        self.assertTrue(supports(chat_model(TARGETS["groq"]), Capability.REASONING_TOGGLE))
-        for key in ("anthropic", "google", "vertex", "bedrock", "mistral", "cohere", "azure"):
+    def test_a_handle_says_how_its_model_thinks(self) -> None:
+        """What the app and the CLI read to explain a level, from every provider alike."""
+        self.assertFalse(model_handle(TARGETS["cohere"]).thinking.thinks)
+        for key in ("anthropic", "google", "vertex"):
             with self.subTest(provider=key):
-                self.assertFalse(
-                    supports(chat_model(TARGETS[key]), Capability.REASONING_TOGGLE),
-                    f"{key} claims a reasoning toggle it does not implement — "
-                    f"disable_reasoning is silently ignored there",
-                )
+                self.assertTrue(model_handle(TARGETS[key]).thinking.thinks)
 
     def test_bedrock_is_built_for_real(self) -> None:
         """Its clients are built here now, so it no longer needs live AWS credentials."""

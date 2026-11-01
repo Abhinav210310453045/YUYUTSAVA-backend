@@ -86,6 +86,7 @@ from yuyutsava.llm.config.watch import ConfigSource, ConfigWatcher
 from yuyutsava.llm.providers.registry import discover as discover_models
 from yuyutsava.llm.selection import TaskModels
 from yuyutsava.llm.target import ModelTarget
+from yuyutsava.llm.thinking import ThinkingLevel
 from yuyutsava.llm.tracing import warm_reachability_cache
 from yuyutsava.mcp.config import MCPConfig
 from yuyutsava.mcp.loader import MCPClientManager
@@ -893,6 +894,7 @@ async def build_models() -> ModelsSubsystem:
     watcher = ConfigWatcher(source)
     await asyncio.to_thread(watcher.start)  # reads the files: off the loop
     models = TaskModels(source)
+    models.learn_thinking()
     logger.info("  models    : from %s", models.origin)
     leftovers = await asyncio.to_thread(leftovers_on_disk, models_config_path(), secrets_path())
     if leftovers:
@@ -904,16 +906,16 @@ async def build_models() -> ModelsSubsystem:
     subagent = models.build("subagent", temperature=0.1)
 
     def triage() -> Any:
-        # Triage is a single-shot classifier — reasoning is wasteful here and (on
+        # Triage is a single-shot classifier — thinking is wasteful here and (on
         # thinking models like gemini-2.5-flash) eats the token budget, truncating
         # the decision JSON. Disable it so the structured output always completes.
-        return models.model("triage", temperature=0.0, disable_reasoning=True)
+        return models.model("triage", temperature=0.0, thinking=ThinkingLevel.OFF)
 
     # Warm the Langfuse reachability probe now — before the async host installs
     # blockbuster — so the runtime path never does urllib on the event loop.
     await asyncio.to_thread(warm_reachability_cache)
 
-    compaction = models.build("compaction", temperature=0.0)
+    compaction = models.build("compaction", temperature=0.0, thinking=ThinkingLevel.OFF)
     context_settings = ContextSettings.from_env(
         "orchestrator", window=models.window(orchestrator_settings)
     )
@@ -1158,7 +1160,9 @@ async def build_async_subagents(
         return build_async_host(
             bg_subagent_list,
             model=models.build("subagent", temperature=0.1),
-            compaction_model=models.build("compaction", temperature=0.0),
+            compaction_model=models.build(
+                "compaction", temperature=0.0, thinking=ThinkingLevel.OFF
+            ),
             checkpointer=checkpointer,
             allow_blocking=allow_blocking,
             stores=stores,
@@ -1543,7 +1547,9 @@ def build_loops(boot: BootState) -> LoopSubsystem:
     # spend). The scorer resolves its model lazily and never raises.
     model_router = models.model_router
     complexity_scorer = (
-        ComplexityScorer(lambda: model_router.tier_model("light")) if model_router.enabled else None
+        ComplexityScorer(lambda: model_router.tier_model("light", thinking=ThinkingLevel.OFF))
+        if model_router.enabled
+        else None
     )
     task_submission = TaskSubmissionService(
         registry=st.task_registry,

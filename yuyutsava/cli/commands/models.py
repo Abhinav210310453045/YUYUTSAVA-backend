@@ -46,8 +46,10 @@ from yuyutsava.llm.discovery import Availability, Discovery
 from yuyutsava.llm.selection import TaskModels, reference_for
 from yuyutsava.llm.target import access_for
 from yuyutsava.llm.tasks import TASKS
+from yuyutsava.llm.thinking import ThinkingLevel
 from yuyutsava.platform.user_presence import PresenceNotConfirmed
 from yuyutsava.storage.paths import models_config_path, secrets_path
+from yuyutsava.text import flatten_content
 
 _PRESENCE_FIX = "try again, or set [security] require_user_presence = false in models.toml"
 
@@ -349,11 +351,12 @@ def _test_message(reference: str) -> int:
     _say(f"{DIM}sending one message to {target.reference} (billable) …{RESET}", err=True)
     started = time.monotonic()
     try:
-        reply = chat_model(target, temperature=0.0).invoke("Reply with just: OK")
+        model = chat_model(target, temperature=0.0, thinking=ThinkingLevel.OFF)
+        reply = model.invoke("Reply with just: OK")
     except Exception as exc:  # noqa: BLE001 — the point is to report how the call failed
         _say_error(describe_model_failure(exc) or f"{type(exc).__name__}: {exc}")
         return 1
-    text = reply.content if isinstance(reply.content, str) else str(reply.content)
+    text = flatten_content(reply.content)
     _say(
         f"  {OK}✓{RESET} {target.reference} answered {text.strip()[:60]!r} in "
         f"{time.monotonic() - started:.1f}s"

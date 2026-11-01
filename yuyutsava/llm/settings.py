@@ -34,7 +34,6 @@ from pydantic import TypeAdapter
 
 from yuyutsava.config.env import env, env_int
 from yuyutsava.llm.config.schema import (
-    DEFAULT_THINKING_BUDGET,
     GROQ_BASE_URL,
     OPENAI_BASE_URL,
     OPENROUTER_BASE_URL,
@@ -206,8 +205,10 @@ def _api_key(name: str, role: str | None, message: str) -> dict[str, str]:
     return {"method": "api_key", "key": _key(name, role, message)}
 
 
-def _thinking(name: str, role: str | None) -> dict[str, Any]:
-    return {"thinking": {"budget": max(0, env_int(name, role, DEFAULT_THINKING_BUDGET))}}
+def _thinking(name: str, role: str | None) -> dict[str, Any] | None:
+    if not env(name, role):
+        return None
+    return {"thinking": {"budget": max(0, env_int(name, role, 0))}}
 
 
 # ─── one reader per provider type ─────────────────────────────────────────

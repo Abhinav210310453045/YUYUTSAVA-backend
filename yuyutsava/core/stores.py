@@ -46,6 +46,7 @@ from yuyutsava.context.config import ContextSettings
 from yuyutsava.context.summary_store_unified import pg_summary_store, sqlite_summary_store
 from yuyutsava.context.transcript_index import PgTranscriptIndex
 from yuyutsava.context.transcript_store_unified import pg_transcript_store, sqlite_transcript_store
+from yuyutsava.llm.thinking import ThinkingLevel
 from yuyutsava.memory.config import MemorySettings
 from yuyutsava.memory.embedder import Embedder
 from yuyutsava.memory.store_unified import pg_memory_store, sqlite_memory_store
@@ -402,7 +403,7 @@ async def build_master_stores(
     """
     # The budget steers under the window of the model this master talks on.
     context_settings = ContextSettings.from_env(role, window=models.window(chat))
-    compaction_model = models.build("compaction", temperature=0.0)
+    compaction_model = models.build("compaction", temperature=0.0, thinking=ThinkingLevel.OFF)
     memory_store, skill_store, pg_pool, embedder = await build_retrieval_stores(skill_registry)
     factory = StoreFactory(StorageSettings.from_env(), pg_pool=pg_pool, embedder=embedder)
     return MasterStores(

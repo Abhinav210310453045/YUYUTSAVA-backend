@@ -42,9 +42,6 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENAI_BASE_URL = "https://api.openai.com/v1"
 OLLAMA_BASE_URL = "http://localhost:11434"
 
-#: Thinking tokens a thinking model may spend before it answers, unless its alias
-#: sets ``thinking.budget``.
-DEFAULT_THINKING_BUDGET = 8192
 
 
 def _reference_only(value: str) -> str:
@@ -322,11 +319,22 @@ def connection_types() -> tuple[str, ...]:
 # ─── models, tasks, the file ──────────────────────────────────────────────
 
 
-class Thinking(_Table):
-    """How many tokens a thinking model may spend before it answers."""
+#: How hard a model thinks, in the words of ``yuyutsava.llm.thinking.ThinkingLevel``.
+Level = Literal["off", "low", "medium", "high", "max"]
 
-    budget: NonNegativeInt = Field(
-        description="Tokens it may think for; 0 turns thinking off."
+
+class Thinking(_Table):
+    """How hard a model thinks before it answers, unless a chat says otherwise."""
+
+    level: Level | None = Field(
+        None,
+        description="off, low, medium, high or max. A level the model lacks goes to the "
+        "nearest it has, and max is always its highest.",
+    )
+    budget: NonNegativeInt | None = Field(
+        None,
+        description="The older way to set this: thinking tokens, read as the nearest level. "
+        "0 is off.",
     )
 
 
@@ -368,7 +376,7 @@ class ModelEntry(_Table):
         "writes as much as it needs, up to its own limit.",
     )
     thinking: Thinking | None = Field(
-        None, description="For a thinking model: how many tokens it may think before answering."
+        None, description="How hard this model thinks, in place of [defaults] thinking."
     )
     price: Price | None = Field(
         None, description="Its price, when the provider's own is not known or not wanted."
@@ -382,6 +390,11 @@ class Defaults(_Table):
         min_length=1,
         description="The model every task uses unless [tasks] gives it one: an alias or "
         "<provider>/<model id>.",
+    )
+    thinking: Level | None = Field(
+        None,
+        description="How hard models think unless a model or a chat says otherwise: off, low, "
+        "medium, high or max. Left out, medium. Voice and internal jobs stay off.",
     )
 
 

@@ -86,20 +86,26 @@ _CLAUDE_ROOM = 0.3
 _CLAUDE_ID = re.compile(r"claude-[a-z0-9.-]+?(?=-v\d+(?::\d+)?$|@|$)")
 
 
+def claude_id(model: str) -> str | None:
+    """The bare Claude id in *model*, whichever route spelled it; ``None`` if it is not Claude."""
+    found = _CLAUDE_ID.search(model)
+    return found.group() if found is not None else None
+
+
 def _listed_claude_output(model: str) -> int | None:
     """What LangChain's own table says *model* can write, on any route.
 
     ``ChatAnthropicVertex`` carries no profile and Bedrock's misses dated ids, so
     the table is read directly. Pinned by ``test_output_limit.py``.
     """
-    found = _CLAUDE_ID.search(model)
-    if found is None:
+    name = claude_id(model)
+    if name is None:
         return None
     try:
         profiles = importlib.import_module("langchain_anthropic.data._profiles")._PROFILES
     except ImportError:
         return None
-    limit = (profiles.get(found.group()) or {}).get("max_output_tokens")
+    limit = (profiles.get(name) or {}).get("max_output_tokens")
     return limit if isinstance(limit, int) and limit > 0 else None
 
 
@@ -110,6 +116,7 @@ def claude_output_limit(model: str, window: int) -> int:
 
 __all__ = [
     "FALLBACK_CONTEXT_WINDOW",
+    "claude_id",
     "claude_output_limit",
     "context_window",
     "default_context_window",

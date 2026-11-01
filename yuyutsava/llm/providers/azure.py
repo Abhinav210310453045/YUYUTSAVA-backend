@@ -21,6 +21,7 @@ from pydantic import SecretStr
 from yuyutsava.llm.base import BuildOptions, Provider
 from yuyutsava.llm.discovery import Discovery
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
+from yuyutsava.llm.thinking import Style, azure_style
 
 
 class AzureOpenAIProvider(Provider):
@@ -33,8 +34,11 @@ class AzureOpenAIProvider(Provider):
             azure_endpoint=connection.endpoint,
             azure_deployment=target.model,
             api_version=connection.api_version,
-            temperature=options.temperature,
+            **self.settings_for(target, options),
         )
+
+    def thinking_for(self, target: ModelTarget) -> Style:
+        return azure_style(self.model_name(target))
 
     def discover(self, access: ProviderAccess) -> Discovery:
         """Azure lists deployments in the portal, not to an API key: nothing to list here."""

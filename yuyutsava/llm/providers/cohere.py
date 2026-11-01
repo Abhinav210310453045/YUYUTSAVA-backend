@@ -27,7 +27,7 @@ class CohereProvider(Provider):
         return mod.ChatCohere(
             cohere_api_key=SecretStr(target.secret(target.connection.auth.key)),
             model=target.model,
-            temperature=options.temperature,
+            **self.settings_for(target, options),
         )
 
     def discover(self, access: ProviderAccess) -> Discovery:

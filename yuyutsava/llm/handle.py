@@ -44,6 +44,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
 
+from yuyutsava.llm.thinking import NO_THINKING, Style
+
 if TYPE_CHECKING:  # keeps this module framework-free at runtime
     from langchain_core.language_models import BaseChatModel
 
@@ -56,15 +58,6 @@ class Capability(str, Enum):
     one implementation" failure ADR-004 warns about; each member below names
     behaviour that already differs between providers today.
     """
-
-    #: ``chat_model(..., disable_reasoning=True)`` is honoured. Only the
-    #: OpenAI-compatible provider implements it (OpenRouter's unified
-    #: ``reasoning.enabled`` flag); the other seven accept the argument and
-    #: silently ignore it, because it is set per *call site* rather than per
-    #: provider. Callers that need reasoning genuinely off — the triage agent,
-    #: whose small structured output gets truncated by reasoning tokens — can
-    #: now tell whether they got it.
-    REASONING_TOGGLE = "reasoning_toggle"
 
     #: The model instance binds to the event loop that first drives it, so it
     #: must not be shared across loops: one instance per loop. Both Gemini SDKs
@@ -109,6 +102,9 @@ class ModelHandle:
     #: (:func:`yuyutsava.llm.catalog.context_window`); ``0`` for a handle made
     #: outside :func:`~yuyutsava.llm.factory.model_handle`.
     context_window: int = 0
+
+    #: How this model is asked to think, and what each level means on it.
+    thinking: Style = NO_THINKING
 
     def has(self, capability: Capability) -> bool:
         """Whether this model's provider supports *capability*."""

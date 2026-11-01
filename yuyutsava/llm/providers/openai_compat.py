@@ -5,8 +5,9 @@ and ``openai_compatible`` for any other server that speaks OpenAI's chat API
 (xAI, DeepSeek, Together, Fireworks, a proxy, …). They differ in where they live
 and how they log in, which the connection carries.
 
-This is also the only provider with a reasoning toggle, and the one that can ask
-OpenRouter for a model's live price.
+They differ in how each spells thinking too, which the map says
+(:meth:`OpenAICompatibleProvider.thinking_for`). This is also the provider that can
+ask OpenRouter for a model's live price.
 """
 
 from __future__ import annotations
@@ -22,10 +23,19 @@ from pydantic import SecretStr
 from yuyutsava.llm.base import BuildOptions, Provider
 from yuyutsava.llm.config.messages import type_label
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
-from yuyutsava.llm.handle import Capability
 from yuyutsava.llm.pricing import Price
 from yuyutsava.llm.providers.listing import get_json
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
+from yuyutsava.llm.thinking import (
+    Style,
+    ThinkingFacts,
+    compatible_style,
+    groq_style,
+    known_thinking,
+    ollama_style,
+    openai_style,
+    openrouter_style,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -81,25 +91,29 @@ class OpenAICompatibleProvider(Provider):
         "openai",
         "openai_compatible",
     )
-    #: The only provider with a reasoning toggle — see ``build`` below.
-    capabilities = frozenset({Capability.REASONING_TOGGLE})
 
     def build(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
         headers = _openrouter_headers(target)
-        # OpenRouter's unified reasoning control; ``enabled: false`` disables a
-        # thinking model's reasoning so the full token budget goes to the answer.
-        # Thinking models such as ``google/gemini-2.5-flash`` otherwise spend it on
-        # reasoning tokens, truncating small structured outputs (e.g. the triage
-        # decision JSON).
-        extra_body = {"reasoning": {"enabled": False}} if options.disable_reasoning else None
         return ChatOpenAI(
             api_key=SecretStr(api_key_of(target)),
             base_url=base_url_of(target),
             model=target.model,
-            temperature=options.temperature,
+            **self.settings_for(target, options),
             **({"default_headers": headers} if headers else {}),
-            **({"extra_body": extra_body} if extra_body else {}),
         )
+
+    def thinking_for(self, target: ModelTarget) -> Style:
+        """Each host's own row, fitted to what it says about the model, where it says."""
+        facts = known_thinking(target.provider, target.model)
+        if target.type == "openrouter":
+            return openrouter_style(target.model, facts)
+        if target.type == "ollama":
+            return ollama_style(facts)
+        if target.type == "openai":
+            return openai_style(target.model)
+        if target.type == "groq":
+            return groq_style(target.model)
+        return compatible_style(target.model)
 
     def default_output(self, target: ModelTarget, profile: Mapping[str, Any] | None) -> int | None:
         """Nothing, so the host's own limit applies, except on Groq."""
@@ -162,6 +176,7 @@ def parse_openrouter_models(body: dict) -> tuple[DiscoveredModel, ...]:
             _per_million(pricing.get("completion")),
         )
         top = entry.get("top_provider") or {}
+        reasoning = entry.get("reasoning") or {}
         models.append(
             DiscoveredModel(
                 id=entry["id"],
@@ -169,6 +184,12 @@ def parse_openrouter_models(body: dict) -> tuple[DiscoveredModel, ...]:
                 context_window=entry.get("context_length") or top.get("context_length"),
                 max_output=top.get("max_completion_tokens"),
                 tools="tools" in (entry.get("supported_parameters") or []),
+                thinking=ThinkingFacts(
+                    supported="reasoning" in (entry.get("supported_parameters") or []),
+                    # Listed most to least; absent means every level is accepted.
+                    efforts=tuple(reversed(reasoning.get("supported_efforts") or ())),
+                    mandatory=bool(reasoning.get("mandatory")),
+                ),
                 price=(price_in, price_out)
                 if price_in is not None and price_out is not None
                 else None,
@@ -212,6 +233,11 @@ def parse_ollama_tags(body: dict) -> tuple[DiscoveredModel, ...]:
             DiscoveredModel(
                 id=entry["name"],
                 tools=("tools" in capabilities) if capabilities is not None else None,
+                thinking=(
+                    ThinkingFacts(supported="thinking" in capabilities)
+                    if capabilities is not None
+                    else None
+                ),
                 price=(0.0, 0.0),
                 availability=Availability.AVAILABLE,
             )

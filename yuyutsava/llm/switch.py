@@ -108,7 +108,6 @@ class ModelSwitchMiddleware(AgentMiddleware):  # type: ignore[misc]
         task: str,
         built: Any,
         temperature: float,
-        disable_reasoning: bool = False,
         retarget_prompt: Callable[[Any, Any, Any], Any] | None = None,
     ) -> None:
         super().__init__()
@@ -118,7 +117,6 @@ class ModelSwitchMiddleware(AgentMiddleware):  # type: ignore[misc]
         self._built = built
         self._built_generation = chooser.models.generation
         self._temperature = temperature
-        self._disable_reasoning = disable_reasoning
         self._pins: OrderedDict[str, _Pin] = OrderedDict()
 
     def active(self, thread_id: str) -> ModelHandle | None:
@@ -155,13 +153,7 @@ class ModelSwitchMiddleware(AgentMiddleware):  # type: ignore[misc]
         target = await self._chooser.choose(thread_id, self._task)
         models = self._chooser.models
         built = target == self._built and models.generation == self._built_generation
-        handle = (
-            None
-            if built
-            else models.pooled(
-                target, temperature=self._temperature, disable_reasoning=self._disable_reasoning
-            )
-        )
+        handle = None if built else models.pooled(target, temperature=self._temperature)
         pin = self._pins[thread_id] = _Pin(target, handle)
         if handle is not None:
             logger.info(

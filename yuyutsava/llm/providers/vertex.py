@@ -41,6 +41,7 @@ from yuyutsava.llm.handle import Capability
 from yuyutsava.llm.providers.gemini import OUTPUT_FIELD, build_gemini, gemini_output
 from yuyutsava.llm.providers.listing import LISTING_TIMEOUT_SECONDS, Listing, get_json
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
+from yuyutsava.llm.thinking import NO_THINKING, Style, claude_style, gemini_style
 
 _SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
 #: The start of google-auth's warning for a user login with no quota project.
@@ -184,12 +185,18 @@ class VertexProvider(Provider):
             return self._open_model(target, options)
         return build_gemini(
             target,
-            options,
+            self.settings_for(target, options),
             vertexai=True,
             project=target.connection.project,
             location=location_of(target),
             credentials=google_credentials(target),
         )
+
+    def thinking_for(self, target: ModelTarget) -> Style:
+        """Open models are sent nothing: Vertex does not say which of them take it."""
+        if target.family == "anthropic":
+            return claude_style(target.model)
+        return gemini_style(target.model) if target.family == "gemini" else NO_THINKING
 
     def output_field(self, target: ModelTarget) -> str | None:
         return "max_tokens" if target.family == "maas" else OUTPUT_FIELD
@@ -209,7 +216,7 @@ class VertexProvider(Provider):
             project=target.connection.project,
             location=location_of(target),
             credentials=google_credentials(target),
-            temperature=options.temperature,
+            **self.settings_for(target, options, within="model_kwargs"),
         )
 
     def _open_model(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
@@ -220,7 +227,7 @@ class VertexProvider(Provider):
             model=target.model,
             base_url=maas_endpoint(target.connection.project, location_of(target)),
             api_key=token_source(google_credentials(target)),
-            temperature=options.temperature,
+            **self.settings_for(target, options),
         )
 
     def discover(self, access: ProviderAccess) -> Discovery:

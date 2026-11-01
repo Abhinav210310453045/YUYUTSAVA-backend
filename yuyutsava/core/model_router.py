@@ -33,7 +33,9 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage
 
 from yuyutsava.config.env import env, env_flag
+from yuyutsava.llm.thinking import ThinkingLevel
 from yuyutsava.ports.models import TaskModelSource
+from yuyutsava.text import flatten_content
 
 logger = logging.getLogger("yuyutsava.core.model_router")
 
@@ -105,13 +107,13 @@ class ModelRouter:
             return "standard"
         return "heavy"
 
-    def tier_model(self, tier: ModelTier) -> BaseChatModel:
+    def tier_model(self, tier: ModelTier, *, thinking: ThinkingLevel | None = None) -> BaseChatModel:
         """The chat model for one tier, for the running event loop.
 
         Raises when the tier's model cannot be built (e.g. a missing API key) —
         :meth:`model_for` catches and falls back.
         """
-        return self._models.model(f"tier_{tier}", temperature=0.0)
+        return self._models.model(f"tier_{tier}", temperature=0.0, thinking=thinking)
 
     def model_for(self, complexity: int | None, *, fallback: BaseChatModel) -> BaseChatModel:
         """The model a task of this complexity should run on.
@@ -172,7 +174,8 @@ class ComplexityScorer:
             reply = await self._model.ainvoke(
                 [HumanMessage(content=_SCORE_PROMPT.format(instruction=instruction[:2000]))]
             )
-            text = reply.content if isinstance(reply.content, str) else str(reply.content)
+            # Text only: a digit in a thinking block or signature is not the score.
+            text = flatten_content(reply.content)
             m = _DIGIT_RE.search(text)
             if m:
                 return int(m.group(0))

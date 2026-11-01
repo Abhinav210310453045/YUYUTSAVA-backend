@@ -22,6 +22,7 @@ from typing import Any
 from langchain_core.messages import HumanMessage
 
 from yuyutsava.llm.pricing import load_price_table
+from yuyutsava.llm.thinking import ThinkingLevel
 from yuyutsava.policy.adapter import latest_usage
 from yuyutsava.policy.builtin.usage import usage_row
 from yuyutsava.text import flatten_content
@@ -185,7 +186,7 @@ class StarterService:
 
     async def _write(self, recent: list[str], todos: list[str]) -> None:
         try:
-            model = self._models.model(_TASK, temperature=0.4)
+            model = self._models.model(_TASK, temperature=0.4, thinking=ThinkingLevel.OFF)
             prompt = _PROMPT.format(
                 recent="\n".join(f"- {t}" for t in recent) or "(none)",
                 todos="\n".join(f"- {t}" for t in todos) or "(none)",

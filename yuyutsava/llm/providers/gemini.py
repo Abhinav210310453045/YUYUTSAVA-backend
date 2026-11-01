@@ -24,14 +24,12 @@ show and only 164 to 376 tokens reported. So the model gets its full limit.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
 
-from yuyutsava.llm.base import BuildOptions, require
-from yuyutsava.llm.config.schema import DEFAULT_THINKING_BUDGET
+from yuyutsava.llm.base import require
 from yuyutsava.llm.quirks.first_chunk_retry import first_chunk_retry
 from yuyutsava.llm.quirks.gemini_parts import parts_safe
 from yuyutsava.llm.quirks.gemini_tool_schema import tool_schema_safe
@@ -45,18 +43,6 @@ SDK_RETRIES = 2
 #: The field that bounds a reply on the Gemini class (and on Claude on Vertex).
 OUTPUT_FIELD = "max_output_tokens"
 
-# Gemini 2.5 and later think; earlier models may reject a thinking config. Vertex
-# model names can carry a resource prefix (publishers/google/models/…).
-_THINKING_MODEL = re.compile(r"(?:^|/)gemini-(?:2\.5|[3-9])")
-
-
-def thinking_budget(target: ModelTarget) -> int:
-    """The thinking budget for *target*: its alias's, or the default."""
-    entry = target.entry
-    if entry is not None and entry.thinking is not None:
-        return entry.thinking.budget
-    return DEFAULT_THINKING_BUDGET
-
 
 def gemini_output(profile: Mapping[str, Any] | None) -> int | None:
     """The model's own limit, stated because a default is the provider's to change."""
@@ -64,9 +50,10 @@ def gemini_output(profile: Mapping[str, Any] | None) -> int | None:
     return limit if isinstance(limit, int) and limit > 0 else None
 
 
-def build_gemini(target: ModelTarget, options: BuildOptions, **route: Any) -> BaseChatModel:
+def build_gemini(target: ModelTarget, settings: dict[str, Any], **route: Any) -> BaseChatModel:
     """``ChatGoogleGenerativeAI`` for *target*; *route* says how to reach it.
 
+    *settings* is the provider's (:meth:`~yuyutsava.llm.base.Provider.settings_for`).
     *route* is AI Studio's ``api_key``, or Vertex's ``vertexai``, ``project``,
     ``location`` and ``credentials``.
     """
@@ -84,16 +71,7 @@ def build_gemini(target: ModelTarget, options: BuildOptions, **route: Any) -> Ba
             )
         )
     )
-    thinking = (
-        {"thinking_budget": thinking_budget(target)} if _THINKING_MODEL.search(target.model) else {}
-    )
-    return cls(
-        model=target.model,
-        temperature=options.temperature,
-        max_retries=SDK_RETRIES,
-        **thinking,
-        **route,
-    )
+    return cls(model=target.model, max_retries=SDK_RETRIES, **settings, **route)
 
 
-__all__ = ["OUTPUT_FIELD", "SDK_RETRIES", "build_gemini", "gemini_output", "thinking_budget"]
+__all__ = ["OUTPUT_FIELD", "SDK_RETRIES", "build_gemini", "gemini_output"]

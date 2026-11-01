@@ -11,6 +11,7 @@ from yuyutsava.llm.base import BuildOptions, Provider, require
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 from yuyutsava.llm.providers.listing import get_json
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
+from yuyutsava.llm.thinking import Style, mistral_style
 
 MODELS_URL = "https://api.mistral.ai/v1/models"
 
@@ -23,8 +24,11 @@ class MistralProvider(Provider):
         return mod.ChatMistralAI(
             api_key=SecretStr(target.secret(target.connection.auth.key)),
             model_name=target.model,
-            temperature=options.temperature,
+            **self.settings_for(target, options),
         )
+
+    def thinking_for(self, target: ModelTarget) -> Style:
+        return mistral_style(target.model)
 
     def discover(self, access: ProviderAccess) -> Discovery:
         """Mistral's ``/v1/models``: the chat models, with window and tool support."""

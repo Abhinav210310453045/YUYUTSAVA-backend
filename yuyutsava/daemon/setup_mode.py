@@ -37,6 +37,7 @@ from yuyutsava.llm.config.watch import ConfigSource, ConfigWatcher
 from yuyutsava.llm.failures import describe_model_failure
 from yuyutsava.llm.providers.registry import discover
 from yuyutsava.llm.selection import TaskModels
+from yuyutsava.llm.thinking import ThinkingLevel
 from yuyutsava.storage.paths import models_config_path, secrets_path
 
 logger = logging.getLogger("yuyutsava.daemon.setup_mode")
@@ -62,7 +63,7 @@ def models_problem() -> str | None:
         for task in _BOOT_TASKS:
             models.target(task)
         for task in _BUILT_AT_BOOT:
-            models.build(task, temperature=0.0)
+            models.build(task, temperature=0.0, thinking=ThinkingLevel.OFF)
     except Exception as exc:  # noqa: BLE001 — whatever stops a model being built is the answer
         return describe_model_failure(exc) or f"{type(exc).__name__}: {exc}"
     return None

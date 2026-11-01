@@ -35,11 +35,16 @@ from yuyutsava.llm.config.watch import ConfigSource, ConfigState
 from yuyutsava.llm.factory import model_handle
 from yuyutsava.llm.handle import ModelHandle
 from yuyutsava.llm.settings import llm_settings_from_env
-from yuyutsava.llm.target import ModelTarget, target_for
+from yuyutsava.llm.providers.registry import provider_for
+from yuyutsava.llm.target import ModelTarget, access_for, target_for
 from yuyutsava.llm.tasks import SUBAGENT_PREFIX, env_role, is_task
+from yuyutsava.llm.thinking import ThinkingLevel, learn_thinking
 
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
+
+#: Provider types that say what thinking their models take.
+_SAY_WHAT_THEY_THINK = frozenset({"openrouter", "ollama"})
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +67,7 @@ class _BuildKey:
     generation: int
     target: ModelTarget
     temperature: float
-    disable_reasoning: bool
+    thinking: ThinkingLevel
 
 
 class TaskModels:
@@ -72,6 +77,7 @@ class TaskModels:
         self._source = source
         self._pool: LoopLocal[dict[_BuildKey, ModelHandle]] = LoopLocal(dict)
         self._lock = threading.Lock()
+        self._learning = False
         if source is not None:
             source.subscribe(self._forget_built_models)
 
@@ -135,12 +141,10 @@ class TaskModels:
         return self._generation()
 
     def handle(
-        self, task: str, *, temperature: float, disable_reasoning: bool = False
+        self, task: str, *, temperature: float, thinking: ThinkingLevel | None = None
     ) -> ModelHandle:
         """*task*'s model for the running event loop, built on first use. Needs a running loop."""
-        return self.pooled(
-            self.target(task), temperature=temperature, disable_reasoning=disable_reasoning
-        )
+        return self.pooled(self.target(task), temperature=temperature, thinking=thinking)
 
     def window(self, target: ModelTarget) -> int:
         """The input window for *target*'s model: its alias, its profile, its family.
@@ -155,33 +159,63 @@ class TaskModels:
         return self.pooled(target, temperature=_WINDOW_TEMPERATURE).context_window
 
     def pooled(
-        self, target: ModelTarget, *, temperature: float, disable_reasoning: bool = False
+        self, target: ModelTarget, *, temperature: float, thinking: ThinkingLevel | None = None
     ) -> ModelHandle:
-        """*target*'s model for the running event loop, built on first use. Needs a running loop."""
-        key = _BuildKey(self._generation(), target, temperature, disable_reasoning)
+        """*target*'s model for the running event loop, built on first use. Needs a running loop.
+
+        One instance per level: a level is set when a model is built, so a chat that
+        changes level moves to another instance, the same way it would change model.
+        *thinking* left out is the level *target* thinks at unless told otherwise.
+        """
+        level = thinking if thinking is not None else target.thinking
+        key = _BuildKey(self._generation(), target, temperature, level)
         built = self._pool.get()
         handle = built.get(key)
         if handle is None:
-            handle = model_handle(
-                target, temperature=temperature, disable_reasoning=disable_reasoning
-            )
+            handle = model_handle(target, temperature=temperature, thinking=level)
             built[key] = handle
         return handle
 
     def model(
-        self, task: str, *, temperature: float, disable_reasoning: bool = False
+        self, task: str, *, temperature: float, thinking: ThinkingLevel | None = None
     ) -> BaseChatModel:
         """:meth:`handle`'s model."""
-        return self.handle(task, temperature=temperature, disable_reasoning=disable_reasoning).model
+        return self.handle(task, temperature=temperature, thinking=thinking).model
 
     def build(
-        self, task: str, *, temperature: float, disable_reasoning: bool = False
+        self, task: str, *, temperature: float, thinking: ThinkingLevel | None = None
     ) -> BaseChatModel:
         """A new model for *task*, for code that builds before any loop runs it."""
-        target = self.target(task)
-        return model_handle(
-            target, temperature=temperature, disable_reasoning=disable_reasoning
-        ).model
+        return model_handle(self.target(task), temperature=temperature, thinking=thinking).model
+
+    def learn_thinking(self) -> None:
+        """Ask the providers that say what thinking their models take, from now on.
+
+        Now and after every config change, on a thread of its own: it is a network
+        call, and models are built on the event loop. The map answers until it lands.
+        """
+        self._learning = True
+        threading.Thread(target=self._ask_providers, name="thinking-facts", daemon=True).start()
+
+    def _ask_providers(self) -> None:
+        snapshot = self._state().snapshot
+        if snapshot is None:
+            return
+        for name, connection in snapshot.config.providers.items():
+            if connection.type not in _SAY_WHAT_THEY_THINK:
+                continue
+            access = access_for(
+                snapshot.config,
+                name,
+                secrets=snapshot.secrets,
+                unavailable=snapshot.unavailable,
+            )
+            try:
+                found = provider_for(access).discover(access)
+            except Exception:  # noqa: BLE001 — the map answers without it
+                logger.debug("could not ask %s about thinking", name, exc_info=True)
+                continue
+            learn_thinking(name, ((m.id, m.thinking) for m in found.models if m.thinking))
 
     def _state(self) -> ConfigState:
         return self._source.current() if self._source is not None else ConfigState()
@@ -196,6 +230,8 @@ class TaskModels:
             for built in self._pool.instances():
                 built.clear()
         logger.info("models config changed (now from %s); models rebuild on next use", self.origin)
+        if self._learning:
+            self.learn_thinking()
 
 
 __all__ = ["TaskModels", "reference_for"]
