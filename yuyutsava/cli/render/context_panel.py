@@ -491,6 +491,8 @@ def _report_calls(snap: Any) -> Table:
     )
     if snap.session_cache_read_tokens:
         calls.add_row("cached (session)", f"{snap.session_cache_read_tokens:,} tokens")
+    if snap.session_thinking_tokens:
+        calls.add_row("thinking", f"{snap.session_thinking_tokens:,} tokens this session")
     digests = (
         f" ({_plural(snap.offloaded_digests, 'offloaded digest')})"
         if snap.offloaded_digests

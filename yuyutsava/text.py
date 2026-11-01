@@ -156,7 +156,8 @@ def thinking_count(message: Any) -> tuple[int, bool]:
     """How many tokens *message* thought for, and whether the provider said so.
 
     Gemini and OpenAI-style hosts report it. Claude's SDK does not yet, so its count
-    is an estimate from the text, which is a summary and so a low one.
+    is an estimate from the text, which is a summary and so a low one. An estimate
+    never passes the reply's real total, when there is one.
     """
     usage = getattr(message, "usage_metadata", None) or {}
     details = usage.get("output_token_details") if isinstance(usage, dict) else None
@@ -166,7 +167,11 @@ def thinking_count(message: Any) -> tuple[int, bool]:
     text = thinking_text(
         getattr(message, "content", None), getattr(message, "additional_kwargs", None)
     )
-    return (max(1, len(text) // _CHARS_PER_TOKEN), False) if text else (0, True)
+    if not text:
+        return 0, True
+    estimate = max(1, len(text) // _CHARS_PER_TOKEN)
+    total = usage.get("output_tokens") if isinstance(usage, dict) else None
+    return (min(estimate, total) if total else estimate), False
 
 
 def humanize_duration(seconds: float) -> str:

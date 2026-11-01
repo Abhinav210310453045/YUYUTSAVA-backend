@@ -22,7 +22,7 @@ from yuyutsava.llm.quirks.gemini_parts import normalize_messages, renders_parts
 from yuyutsava.llm.quirks.history_portable import portable
 from yuyutsava.llm.quirks.openai_reasoning import echoed, reasoning_safe
 from yuyutsava.policy.types import ToolCall
-from yuyutsava.text import HOST_REASONING, flatten_content, thinking_text
+from yuyutsava.text import HOST_REASONING, flatten_content, thinking_count, thinking_text
 
 _SHAPES = {
     "gemini": [{"type": "thinking", "thinking": "I think"}],
@@ -215,6 +215,19 @@ class ThoughtsToGemini(unittest.TestCase):
         normalize_messages([turn])
         self.assertEqual(turn.content, content)
         self.assertTrue(renders_parts(turn))
+
+
+class AnEstimate(unittest.TestCase):
+    def _thought(self, chars: int, **usage: int) -> AIMessage:
+        block = {"type": "thinking", "thinking": "x" * chars}
+        return AIMessage(content=[block], usage_metadata=usage or None)
+
+    def test_never_passes_what_the_reply_really_cost(self) -> None:
+        usage = {"input_tokens": 9, "output_tokens": 212, "total_tokens": 221}
+        self.assertEqual(thinking_count(self._thought(936, **usage)), (212, False))
+
+    def test_stands_when_the_provider_gave_no_total(self) -> None:
+        self.assertEqual(thinking_count(self._thought(936)), (234, False))
 
 
 class CountingContext(unittest.TestCase):

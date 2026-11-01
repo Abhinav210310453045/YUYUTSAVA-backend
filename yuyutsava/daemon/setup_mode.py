@@ -34,7 +34,7 @@ from yuyutsava.daemon.web.services.stream_service import WebHub
 from yuyutsava.llm.config.detect import detect
 from yuyutsava.llm.config.store import ConfigStore
 from yuyutsava.llm.config.watch import ConfigSource, ConfigWatcher
-from yuyutsava.llm.failures import describe_model_failure
+from yuyutsava.llm.failures import readable_failure
 from yuyutsava.llm.providers.registry import discover
 from yuyutsava.llm.selection import TaskModels
 from yuyutsava.llm.thinking import ThinkingLevel
@@ -65,7 +65,7 @@ def models_problem() -> str | None:
         for task in _BUILT_AT_BOOT:
             models.build(task, temperature=0.0, thinking=ThinkingLevel.OFF)
     except Exception as exc:  # noqa: BLE001 — whatever stops a model being built is the answer
-        return describe_model_failure(exc) or f"{type(exc).__name__}: {exc}"
+        return readable_failure(exc)
     return None
 
 

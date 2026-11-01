@@ -294,6 +294,10 @@ class ContextReport(unittest.TestCase):
         console.print(context_report(s, width=width))
         return buf.getvalue()
 
+    def test_it_counts_thinking_only_when_there_was_some(self):
+        self.assertIn("1,240 tokens this session", self._render(snap(session_thinking_tokens=1240)))
+        self.assertNotIn("tokens this session", self._render(snap(session_thinking_tokens=0)))
+
     def test_it_reports_the_window_the_segments_and_both_totals(self):
         out = self._render(snap())
         self.assertIn("gemini-3.5-flash", out)

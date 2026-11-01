@@ -9,10 +9,14 @@ from __future__ import annotations
 
 import unittest
 
+import anthropic
+import httpx
+import openai
 from google.api_core import exceptions as g
+from google.genai import errors
 from langchain_core.exceptions import ContextOverflowError
 
-from yuyutsava.llm.failures import describe_model_failure, quota_refusal
+from yuyutsava.llm.failures import describe_model_failure, quota_refusal, readable_failure
 
 #: Claude on Vertex at `global` on a new project, as measured on 2026-10-03.
 ZERO_QUOTA = (
@@ -75,6 +79,46 @@ class TheOthers(unittest.TestCase):
 
     def test_anything_else_is_left_to_the_caller(self) -> None:
         self.assertIsNone(describe_model_failure(ValueError("tool schema is invalid")))
+
+
+class WhatAPersonReads(unittest.TestCase):
+    """The provider's refusal, never the dump of JSON the SDKs print it in."""
+
+    def _openai(self, status: int, cls: type, message: str) -> Exception:
+        request = httpx.Request("POST", "http://h/chat/completions")
+        body = {"message": message, "code": status}
+        raw = f"Error code: {status} - {{'error': {body}}}"
+        return cls(raw, response=httpx.Response(status, request=request), body=body)
+
+    def test_an_expired_key_says_what_to_do(self) -> None:
+        said = readable_failure(
+            self._openai(401, openai.AuthenticationError, "API key expired.")
+        )
+        self.assertTrue(said.startswith("The provider did not accept this login"))
+        self.assertIn("Settings", said)
+        self.assertNotIn("{", said)
+
+    def test_a_refusal_it_has_no_words_for_uses_the_providers_own(self) -> None:
+        said = readable_failure(self._openai(422, openai.UnprocessableEntityError, "Too many tools."))
+        self.assertEqual(said, "Too many tools.")
+
+    def test_claude_nests_its_sentence_a_level_deeper(self) -> None:
+        request = httpx.Request("POST", "http://h/v1/messages")
+        body = {"type": "error", "error": {"type": "not_ok", "message": "No can do."}}
+        exc = anthropic.BadRequestError(
+            f"Error code: 400 - {body}", response=httpx.Response(400, request=request), body=body
+        )
+        self.assertEqual(readable_failure(exc), "No can do.")
+
+    def test_gemini_says_it_plainly_already(self) -> None:
+        exc = errors.ClientError(400, {"error": {"message": "Bad part.", "status": "INVALID"}})
+        self.assertEqual(readable_failure(exc), "Bad part.")
+
+    def test_anything_else_stays_as_raised(self) -> None:
+        self.assertEqual(readable_failure(ValueError("nope")), "Nope")
+
+    def test_something_with_nothing_to_say_is_still_named(self) -> None:
+        self.assertEqual(readable_failure(TimeoutError()), "TimeoutError")
 
 
 if __name__ == "__main__":

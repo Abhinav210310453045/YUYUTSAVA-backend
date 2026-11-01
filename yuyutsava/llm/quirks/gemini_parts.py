@@ -44,9 +44,11 @@ makes the failure unreachable.
 
 ## Thought text does not go back
 
-A reply's thoughts are for reading. Sent back they cost input tokens on every later
-call, and what the model needs to carry on is its signatures, which ride on tool
-calls and text parts. So a thought goes unless it carries a signature of its own,
+A reply's thoughts are for reading. What the model needs to carry on is its
+signatures, which ride on tool calls and text parts, and those are what the earlier
+thinking is billed through: on gemini-3.5-flash a second call cost 2,821 input tokens
+with the thought text and 2,821 without (measured 2026-11-01, after 2,785 written).
+So the text buys nothing, and a thought goes unless it carries a signature of its own,
 and this runs before the zero-parts check, because a reply that was only thoughts
 has nothing left and is as empty as any other. ``repair.diagnose`` reads it the
 same way.

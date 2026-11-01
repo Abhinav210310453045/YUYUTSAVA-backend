@@ -226,6 +226,11 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   ignored, not rejected) and every keyword the watchers pass the SDK.
 
 ### Fixed
+- **A provider's refusal reads as a sentence.** An expired key says so and says where
+  to change it, and anything else shows the provider's own words, in chats and in the
+  Settings test, instead of the raw reply from its server.
+- **A thinking estimate can't pass the reply's real total**, on hosts that report no
+  count of their own.
 - **Opening a running chat shows it once.** A chat started here and reopened from
   Recent drew its running turn twice, or lost its earlier turns.
 - **A model that refuses a thinking setting no longer stops the chat.** The call is

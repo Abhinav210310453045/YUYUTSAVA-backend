@@ -159,6 +159,11 @@ Newest first, for the Artifacts page. Each has `visual_id`, `thread_id`, `kind`,
 `title`, `mime`, `url` and `created_ts`. `GET /v1/sessions/{id}/visuals` lists one
 chat's, and now includes `thread_id` too.
 
+#### `DELETE /v1/artifacts/{artifact_id}` — delete a generated artifact · `404` unknown
+
+`204`, and its files go too. A chat that showed it reads that `404` from the
+artifact's URL and says it was deleted.
+
 ### Live stream (SSE)
 
 #### `GET /v1/stream?token=&task_id=&session_id=`
@@ -248,8 +253,12 @@ Returns a **bare array**, newest-updated first:
 ```
 
 #### `GET /v1/sessions/{session_id}` — one session · `404` unknown
+#### `PATCH /v1/sessions/{session_id}` — rename or pin · `404` unknown
+Takes `{"title": "..."}`, `{"pinned": true}`, or both. What is left out stays.
+`GET /v1/sessions?pinned=true` lists only pinned chats.
+
 #### `DELETE /v1/sessions/{session_id}` — delete session + its checkpoint rows
-`200 {"deleted": 1}`
+`200 {"deleted": 1}`. A turn still running on the session stops first.
 
 #### `GET /v1/decisions?limit=&cursor=` — decision audit log
 `limit` 1–500 (default 50), `cursor` = previous page's last `ts`.

@@ -23,6 +23,7 @@ Anything else is ``None``: the caller shows the error itself.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from yuyutsava.llm.overflow import is_context_overflow
@@ -81,6 +82,9 @@ def quota_refusal(exc: BaseException) -> QuotaRefusal | None:
 
 
 #: How a refusal of thinking settings reads, in the providers' own words.
+#: A provider saying who you are, or what you may use, is the problem.
+LOGIN_REFUSED = (401, 403)
+
 _ABOUT_THINKING = re.compile(r"thinking|reasoning|thought|effort|budget_tokens", re.IGNORECASE)
 
 
@@ -90,14 +94,41 @@ def refuses_thinking(exc: BaseException) -> bool:
     A 400 alone would also be a bad image or a broken history, and retrying those
     without thinking would turn thinking off for nothing.
     """
-    status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
-    return status == 400 and _ABOUT_THINKING.search(str(exc)) is not None
+    return _status(exc) == 400 and _ABOUT_THINKING.search(str(exc)) is not None
+
+
+def _status(exc: BaseException) -> object:
+    """The HTTP status a provider answered with: the SDKs name it differently."""
+    return getattr(exc, "status_code", None) or getattr(exc, "code", None)
+
+
+def _provider_sentence(exc: BaseException) -> str | None:
+    """The provider's own words, which the SDKs otherwise print inside a dump of its JSON."""
+    body = getattr(exc, "body", None)
+    if isinstance(body, Mapping):
+        inner = body.get("error")
+        said = inner.get("message") if isinstance(inner, Mapping) else body.get("message")
+    else:
+        said = getattr(exc, "message", None)
+    return said if isinstance(said, str) and said and "{" not in said else None
+
+
+def readable_failure(exc: BaseException) -> str:
+    """*exc* as a person should read it on screen: never a dump of a provider's JSON."""
+    said = describe_model_failure(exc) or _provider_sentence(exc) or str(exc)
+    return said[0].upper() + said[1:] if said else type(exc).__name__
 
 
 def describe_model_failure(exc: BaseException) -> str | None:
     """One line saying why a model call failed and what to do, or ``None`` for anything else."""
     if (quota := quota_refusal(exc)) is not None:
         return quota.describe()
+    if _status(exc) in LOGIN_REFUSED:
+        return (
+            "the provider did not accept this login. Its key may have expired, or may not be "
+            "allowed to use this model: update it in Settings, or with "
+            "`yuyutsava models secrets set`"
+        )
     if is_provider_busy(exc):
         return (
             f"provider busy ({classify_provider_busy(exc)}) — retries gave up; resend to try "
@@ -122,4 +153,10 @@ def describe_model_failure(exc: BaseException) -> str | None:
     return None
 
 
-__all__ = ["QuotaRefusal", "describe_model_failure", "quota_refusal", "refuses_thinking"]
+__all__ = [
+    "QuotaRefusal",
+    "describe_model_failure",
+    "quota_refusal",
+    "readable_failure",
+    "refuses_thinking",
+]

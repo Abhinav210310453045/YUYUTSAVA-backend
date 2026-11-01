@@ -74,7 +74,7 @@ from yuyutsava.llm.config.edits import (
 from yuyutsava.llm.config.loader import ModelsConfigError
 from yuyutsava.llm.config.store import StaleWrite
 from yuyutsava.llm.factory import chat_model
-from yuyutsava.llm.failures import describe_model_failure
+from yuyutsava.llm.failures import readable_failure
 from yuyutsava.llm.providers.registry import provider_for
 from yuyutsava.llm.selection import reference_for
 from yuyutsava.llm.thinking import LEVELS, ThinkingLevel, level_named
@@ -347,7 +347,7 @@ async def models_test(body: TestMessageIn, request: Request) -> TestMessageOut:
         return TestMessageOut(
             ok=False,
             reference=body.reference,
-            problem=describe_model_failure(exc) or f"{type(exc).__name__}: {exc}",
+            problem=readable_failure(exc),
         )
     text = flatten_content(reply.content)
     return TestMessageOut(
