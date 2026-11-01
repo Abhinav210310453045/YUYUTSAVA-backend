@@ -1053,6 +1053,20 @@ MIGRATIONS: list[tuple[int, str]] = [
             ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT '';
         """,
     ),
+    (
+        23,
+        """
+        -- How hard a conversation thinks, chosen with its model. '' follows
+        -- models.toml. Mirrors SqliteSessionStore v5.
+        ALTER TABLE sessions
+            ADD COLUMN IF NOT EXISTS thinking TEXT NOT NULL DEFAULT '';
+
+        -- Output tokens spent thinking. A subset of output_tokens, reported or
+        -- estimated; 0 on a provider that says nothing. Mirrors SqliteUsageStore v4.
+        ALTER TABLE llm_usage
+            ADD COLUMN IF NOT EXISTS thinking_tokens INTEGER NOT NULL DEFAULT 0;
+        """,
+    ),
 ]
 
 

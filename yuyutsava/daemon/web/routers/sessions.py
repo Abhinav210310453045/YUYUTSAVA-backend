@@ -18,6 +18,7 @@ import json
 import logging
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
@@ -33,6 +34,7 @@ from yuyutsava.daemon.web.schemas.session import SessionOut
 from yuyutsava.storage.sessions import (
     SessionNotFound,
 )
+from yuyutsava.text import thinking_count, thinking_text
 
 logger = logging.getLogger("yuyutsava.daemon.web.routers.sessions")
 
@@ -155,6 +157,23 @@ def _shortened_body(body: str) -> str:
     return json.dumps(_shortened(parsed), ensure_ascii=False)
 
 
+def _thinking_events(data: dict) -> list[dict]:
+    """What an assistant message thought, in the live ``thinking_done`` frame's shape.
+
+    No seconds: nothing kept the time.
+    """
+    message = SimpleNamespace(
+        content=data.get("content"),
+        additional_kwargs=data.get("additional_kwargs"),
+        usage_metadata=data.get("usage_metadata"),
+    )
+    tokens, exact = thinking_count(message)
+    if not tokens:
+        return []
+    text = thinking_text(message.content, message.additional_kwargs)
+    return [{"kind": "thinking", "text": _shortened(text), "tokens": tokens, "exact": exact}]
+
+
 def _tool_call_events(data: dict) -> list[dict]:
     """What an assistant message called, in the live ``tool_call`` frame's shape."""
     return [
@@ -221,12 +240,16 @@ def _transcript_history(rows: list, *, tools: bool = False) -> list[dict]:
         text = _extract_text(data.get("content", ""))
         if m.type == "human" and pending:
             _flush(m.seq, m.created_ts)
-        calls = _tool_call_events(data) if tools and m.type == "ai" else []
-        if not text.strip() and not calls:
+        steps = (
+            [*_thinking_events(data), *_tool_call_events(data)]
+            if tools and m.type == "ai"
+            else []
+        )
+        if not text.strip() and not steps:
             continue  # tool-call-only ai turns carry no prose
         row = _bubble("user" if m.type == "human" else "assistant", text, m.seq, m.created_ts)
-        if calls:
-            row["events"] = calls
+        if steps:
+            row["events"] = steps
         if m.type == "ai" and pending:
             row["artifacts"] = pending
             pending = []

@@ -67,6 +67,7 @@ class ThreadState:
     input_tokens: int = 0
     output_tokens: int = 0
     cache_read_tokens: int = 0
+    thinking_tokens: int = 0
     cost_usd: float = 0.0
 
     #: Corrections for the two halves of a prompt, fitted separately — see the

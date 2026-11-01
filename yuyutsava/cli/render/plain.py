@@ -163,6 +163,8 @@ class ChatRenderer:
         if ev.kind == "token":
             self._on_token(ev.data.get("text", ""))
             return
+        if ev.kind == "thinking":
+            return  # a pipe gets the one summary line, on ``thinking_done``
 
         # Any non-token event closes the AI stream visually. Flush the
         # smoother first so buffered prose lands before the tool/log line.

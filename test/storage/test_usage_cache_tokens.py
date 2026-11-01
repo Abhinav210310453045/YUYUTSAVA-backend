@@ -22,6 +22,7 @@ Run:  .venv/bin/python -m pytest test/storage/test_usage_cache_tokens.py
 
 from __future__ import annotations
 
+import dataclasses
 import sqlite3
 import tempfile
 import time
@@ -53,6 +54,12 @@ def _row(
 
 
 class _CacheTokenContract:
+    async def test_thinking_tokens_round_trip_and_add_up(self) -> None:
+        rid = f"usg_tk_{time.time_ns()}"
+        await self.store.add(dataclasses.replace(_row(rid), thinking_tokens=70))
+        got = [r for r in await self.store.list(limit=50) if r.id == rid]
+        self.assertEqual(got[0].thinking_tokens, 70)
+
     async def test_both_counts_round_trip(self) -> None:
         await self.store.add(_row("usg_ct_1", cached=930, created=12))
         got = [r for r in await self.store.list(limit=50) if r.id == "usg_ct_1"]
@@ -163,10 +170,13 @@ class SqliteCacheTokens(_CacheTokenContract, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(legacy[0].input_tokens, 500)
         self.assertEqual(legacy[0].cache_read_tokens, 0)
 
+        self.assertEqual(legacy[0].thinking_tokens, 0)
+
         # And the upgraded table takes new rows with the cache counts.
-        await store.add(_row("usg_ct_new", cached=42))
+        await store.add(dataclasses.replace(_row("usg_ct_new", cached=42), thinking_tokens=9))
         got = [r for r in await store.list(limit=50) if r.id == "usg_ct_new"][0]
         self.assertEqual(got.cache_read_tokens, 42)
+        self.assertEqual(got.thinking_tokens, 9)
 
     async def test_the_per_thread_index_exists(self) -> None:
         await self.store.list(limit=1)  # ensure schema

@@ -51,6 +51,7 @@ from yuyutsava.policy.base import Policy
 from yuyutsava.policy.types import Denied, ModelCall, Raw, ToolCall, Turn, Usage
 from yuyutsava.ports.ask import AskUser
 from yuyutsava.run_context import thread_id_from_runtime
+from yuyutsava.text import thinking_count
 
 logger = logging.getLogger("yuyutsava.policy.adapter")
 
@@ -434,11 +435,14 @@ def latest_usage(messages: Any) -> Usage | None:
         except (TypeError, ValueError):
             return 0
 
+    thinking_tokens, thinking_exact = thinking_count(msg)
     return Usage(
         input_tokens=field("input_tokens"),
         output_tokens=field("output_tokens"),
         cache_read_tokens=detail("input_token_details", "cache_read"),
         cache_creation_tokens=detail("input_token_details", "cache_creation"),
+        thinking_tokens=thinking_tokens,
+        thinking_exact=thinking_exact,
         model=str((getattr(msg, "response_metadata", None) or {}).get("model_name", "")),
     )
 

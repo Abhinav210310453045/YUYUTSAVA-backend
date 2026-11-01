@@ -62,6 +62,8 @@ class ContextSnapshot:
     output_tokens: int = 0
     cache_read_tokens: int = 0
     cache_creation_tokens: int = 0
+    thinking_tokens: int = 0
+    thinking_exact: bool = True
     est_cost_usd: float = 0.0
     #: False when the model has no entry in the price table, so every surface
     #: can say "unpriced" instead of showing a confident $0.00.
@@ -72,6 +74,7 @@ class ContextSnapshot:
     session_input_tokens: int = 0
     session_output_tokens: int = 0
     session_cache_read_tokens: int = 0
+    session_thinking_tokens: int = 0
     session_cost_usd: float = 0.0
     compactions: int = 0
     offloads: int = 0
@@ -144,6 +147,8 @@ class ContextSnapshot:
                 "output_tokens": self.output_tokens,
                 "cache_read_tokens": self.cache_read_tokens,
                 "cache_creation_tokens": self.cache_creation_tokens,
+                "thinking_tokens": self.thinking_tokens,
+                "thinking_exact": self.thinking_exact,
                 "cache_hit_fraction": round(self.cache_hit_fraction, 6),
                 "est_cost_usd": self.est_cost_usd,
                 "priced": self.priced,
@@ -153,6 +158,7 @@ class ContextSnapshot:
                 "input_tokens": self.session_input_tokens,
                 "output_tokens": self.session_output_tokens,
                 "cache_read_tokens": self.session_cache_read_tokens,
+                "thinking_tokens": self.session_thinking_tokens,
                 "est_cost_usd": self.session_cost_usd,
                 "compactions": self.compactions,
                 "offloads": self.offloads,

@@ -93,6 +93,38 @@ class HistoryCarriesTheSteps(unittest.TestCase):
         rebuilt = [e for m in _history(turn, tools=True) for e in m.get("events", [])]
         self.assertEqual(rebuilt, _live_events(turn))
 
+    def test_a_reopened_chat_keeps_what_the_model_thought(self) -> None:
+        thoughtful = AIMessage(
+            content=[{"type": "thinking", "thinking": "Check the log"}, {"type": "text", "text": "Ok"}],
+            usage_metadata={
+                "input_tokens": 1,
+                "output_tokens": 90,
+                "total_tokens": 91,
+                "output_token_details": {"reasoning": 80},
+            },
+            id="a1",
+        )
+        [row] = _history([thoughtful], tools=True)
+        self.assertEqual(row["text"], "Ok")
+        self.assertEqual(
+            row["events"],
+            [{"kind": "thinking", "text": "Check the log", "tokens": 80, "exact": True}],
+        )
+
+    def test_a_reply_of_only_thoughts_is_not_lost(self) -> None:
+        turn = AIMessage(content=[{"type": "thinking", "thinking": "Hm"}], id="a1")
+        [row] = _history([turn], tools=True)
+        self.assertEqual(row["text"], "")
+        self.assertEqual(row["events"][0]["kind"], "thinking")
+
+    def test_other_clients_are_not_shown_thoughts(self) -> None:
+        turn = AIMessage(
+            content=[{"type": "thinking", "thinking": "Hm"}, {"type": "text", "text": "Ok"}],
+            id="a1",
+        )
+        [row] = _history([turn])
+        self.assertNotIn("events", row)
+
     def test_rows_stay_in_order_with_a_row_for_a_turn_of_tools_alone(self) -> None:
         rows = _history([HumanMessage(id="h", content="go"), *_a_turn()], tools=True)
         self.assertEqual(

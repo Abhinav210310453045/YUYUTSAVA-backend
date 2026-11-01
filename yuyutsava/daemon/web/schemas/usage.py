@@ -25,6 +25,11 @@ class UsageRowOut(BaseModel):
         description="Input tokens charged for writing the prompt cache "
         "(also a subset of input_tokens)",
     )
+    thinking_tokens: int = Field(
+        0,
+        description="Output tokens spent thinking, reported or estimated (a subset of "
+        "output_tokens). 0 on a provider that says nothing",
+    )
 
 
 class UsageOut(BaseModel):

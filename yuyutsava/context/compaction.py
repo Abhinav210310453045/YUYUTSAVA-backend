@@ -51,6 +51,7 @@ from yuyutsava.context.config import ContextSettings
 from yuyutsava.context.meter import note_compaction
 from yuyutsava.context.summary_store import ThreadSummaryStore
 from yuyutsava.context.tokens import without_thinking
+from yuyutsava.text import thinking_count
 from yuyutsava.llm.overflow import is_context_overflow
 from yuyutsava.run_context import thread_id_from_runtime
 
@@ -163,8 +164,7 @@ _STUB_KEEP_RECENT = 6
 def _thinking_reported(messages: list[AnyMessage]) -> int:
     """The thinking tokens the latest reply reported, inside its total."""
     reply = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
-    usage = (reply.usage_metadata if reply is not None else None) or {}
-    return (usage.get("output_token_details") or {}).get("reasoning") or 0
+    return thinking_count(reply)[0] if reply is not None else 0
 
 
 class YuyutsavaCompactionMiddleware(SummarizationMiddleware):

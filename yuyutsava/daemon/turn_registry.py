@@ -51,10 +51,11 @@ FINISHED_RETENTION_SEC = 300.0
 # Frame types that are fanned out live but never stored in the ring: streamed
 # TTS PCM is megabytes per turn, and the persisted WAV (`_persist_voice_message`
 # → `audio_url`) is already the replay path for spoken replies.
-# Frames that must never displace prose in the replay ring. Both are streams of
-# now: audio that arrives late is stale, and a usage snapshot is superseded by
-# the next one — while a client reattaching mid-turn needs the reply.
-EPHEMERAL_TYPES = frozenset({"audio_chunk", "usage"})
+# Frames that must never displace prose in the replay ring. All are streams of
+# now: audio that arrives late is stale, a usage snapshot is superseded by the next
+# one, and each model call ends with one `thinking_done` holding all its thinking —
+# while a client reattaching mid-turn needs the reply.
+EPHEMERAL_TYPES = frozenset({"audio_chunk", "usage", "thinking"})
 # …and a viewer whose socket is this far behind on audio stops being sent more
 # of it. Prose is never dropped; real-time audio that late is already stale.
 EPHEMERAL_BACKLOG = 48

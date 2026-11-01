@@ -20,6 +20,7 @@ Because both sinks call the same driver, the resume protocol exists once
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -39,7 +40,12 @@ from yuyutsava.core.tool_result import guard_tool_result, is_tool_error, tool_pr
 from yuyutsava.llm.tracing import get_callback, trace_metadata
 from yuyutsava.ports.agent import Agent
 from yuyutsava.ports.tool_events import ToolEventRegistry
-from yuyutsava.text import flatten_content, sanitize_message_metadata
+from yuyutsava.text import (
+    flatten_content,
+    sanitize_message_metadata,
+    thinking_count,
+    thinking_text,
+)
 from yuyutsava.visuals.events import IMAGE_EVENT
 
 logger = logging.getLogger("yuyutsava")
@@ -79,6 +85,11 @@ class StreamEvent:
 
     ``kind``:
       - ``token``       data={"text": str}
+      - ``thinking``    data={"text": str}, the model's thinking as it arrives. Not
+                        kept for a viewer who attaches later.
+      - ``thinking_done`` data={"text": str, "tokens": int, "exact": bool,
+                        "seconds": float}, one per model call that thought. All of
+                        it, so a viewer who missed the deltas still has it.
       - ``tool_call``   data={"name": str, "args": dict, "id": str}
       - ``tool_result`` data={"name": str, "preview": str, "id": str, "error": bool}
       - ``image``       data={"visual_id","url","kind","title","mime"}
@@ -321,19 +332,23 @@ async def _first_input(
     return {"messages": [HumanMessage(content=task, id=str(uuid.uuid4()))]}
 
 
-def _token_event(chunk: Any, meta: Any) -> StreamEvent | None:
-    """A streamed AI chunk as a ``token`` event, or ``None`` if it carries no text.
+def _is_the_agent(chunk: Any, meta: Any) -> bool:
+    """Whether a streamed item is the agent speaking, and not a summary of it.
 
-    node/ns let renderers tell main-agent prose from LLM calls nested inside the
-    tools node (subagents). ns mirrors langgraph's own namespace derivation:
-    ``langgraph_checkpoint_ns`` minus its last segment, so top-level nodes yield
-    "". Additive keys — consumers that only read "text" are unaffected.
+    A compaction's model call streams too, and on an overflow it runs inside the
+    ``model`` node, so the node name cannot tell them apart. LangChain's own tag can.
     """
-    if not isinstance(chunk, AIMessageChunk):
-        return None
-    text = flatten_content(chunk.content)
-    if not text:
-        return None
+    summary = isinstance(meta, dict) and meta.get("lc_source") == "summarization"
+    return isinstance(chunk, AIMessageChunk) and not summary
+
+
+def _position(meta: Any) -> dict[str, str]:
+    """Where a chunk came from: node/ns let renderers tell main-agent prose from LLM
+    calls nested inside the tools node (subagents). ns mirrors langgraph's own
+    namespace derivation: ``langgraph_checkpoint_ns`` minus its last segment, so
+    top-level nodes yield "". Additive keys — consumers that only read "text" are
+    unaffected.
+    """
     node = ""
     ns = ""
     if isinstance(meta, dict):
@@ -341,7 +356,61 @@ def _token_event(chunk: Any, meta: Any) -> StreamEvent | None:
         raw_ns = str(meta.get("langgraph_checkpoint_ns") or "")
         if "|" in raw_ns:
             ns = raw_ns.rsplit("|", 1)[0]
-    return StreamEvent("token", {"text": text, "node": node, "ns": ns})
+    return {"node": node, "ns": ns}
+
+
+def _token_event(chunk: Any, meta: Any) -> StreamEvent | None:
+    """A streamed AI chunk as a ``token`` event, or ``None`` if it carries no text."""
+    if not _is_the_agent(chunk, meta):
+        return None
+    text = flatten_content(chunk.content)
+    return StreamEvent("token", {"text": text, **_position(meta)}) if text else None
+
+
+def _thinking_event(chunk: Any, meta: Any) -> StreamEvent | None:
+    """A streamed AI chunk as a ``thinking`` event, or ``None`` if it carries no thought."""
+    if not _is_the_agent(chunk, meta):
+        return None
+    text = thinking_text(chunk.content, chunk.additional_kwargs)
+    return StreamEvent("thinking", {"text": text, **_position(meta)}) if text else None
+
+
+class _Thoughts:
+    """What the model thought on each call of one turn.
+
+    One ``thinking_done`` per call, for a reply this turn streamed. A compaction
+    hands back messages it kept, from this turn and from earlier ones, and those
+    have thought already.
+    """
+
+    def __init__(self) -> None:
+        self._streamed: set[str] = set()
+        self._started = time.monotonic()
+        self._answering: float | None = None
+
+    def heard(self, chunk: Any, meta: Any) -> None:
+        """Note a streamed chunk: which reply it belongs to, and whether the answer began."""
+        if not _is_the_agent(chunk, meta):
+            return
+        if chunk.id:
+            self._streamed.add(chunk.id)
+        if self._answering is None and (flatten_content(chunk.content) or chunk.tool_call_chunks):
+            self._answering = time.monotonic()
+
+    def done(self, message: Any) -> StreamEvent | None:
+        """The ``thinking_done`` for a finished *message*, if it thought."""
+        now = time.monotonic()
+        seconds = (self._answering or now) - self._started
+        self._started, self._answering = now, None
+        if not isinstance(message, AIMessage) or message.id not in self._streamed:
+            return None
+        self._streamed.discard(message.id)
+        tokens, exact = thinking_count(message)
+        if not tokens:
+            return None
+        text = thinking_text(message.content, message.additional_kwargs)
+        data = {"text": text, "tokens": tokens, "exact": exact, "seconds": round(seconds, 1)}
+        return StreamEvent("thinking_done", data)
 
 
 def _message_events(m: Any, *, keep_full_payloads: bool) -> list[StreamEvent]:
@@ -480,6 +549,7 @@ async def astream_agent_iter(
 
     final_messages: list[Any] = []
     steps_last_pass = 0
+    thoughts = _Thoughts()
     async for kind, item in drive_graph(
         agent,
         first_input,
@@ -488,10 +558,15 @@ async def astream_agent_iter(
         collected=final_messages,
     ):
         if kind == "chunk":
-            event = _token_event(*item)
-            if event is not None:
-                yield event
+            thoughts.heard(*item)
+            for event in (_thinking_event(*item), _token_event(*item)):
+                if event is not None:
+                    yield event
         elif kind == "message":
+            # Before the message's own events: a tool call closes the message on screen.
+            thought = thoughts.done(item)
+            if thought is not None:
+                yield thought
             for event in _message_events(item, keep_full_payloads=keep_full_payloads):
                 yield event
         elif kind == "pass_end":

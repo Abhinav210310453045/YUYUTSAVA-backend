@@ -111,6 +111,7 @@ class _UsageStore:
                 est_cost_usd=0.003,
                 cache_read_tokens=60,
                 cache_creation_tokens=4,
+                thinking_tokens=3,
             )
         ]
 

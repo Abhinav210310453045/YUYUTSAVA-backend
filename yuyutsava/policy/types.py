@@ -243,6 +243,13 @@ class Usage:
     cache_read_tokens: int = 0
     cache_creation_tokens: int = 0
 
+    #: Output tokens spent thinking, a subset of :attr:`output_tokens`.
+    #: :attr:`thinking_exact` says whether the provider reported it; if not, it is
+    #: an estimate from the text. ``0`` on a provider that says nothing and shows
+    #: nothing, so no surface infers "it did not think" from a zero.
+    thinking_tokens: int = 0
+    thinking_exact: bool = True
+
     #: What the provider called the model on this response
     #: (``response_metadata["model_name"]``), or ``""``. The usage recorder falls
     #: back to this when it was built without a model name.

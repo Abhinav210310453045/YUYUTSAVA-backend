@@ -148,6 +148,27 @@ def thinking_text(content: object, additional_kwargs: dict[str, Any] | None = No
     return "".join(parts)
 
 
+#: Characters per token, for thinking a provider reports no count for.
+_CHARS_PER_TOKEN = 4
+
+
+def thinking_count(message: Any) -> tuple[int, bool]:
+    """How many tokens *message* thought for, and whether the provider said so.
+
+    Gemini and OpenAI-style hosts report it. Claude's SDK does not yet, so its count
+    is an estimate from the text, which is a summary and so a low one.
+    """
+    usage = getattr(message, "usage_metadata", None) or {}
+    details = usage.get("output_token_details") if isinstance(usage, dict) else None
+    reported = (details or {}).get("reasoning")
+    if reported:
+        return int(reported), True
+    text = thinking_text(
+        getattr(message, "content", None), getattr(message, "additional_kwargs", None)
+    )
+    return (max(1, len(text) // _CHARS_PER_TOKEN), False) if text else (0, True)
+
+
 def humanize_duration(seconds: float) -> str:
     """A span of time as a short label: ``42s``, ``3m05s``, ``2h07m``.
 

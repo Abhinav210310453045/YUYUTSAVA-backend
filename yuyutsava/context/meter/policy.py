@@ -330,12 +330,15 @@ class ContextMeterPolicy(Policy):
             "output_tokens": last.output_tokens if last else 0,
             "cache_read_tokens": last.cache_read_tokens if last else 0,
             "cache_creation_tokens": last.cache_creation_tokens if last else 0,
+            "thinking_tokens": last.thinking_tokens if last else 0,
+            "thinking_exact": last.thinking_exact if last else True,
             "est_cost_usd": last.est_cost_usd if last else 0.0,
             "priced": last.priced if last else False,
             "calls": state.calls,
             "session_input_tokens": state.input_tokens,
             "session_output_tokens": state.output_tokens,
             "session_cache_read_tokens": state.cache_read_tokens,
+            "session_thinking_tokens": state.thinking_tokens,
             "session_cost_usd": state.cost_usd,
             "compactions": compactions,
             "offloads": offloads,
@@ -352,6 +355,7 @@ class ContextMeterPolicy(Policy):
         state.input_tokens += usage.input_tokens
         state.output_tokens += usage.output_tokens
         state.cache_read_tokens += getattr(usage, "cache_read_tokens", 0)
+        state.thinking_tokens += getattr(usage, "thinking_tokens", 0)
         state.cost_usd += cost
 
         # Fit the corrections and re-anchor: the provider just told us what
@@ -375,13 +379,15 @@ class ContextMeterPolicy(Policy):
         # The prompt has just been measured and the reply it produced is now
         # part of the window — and that is a provider number too. So for this
         # one publish the headline is the provider's own arithmetic, with
-        # nothing estimated, and the rows are reconciled onto it.
+        # nothing estimated, and the rows are reconciled onto it. Thinking is in
+        # the reply's count but does not stay in the window.
         window: dict[str, Any] = {}
         if self._window and state.anchor_tokens > 0 and state.pending_raw:
             rows = allocate(
                 state,
                 state.pending_raw,
-                usage.input_tokens + usage.output_tokens,
+                usage.input_tokens
+                + max(0, usage.output_tokens - getattr(usage, "thinking_tokens", 0)),
             )
             window = {
                 "system_tokens": rows["system"],
@@ -404,12 +410,15 @@ class ContextMeterPolicy(Policy):
                 output_tokens=usage.output_tokens,
                 cache_read_tokens=getattr(usage, "cache_read_tokens", 0),
                 cache_creation_tokens=getattr(usage, "cache_creation_tokens", 0),
+                thinking_tokens=getattr(usage, "thinking_tokens", 0),
+                thinking_exact=getattr(usage, "thinking_exact", True),
                 est_cost_usd=cost,
                 priced=is_priced(model, prices),
                 calls=state.calls,
                 session_input_tokens=state.input_tokens,
                 session_output_tokens=state.output_tokens,
                 session_cache_read_tokens=state.cache_read_tokens,
+                session_thinking_tokens=state.thinking_tokens,
                 session_cost_usd=state.cost_usd,
                 compactions=compactions,
                 offloads=offloads,

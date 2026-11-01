@@ -44,6 +44,7 @@ def _row(a: Any) -> UsageRowOut:
         est_cost_usd=a.est_cost_usd,
         cache_read_tokens=a.cache_read_tokens,
         cache_creation_tokens=a.cache_creation_tokens,
+        thinking_tokens=a.thinking_tokens,
     )
 
 

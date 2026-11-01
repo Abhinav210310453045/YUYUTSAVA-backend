@@ -70,6 +70,9 @@ class UsageRow:
     #: The provider's type (``vertex``, ``groq``, …) — a model id alone does not
     #: say who served and billed it. ``""`` on rows written before it was kept.
     provider: str = ""
+    #: Subset of ``output_tokens`` spent thinking, reported or estimated. 0 on a
+    #: provider that says nothing, so nothing may infer "it did not think".
+    thinking_tokens: int = 0
 
     def as_dict(self) -> dict[str, Any]:
         return dataclasses.asdict(self)
@@ -86,6 +89,7 @@ class UsageAggregate:
     est_cost_usd: float
     cache_read_tokens: int = 0
     cache_creation_tokens: int = 0
+    thinking_tokens: int = 0
 
 
 @dataclass(frozen=True)
@@ -165,7 +169,7 @@ class UsageStore(ABC):
 _SELECT_COLS = (
     "id, ts, thread_id, task_id, role, model, "
     "input_tokens, output_tokens, est_cost_usd, "
-    "cache_read_tokens, cache_creation_tokens, provider"
+    "cache_read_tokens, cache_creation_tokens, provider, thinking_tokens"
 )
 
 #: Postgres read list. ``ts`` became TIMESTAMPTZ in migration v20, so it is
@@ -175,7 +179,7 @@ _SELECT_COLS = (
 _PG_SELECT_COLS = (
     "id, extract(epoch FROM ts)::float8 AS ts, thread_id, task_id, role, model, "
     "input_tokens, output_tokens, est_cost_usd, "
-    "cache_read_tokens, cache_creation_tokens, provider"
+    "cache_read_tokens, cache_creation_tokens, provider, thinking_tokens"
 )
 
 
@@ -197,6 +201,7 @@ def _row_to_record(row: Any) -> UsageRow:
         cache_read_tokens=vals[9] or 0,
         cache_creation_tokens=vals[10] or 0,
         provider=vals[11] or "",
+        thinking_tokens=vals[12] or 0,
     )
 
 
@@ -215,6 +220,7 @@ def _agg_rows(rows: list[Any]) -> list[UsageAggregate]:
             est_cost_usd=float(r[4] or 0.0),
             cache_read_tokens=int(r[5] or 0),
             cache_creation_tokens=int(r[6] or 0),
+            thinking_tokens=int(r[7] or 0),
         )
         for r in rows
     ]
@@ -223,7 +229,7 @@ def _agg_rows(rows: list[Any]) -> list[UsageAggregate]:
 class SqliteUsageStore(BaseSqliteStore, UsageStore):
     """``llm_usage`` table inside ``state.db`` (zero-config fallback)."""
 
-    _SCHEMA_VERSION = 3
+    _SCHEMA_VERSION = 4
     _META_TABLE = "llm_usage_meta"
     _SCHEMA_SQL = """
         CREATE TABLE IF NOT EXISTS llm_usage_meta (
@@ -242,7 +248,8 @@ class SqliteUsageStore(BaseSqliteStore, UsageStore):
             est_cost_usd          REAL NOT NULL DEFAULT 0,
             cache_read_tokens     INTEGER NOT NULL DEFAULT 0,
             cache_creation_tokens INTEGER NOT NULL DEFAULT 0,
-            provider              TEXT NOT NULL DEFAULT ''
+            provider              TEXT NOT NULL DEFAULT '',
+            thinking_tokens       INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS llm_usage_ts_idx ON llm_usage (ts);
         CREATE INDEX IF NOT EXISTS llm_usage_task_idx ON llm_usage (task_id);
@@ -251,7 +258,8 @@ class SqliteUsageStore(BaseSqliteStore, UsageStore):
     """
 
     async def _migrate(self, conn) -> None:
-        """v1 -> v2: the two cache-token columns and the per-thread index; v3: ``provider``.
+        """v1 -> v2: the two cache-token columns and the per-thread index; v3: ``provider``;
+        v4: ``thinking_tokens``.
 
         Additive, so an existing table is upgraded in place rather than
         rebuilt: pre-v2 rows keep 0, which reads as "the provider reported no
@@ -261,7 +269,7 @@ class SqliteUsageStore(BaseSqliteStore, UsageStore):
         cur = await conn.execute("PRAGMA table_info(llm_usage)")
         cols = {r[1] for r in await cur.fetchall()}
         await cur.close()
-        for col in ("cache_read_tokens", "cache_creation_tokens"):
+        for col in ("cache_read_tokens", "cache_creation_tokens", "thinking_tokens"):
             if col not in cols:
                 await conn.execute(
                     f"ALTER TABLE llm_usage ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0"
@@ -282,8 +290,8 @@ class SqliteUsageStore(BaseSqliteStore, UsageStore):
             await conn.execute(
                 "INSERT INTO llm_usage (id, ts, thread_id, task_id, role, "
                 "model, input_tokens, output_tokens, est_cost_usd, "
-                "cache_read_tokens, cache_creation_tokens, provider) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "cache_read_tokens, cache_creation_tokens, provider, thinking_tokens) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     row.id,
                     row.ts,
@@ -297,6 +305,7 @@ class SqliteUsageStore(BaseSqliteStore, UsageStore):
                     row.cache_read_tokens,
                     row.cache_creation_tokens,
                     row.provider,
+                    row.thinking_tokens,
                 ),
             )
 
@@ -382,11 +391,11 @@ class PgUsageStore(UsageStore):
             await conn.execute(
                 "INSERT INTO llm_usage (id, ts, thread_id, task_id, role, "
                 "model, input_tokens, output_tokens, est_cost_usd, "
-                "cache_read_tokens, cache_creation_tokens, provider) "
+                "cache_read_tokens, cache_creation_tokens, provider, thinking_tokens) "
                 # ts is TIMESTAMPTZ since migration v20.
                 "VALUES (%s, to_timestamp(%s), %s, "
                 "(SELECT task_id FROM tasks WHERE task_id = %s), "
-                "%s, %s, %s, %s, %s, %s, %s, %s)",
+                "%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     row.id,
                     row.ts,
@@ -400,6 +409,7 @@ class PgUsageStore(UsageStore):
                     row.cache_read_tokens,
                     row.cache_creation_tokens,
                     row.provider,
+                    row.thinking_tokens,
                 ),
             )
 
@@ -563,7 +573,7 @@ def _aggregate_sql(
     return (
         f"SELECT {key_expr} AS grp, COUNT(*), SUM(input_tokens), "
         f"SUM(output_tokens), SUM(est_cost_usd), "
-        f"SUM(cache_read_tokens), SUM(cache_creation_tokens) "
+        f"SUM(cache_read_tokens), SUM(cache_creation_tokens), SUM(thinking_tokens) "
         f"FROM llm_usage {where} GROUP BY grp "
         f"ORDER BY SUM(est_cost_usd) DESC, grp",
         args,

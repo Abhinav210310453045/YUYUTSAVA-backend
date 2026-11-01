@@ -46,6 +46,7 @@ def usage_row(
         cache_read_tokens=usage.cache_read_tokens,
         cache_creation_tokens=usage.cache_creation_tokens,
         provider=provider,
+        thinking_tokens=usage.thinking_tokens,
     )
 
 
