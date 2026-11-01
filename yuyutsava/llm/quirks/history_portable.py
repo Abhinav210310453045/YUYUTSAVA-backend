@@ -47,6 +47,10 @@ from langchain_core.messages import AIMessage, BaseMessage
 #: The ``response_metadata`` key naming the model that wrote a turn.
 STAMP = "yuyutsava_model"
 
+#: The ``response_metadata`` key on a reply a model gave once it had refused what
+#: the map sent about thinking. The stream turns it into a notice.
+THINKING_REFUSED = "yuyutsava_thinking_refused"
+
 
 def stamped(message: AIMessage, reference: str) -> AIMessage:
     """*message* recording that the model *reference* wrote it."""
@@ -93,4 +97,4 @@ def for_reader(messages: Sequence[BaseMessage], reference: str) -> list[BaseMess
     ]
 
 
-__all__ = ["STAMP", "for_reader", "portable", "stamped", "writer_of"]
+__all__ = ["STAMP", "THINKING_REFUSED", "for_reader", "portable", "stamped", "writer_of"]

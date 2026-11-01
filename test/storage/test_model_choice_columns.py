@@ -26,6 +26,7 @@ from yuyutsava.storage.sessions import SessionNotFound, SqliteSessionStore
 from yuyutsava.storage.usage import SqliteUsageStore, UsageRow
 
 CHOICE = ModelChoice(
+    thinking="high",
     model="sonnet",
     subagents=((ALL_SUBAGENTS, "groq/llama-3.3-70b-versatile"), ("researcher", "gemini-flash")),
 )

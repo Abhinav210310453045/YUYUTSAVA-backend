@@ -199,10 +199,34 @@ class SessionModelsIn(BaseModel):
     subagents: dict[str, str] = Field(default_factory=dict)
 
 
+class ThinkingIn(BaseModel):
+    """How hard a conversation thinks; ``""`` follows ``models.toml``."""
+
+    level: str = ""
+
+
+class ThinkingOut(BaseModel):
+    """How a conversation's next turn thinks, and what that means on its model."""
+
+    #: The conversation's own level; ``""`` follows ``models.toml``.
+    chosen: str
+    #: The level its next turn uses.
+    level: str
+    #: Whether its model can be asked to think at all.
+    thinks: bool
+    #: Whether Off really stops it.
+    stops: bool
+    #: Whether its thinking can be read, not only counted.
+    shows_text: bool
+    #: Each level, in the model's own word for it: Max on Gemini Flash is ``high``.
+    applied: dict[str, str]
+
+
 class SessionModelsOut(SessionModelsIn):
     session_id: str
     #: What the conversation's next turn runs on.
     effective: str
+    thinking: ThinkingOut | None = None
 
 
 class TestMessageIn(BaseModel):

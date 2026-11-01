@@ -38,7 +38,7 @@ from yuyutsava.llm.settings import llm_settings_from_env
 from yuyutsava.llm.providers.registry import provider_for
 from yuyutsava.llm.target import ModelTarget, access_for, target_for
 from yuyutsava.llm.tasks import SUBAGENT_PREFIX, env_role, is_task
-from yuyutsava.llm.thinking import ThinkingLevel, learn_thinking
+from yuyutsava.llm.thinking import ThinkingLevel, known_thinking, learn_thinking
 
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
@@ -68,6 +68,7 @@ class _BuildKey:
     target: ModelTarget
     temperature: float
     thinking: ThinkingLevel
+    plain: bool
 
 
 class TaskModels:
@@ -159,20 +160,29 @@ class TaskModels:
         return self.pooled(target, temperature=_WINDOW_TEMPERATURE).context_window
 
     def pooled(
-        self, target: ModelTarget, *, temperature: float, thinking: ThinkingLevel | None = None
+        self,
+        target: ModelTarget,
+        *,
+        temperature: float,
+        thinking: ThinkingLevel | None = None,
+        plain: bool = False,
     ) -> ModelHandle:
         """*target*'s model for the running event loop, built on first use. Needs a running loop.
 
         One instance per level: a level is set when a model is built, so a chat that
         changes level moves to another instance, the same way it would change model.
         *thinking* left out is the level *target* thinks at unless told otherwise.
+        *plain* sends nothing about thinking, which also holds for good once the
+        model has refused what the map sends.
         """
         level = thinking if thinking is not None else target.thinking
-        key = _BuildKey(self._generation(), target, temperature, level)
+        facts = known_thinking(target.provider, target.model)
+        plain = plain or (facts is not None and facts.refused)
+        key = _BuildKey(self._generation(), target, temperature, level, plain)
         built = self._pool.get()
         handle = built.get(key)
         if handle is None:
-            handle = model_handle(target, temperature=temperature, thinking=level)
+            handle = model_handle(target, temperature=temperature, thinking=level, plain=plain)
             built[key] = handle
         return handle
 

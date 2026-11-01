@@ -17,17 +17,20 @@ class SessionNotFound(KeyError):
     """Raised by ``SessionStore.get`` when no row matches the given id."""
 
 
-def model_choice_columns(choice: ModelChoice) -> tuple[str, str]:
-    """*choice* as the ``model_ref`` and ``subagent_models`` columns both backends store."""
-    return choice.model, json.dumps(
-        dict(choice.subagents), sort_keys=True
-    ) if choice.subagents else ""
+def model_choice_columns(choice: ModelChoice) -> tuple[str, str, str]:
+    """*choice* as the ``model_ref``, ``subagent_models`` and ``thinking`` columns."""
+    subagents = json.dumps(dict(choice.subagents), sort_keys=True) if choice.subagents else ""
+    return choice.model, subagents, choice.thinking
 
 
-def model_choice_from_columns(model_ref: str, subagent_models: str) -> ModelChoice:
-    """The :class:`ModelChoice` the two columns hold."""
+def model_choice_from_columns(
+    model_ref: str, subagent_models: str, thinking: str = ""
+) -> ModelChoice:
+    """The :class:`ModelChoice` the columns hold."""
     subagents = json.loads(subagent_models) if subagent_models else {}
-    return ModelChoice(model=model_ref, subagents=tuple(sorted(subagents.items())))
+    return ModelChoice(
+        model=model_ref, subagents=tuple(sorted(subagents.items())), thinking=thinking
+    )
 
 
 @runtime_checkable

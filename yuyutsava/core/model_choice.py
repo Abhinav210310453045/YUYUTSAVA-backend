@@ -17,8 +17,13 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from yuyutsava.llm.switch import THINKING_HEADER
 from yuyutsava.llm.tasks import SUBAGENT_PREFIX
+from yuyutsava.llm.thinking import ThinkingLevel, level_named
+from yuyutsava.policy.builtin.voice_style import is_voice_turn
 from yuyutsava.ports.models import TaskModelSource
+from yuyutsava.run_context import run_setting
+from yuyutsava.storage.models import ModelChoice
 from yuyutsava.storage.sessions.store import SessionNotFound, SessionStore
 
 logger = logging.getLogger("yuyutsava.core.model_choice")
@@ -51,20 +56,53 @@ class ModelChooser:
                 )
         return self.models.target(task)
 
+    async def thinking(self, thread_id: str, task: str, target: Any) -> ThinkingLevel:
+        """How hard *task*'s turn thinks: the session's level, else *target*'s.
+
+        One level covers a chat and the helpers it starts. Voice stays Off: a person
+        is waiting to hear something.
+        """
+        if is_voice_turn():
+            return ThinkingLevel.OFF
+        choice = await self._choice(thread_id)
+        return level_named(choice.thinking) or target.thinking
+
     async def _chosen(self, thread_id: str, task: str) -> str:
         """The reference the session chose for *task*, or ``""`` to follow the task."""
-        if self._sessions is None or not thread_id:
-            return ""
-        try:
-            choice = (await self._sessions.get(thread_id)).models
-        except SessionNotFound:
-            return ""  # a thread without a session (an orchestrator task) has no choice
-        except Exception:  # noqa: BLE001 — a failed lookup falls back to the task, said aloud
-            logger.exception("could not read conversation %s's model choice", thread_id)
-            return ""
+        choice = await self._choice(thread_id)
         if task.startswith(SUBAGENT_PREFIX):
             return choice.for_subagent(task.removeprefix(SUBAGENT_PREFIX))
         return choice.model
 
+    async def _choice(self, thread_id: str) -> ModelChoice:
+        """What the session chose; nothing, for a thread with no session."""
+        if self._sessions is None or not thread_id:
+            return ModelChoice()
+        try:
+            return (await self._sessions.get(thread_id)).models
+        except SessionNotFound:
+            return ModelChoice()  # an orchestrator task's thread has no session
+        except Exception:  # noqa: BLE001 — a failed lookup falls back to the task, said aloud
+            logger.exception("could not read conversation %s's model choice", thread_id)
+            return ModelChoice()
 
-__all__ = ["ModelChooser"]
+
+class BackgroundChooser:
+    """A background task's turn: the host's model, thinking as the chat that started it.
+
+    The host may be another process, on another loop, so it reads nothing from the
+    session store. The level comes with the task, as a header on its run.
+    """
+
+    def __init__(self, models: TaskModelSource, target: Any) -> None:
+        self.models = models
+        self._target = target
+
+    async def choose(self, thread_id: str, task: str) -> Any:
+        return self._target
+
+    async def thinking(self, thread_id: str, task: str, target: Any) -> ThinkingLevel:
+        return level_named(run_setting(THINKING_HEADER)) or target.thinking
+
+
+__all__ = ["BackgroundChooser", "ModelChooser"]

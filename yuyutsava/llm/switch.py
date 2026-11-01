@@ -22,6 +22,18 @@ By a :class:`Chooser` — in the running system
 :class:`yuyutsava.core.model_choice.ModelChooser`: the conversation's own
 choice, else the task's model in ``models.toml``.
 
+## How hard it thinks
+
+A level is chosen with the model, and pinned with it, because Claude silently stops
+thinking when its settings change inside a tool loop. Each level is its own built
+model, so changing level takes the same path as changing model, on every provider.
+There is no shortcut for the model a graph was built with.
+
+If a provider refuses what the map sent, the call is tried once with nothing about
+thinking. Only if that works is the refusal remembered, because a bad request can
+mention thinking in passing. The reply carries :data:`THINKING_REFUSED`, which is
+how the user hears of it: this layer has no route to them, and the stream does.
+
 ## Who wrote each turn
 
 Every answer is stamped with the reference of the model that wrote it, and
@@ -45,19 +57,50 @@ from __future__ import annotations
 
 import logging
 from collections import OrderedDict
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain_core.messages import AIMessage
 
+from yuyutsava.llm.failures import refuses_thinking
 from yuyutsava.llm.handle import ModelHandle
-from yuyutsava.llm.quirks.history_portable import for_reader, stamped
+from yuyutsava.llm.quirks.history_portable import THINKING_REFUSED, for_reader, stamped
+from yuyutsava.llm.thinking import ThinkingLevel, refused_thinking
 from yuyutsava.ports.models import TaskModelSource
 from yuyutsava.run_context import thread_id_from_runtime
 
 logger = logging.getLogger("yuyutsava.llm.switch")
+
+
+#: The header a background task learns its chat's level from: deepagents starts one
+#: with no config of its own, but reads its headers afresh each time.
+THINKING_HEADER = "x-yuyutsava-thinking"
+
+#: Each conversation's current level, for :class:`TurnThinkingHeader`.
+_turn_levels: OrderedDict[str, ThinkingLevel] = OrderedDict()
+
+
+class TurnThinkingHeader(Mapping[str, str]):
+    """A background spec's ``headers``: the level of the turn that is starting the task.
+
+    Read when the start tool runs, inside the turn that called it, so one spec serves
+    every chat. deepagents keeps a client per distinct headers.
+    """
+
+    def _headers(self) -> dict[str, str]:
+        level = _turn_levels.get(thread_id_from_runtime(default=""))
+        return {THINKING_HEADER: level.value} if level is not None else {}
+
+    def __getitem__(self, name: str) -> str:
+        return self._headers()[name]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._headers())
+
+    def __len__(self) -> int:
+        return len(self._headers())
 
 
 class Chooser(Protocol):
@@ -70,16 +113,20 @@ class Chooser(Protocol):
         """The target *task*'s turn on *thread_id* runs on (a ``ModelTarget``)."""
         ...
 
+    async def thinking(self, thread_id: str, task: str, target: Any) -> ThinkingLevel:
+        """How hard *task*'s turn on *thread_id* thinks, on *target*."""
+        ...
+
 
 @dataclass(frozen=True)
 class _Pin:
-    """One turn's model, decided when the turn starts."""
+    """One turn's model and level, decided when the turn starts."""
 
     target: Any  # yuyutsava.llm.target.ModelTarget
-    #: The model serving the turn, or ``None`` for the graph's own — the target it
-    #: was built from, with ``models.toml`` unchanged since. Settled when the turn
-    #: starts, so a reload mid-turn cannot swap even an identical model.
-    handle: ModelHandle | None
+    level: ThinkingLevel
+    #: The model serving the turn. Settled when the turn starts, so a reload
+    #: mid-turn cannot swap even an identical model.
+    handle: ModelHandle
 
 
 #: Conversations whose turn pins one agent keeps. A pin outlives its turn so an
@@ -120,9 +167,8 @@ class ModelSwitchMiddleware(AgentMiddleware):  # type: ignore[misc]
         self._pins: OrderedDict[str, _Pin] = OrderedDict()
 
     def active(self, thread_id: str) -> ModelHandle | None:
-        """The model *thread_id*'s current turn runs on, when it is not the graph's own.
+        """The model *thread_id*'s current turn runs on; ``None`` before a turn starts.
 
-        ``None`` means the graph's model: no turn has started, or nothing changed.
         What the context and usage hooks ask, so they measure the model in use.
         """
         pin = self._pins.get(thread_id)
@@ -139,57 +185,81 @@ class ModelSwitchMiddleware(AgentMiddleware):  # type: ignore[misc]
         # after a restart). Choose now; the turn keeps it from here.
         pin = self._pins.get(thread_id) or await self._begin(thread_id)
         reference = pin.target.reference
-        changes: dict[str, Any] = {"messages": for_reader(request.messages, reference)}
-        if pin.handle is not None:
-            changes["model"] = pin.handle.model
-            if self._retarget_prompt is not None:
-                changes["system_message"] = self._retarget_prompt(
-                    request.system_message, request.model, pin.handle.model
-                )
-        response = await handler(request.override(**changes))
+        messages = for_reader(request.messages, reference)
+        try:
+            response = await handler(self._on_model(request, messages, pin.handle))
+        except Exception as exc:
+            if not pin.handle.thinking.thinks or not refuses_thinking(exc):
+                raise
+            logger.warning("%s refused its thinking settings: %s", pin.target.reference, exc)
+            plain = self._chooser.models.pooled(
+                pin.target, temperature=self._temperature, thinking=pin.level, plain=True
+            )
+            response = await handler(self._on_model(request, messages, plain))
+            target = pin.target
+            refused_thinking(target.provider, target.model)
+            self._pins[thread_id] = _Pin(target, pin.level, plain)
+            return _stamp(response, reference, {THINKING_REFUSED: True})
         return _stamp(response, reference)
+
+    def _on_model(self, request: Any, messages: list[Any], handle: ModelHandle) -> Any:
+        """*request* for *handle*'s model, with history shaped for it."""
+        changes: dict[str, Any] = {"messages": messages, "model": handle.model}
+        if self._retarget_prompt is not None:
+            changes["system_message"] = self._retarget_prompt(
+                request.system_message, request.model, handle.model
+            )
+        return request.override(**changes)
 
     async def _begin(self, thread_id: str) -> _Pin:
         target = await self._chooser.choose(thread_id, self._task)
-        models = self._chooser.models
-        built = target == self._built and models.generation == self._built_generation
-        handle = None if built else models.pooled(target, temperature=self._temperature)
-        pin = self._pins[thread_id] = _Pin(target, handle)
-        if handle is not None:
-            logger.info(
-                "%s turn on %s runs on %s (%s)",
-                self._task,
-                thread_id,
-                target.reference,
-                "rebuilt: models.toml reloaded"
-                if target == self._built
-                else f"switched from {self._built.reference}",
-            )
+        level = await self._chooser.thinking(thread_id, self._task, target)
+        handle = self._chooser.models.pooled(
+            target, temperature=self._temperature, thinking=level
+        )
+        pin = self._pins[thread_id] = _Pin(target, level, handle)
+        logger.debug("%s turn on %s: %s at %s", self._task, thread_id, target.reference, level)
         self._pins.move_to_end(thread_id)
         while len(self._pins) > _PINS_KEPT:
             self._pins.popitem(last=False)
+        _turn_levels[thread_id] = level
+        _turn_levels.move_to_end(thread_id)
+        while len(_turn_levels) > _PINS_KEPT:
+            _turn_levels.popitem(last=False)
         return pin
 
 
-def _stamp(response: Any, reference: str) -> Any:
-    """*response* with each answer naming the model that wrote it.
+def _stamp(response: Any, reference: str, note: dict[str, Any] | None = None) -> Any:
+    """*response* with each answer naming the model that wrote it, and carrying *note*.
 
     A handler hands back a ``ModelResponse``, an ``ExtendedModelResponse``
     wrapping one, or — from a middleware that answers itself — an ``AIMessage``.
     """
+
+    def signed(message: AIMessage) -> AIMessage:
+        message = stamped(message, reference)
+        if note:
+            metadata = {**message.response_metadata, **note}
+            return message.model_copy(update={"response_metadata": metadata})
+        return message
+
     if isinstance(response, AIMessage):
-        return stamped(response, reference)
+        return signed(response)
     inner = getattr(response, "model_response", None)
     if inner is not None:
-        response.model_response = _stamp(inner, reference)
+        response.model_response = _stamp(inner, reference, note)
         return response
     result = getattr(response, "result", None)
     if result is not None:
         response.result = [
-            stamped(message, reference) if isinstance(message, AIMessage) else message
-            for message in result
+            signed(message) if isinstance(message, AIMessage) else message for message in result
         ]
     return response
 
 
-__all__ = ["Chooser", "ModelSwitchMiddleware"]
+__all__ = [
+    "THINKING_HEADER",
+    "Chooser",
+    "ModelSwitchMiddleware",
+    "TurnThinkingHeader",
+]

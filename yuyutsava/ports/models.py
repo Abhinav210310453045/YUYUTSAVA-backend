@@ -35,7 +35,9 @@ class TaskModelSource(Protocol):
         """The target a ``models.toml`` reference names; ``KeyError`` when there is none."""
         ...
 
-    def pooled(self, target: Any, *, temperature: float, thinking: Any = None) -> Any:
+    def pooled(
+        self, target: Any, *, temperature: float, thinking: Any = None, plain: bool = False
+    ) -> Any:
         """*target*'s model for the running event loop (a ``ModelHandle``)."""
         ...
 

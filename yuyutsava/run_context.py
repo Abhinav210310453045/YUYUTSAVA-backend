@@ -40,6 +40,13 @@ def current_context() -> AgentContext:
     }
 
 
+def run_setting(name: str) -> str:
+    """One value from the active run's ``configurable``, or ``""`` outside a run."""
+    config = var_child_runnable_config.get() or {}
+    configurable = config.get("configurable") if isinstance(config, dict) else None
+    return str((configurable or {}).get(name) or "")
+
+
 def thread_id_from_runtime(*, default: str = "unknown") -> str:
     """Best-effort thread id from the active LangGraph run config.
 

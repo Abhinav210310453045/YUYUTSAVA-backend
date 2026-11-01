@@ -63,7 +63,7 @@ _SELECT_COLS = (
     "extract(epoch FROM created_at)::float8 AS created_at, "
     "extract(epoch FROM updated_at)::float8 AS updated_at, "
     "message_count, memory_files_count, db_row_bytes, task_preview, "
-    "schema_version, origin, title, model_ref, subagent_models"
+    "schema_version, origin, title, model_ref, subagent_models, thinking"
 )
 
 
@@ -166,12 +166,13 @@ class PgSessionStore:
             )
 
     async def set_model_choice(self, session_id: str, choice: ModelChoice) -> None:
-        model_ref, subagent_models = model_choice_columns(choice)
+        model_ref, subagent_models, thinking = model_choice_columns(choice)
         await self._ensure_ready()
         async with self._conn() as conn:
             cur = await conn.execute(
-                "UPDATE sessions SET model_ref = %s, subagent_models = %s WHERE id = %s",
-                (model_ref, subagent_models, session_id),
+                "UPDATE sessions SET model_ref = %s, subagent_models = %s, thinking = %s "
+                "WHERE id = %s",
+                (model_ref, subagent_models, thinking, session_id),
             )
             if not cur.rowcount:
                 raise SessionNotFound(session_id)
@@ -327,6 +328,7 @@ def _row_to_session(row: Any) -> Session:
         title,
         model_ref,
         subagent_models,
+        thinking,
     ) = tuple(row)
     return Session(
         id=sid,
@@ -342,5 +344,5 @@ def _row_to_session(row: Any) -> Session:
         schema_version=int(ver),
         origin=origin,
         title=title or "",
-        models=model_choice_from_columns(model_ref or "", subagent_models or ""),
+        models=model_choice_from_columns(model_ref or "", subagent_models or "", thinking or ""),
     )

@@ -13,6 +13,7 @@ DELETE /models/aliases/{name}?revision= — remove a name
 DELETE /models/providers/{name}?revision=
 GET    /models/sessions/{id}            — one conversation's own models
 PUT    /models/sessions/{id}            — change them (from its next turn)
+PUT    /models/sessions/{id}/thinking   — how hard it thinks (from its next turn)
 POST   /models/test                     — one short message: billable, only when asked
 
 Changes broadcast a ``models`` stream item through the daemon's watcher, so every
@@ -23,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from dataclasses import replace
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
@@ -52,6 +54,8 @@ from yuyutsava.daemon.web.schemas.models import (
     TasksIn,
     TestMessageIn,
     TestMessageOut,
+    ThinkingIn,
+    ThinkingOut,
 )
 from yuyutsava.daemon.web.services.models_service import ModelsService
 from yuyutsava.llm.config.edits import (
@@ -68,8 +72,9 @@ from yuyutsava.llm.config.loader import ModelsConfigError
 from yuyutsava.llm.config.store import StaleWrite
 from yuyutsava.llm.factory import chat_model
 from yuyutsava.llm.failures import describe_model_failure
+from yuyutsava.llm.providers.registry import provider_for
 from yuyutsava.llm.selection import reference_for
-from yuyutsava.llm.thinking import ThinkingLevel
+from yuyutsava.llm.thinking import LEVELS, ThinkingLevel, level_named
 from yuyutsava.platform.user_presence import PresenceNotConfirmed
 from yuyutsava.storage.models import ModelChoice
 from yuyutsava.storage.sessions.store import SessionNotFound
@@ -234,6 +239,27 @@ async def _session_models(request: Request, session_id: str) -> SessionModelsOut
         model=choice.model,
         subagents=dict(choice.subagents),
         effective=effective,
+        thinking=_thinking_out(task_models, effective, choice.thinking),
+    )
+
+
+def _thinking_out(task_models: Any, reference: str, chosen: str) -> ThinkingOut | None:
+    """How a conversation on *reference* thinks; ``None`` when no model can be resolved."""
+    if task_models is None:
+        return None
+    try:
+        target = task_models.resolve(reference) if reference else task_models.target("chat")
+    except (KeyError, ValueError):
+        return None
+    style = provider_for(target).thinking_for(target)
+    level = level_named(chosen) or target.thinking
+    return ThinkingOut(
+        chosen=chosen,
+        level=level.value,
+        thinks=style.thinks,
+        stops=style.stops,
+        shows_text=style.shows_text,
+        applied={each.value: style.applied(each) for each in LEVELS},
     )
 
 
@@ -260,9 +286,32 @@ async def set_session_models(
             except KeyError as exc:
                 raise ValidationError(f"models.toml has no model {reference!r}") from exc
     sessions = get_session_store(request)
-    choice = ModelChoice(model=body.model, subagents=tuple(sorted(body.subagents.items())))
     try:
+        current = (await sessions.get(session_id)).models
+        choice = replace(
+            current, model=body.model, subagents=tuple(sorted(body.subagents.items()))
+        )
         await sessions.set_model_choice(session_id, choice)
+    except SessionNotFound as exc:
+        raise NotFoundError(f"no conversation {session_id!r}") from exc
+    return await _session_models(request, session_id)
+
+
+@router.put(
+    "/sessions/{session_id}/thinking",
+    response_model=SessionModelsOut,
+    summary="Change how hard a conversation thinks, from its next turn",
+)
+async def set_session_thinking(
+    session_id: str, body: ThinkingIn, request: Request
+) -> SessionModelsOut:
+    if body.level and level_named(body.level) is None:
+        words = ", ".join(level.value for level in LEVELS)
+        raise ValidationError(f"no thinking level {body.level!r}: use one of {words}")
+    sessions = get_session_store(request)
+    try:
+        current = (await sessions.get(session_id)).models
+        await sessions.set_model_choice(session_id, replace(current, thinking=body.level))
     except SessionNotFound as exc:
         raise NotFoundError(f"no conversation {session_id!r}") from exc
     return await _session_models(request, session_id)

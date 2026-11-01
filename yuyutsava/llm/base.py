@@ -44,6 +44,8 @@ class BuildOptions:
     #: How hard the model thinks. What that means is the provider's to say
     #: (:meth:`Provider.thinking_for`). Internal jobs such as triage build at Off.
     thinking: ThinkingLevel = ThinkingLevel.OFF
+    #: Send nothing about thinking, for a model that refused what the map sends.
+    plain: bool = False
 
 
 def require(module: str, *, provider: str, install: str) -> ModuleType:
@@ -101,6 +103,11 @@ class Provider(ABC):
         """How *target*'s model is asked to think. By default nothing is sent."""
         return NO_THINKING
 
+    def style_of(self, target: ModelTarget, options: BuildOptions) -> Style:
+        """The style this build uses: the map's, less what the model refused."""
+        style = self.thinking_for(target)
+        return style.plain() if options.plain else style
+
     def settings_for(
         self, target: ModelTarget, options: BuildOptions, *, within: str | None = None
     ) -> dict[str, Any]:
@@ -110,7 +117,7 @@ class Provider(ABC):
         decides that alone. *within* names the SDK field to put the thinking
         settings in, for an SDK that has no fields of its own for them.
         """
-        style = self.thinking_for(target)
+        style = self.style_of(target, options)
         request = style.request(options.thinking)
         settings: dict[str, Any] = {"temperature": options.temperature} if style.temperature else {}
         if within is not None:

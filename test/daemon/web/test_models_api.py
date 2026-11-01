@@ -322,6 +322,46 @@ class AConversationsModels(_Api):
     async def test_one_that_does_not_exist_is_404(self) -> None:
         self.assertEqual((await self.client.get("/models/sessions/nobody")).status_code, 404)
 
+    async def test_say_how_the_next_turn_thinks(self) -> None:
+        session = await self.sessions.create(workspace=self.dir, task="t")
+        body = (await self.client.get(f"/models/sessions/{session.id}")).json()["thinking"]
+        self.assertEqual((body["chosen"], body["level"]), ("", "medium"))
+        self.assertTrue(body["thinks"])
+        self.assertEqual(body["applied"]["max"], "high")
+
+    async def test_take_a_level_of_their_own(self) -> None:
+        session = await self.sessions.create(workspace=self.dir, task="t")
+        url = f"/models/sessions/{session.id}/thinking"
+        r = await self.client.put(url, json={"level": "max"})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["thinking"]["level"], "max")
+        self.assertEqual((await self.sessions.get(session.id)).models.thinking, "max")
+
+    async def test_refuse_a_level_that_does_not_exist(self) -> None:
+        session = await self.sessions.create(workspace=self.dir, task="t")
+        url = f"/models/sessions/{session.id}/thinking"
+        self.assertEqual((await self.client.put(url, json={"level": "extreme"})).status_code, 422)
+
+    async def test_an_empty_level_goes_back_to_following_the_file(self) -> None:
+        session = await self.sessions.create(workspace=self.dir, task="t")
+        url = f"/models/sessions/{session.id}/thinking"
+        await self.client.put(url, json={"level": "max"})
+        r = await self.client.put(url, json={"level": ""})
+        self.assertEqual(r.json()["thinking"]["chosen"], "")
+
+    async def test_changing_the_model_leaves_the_level_alone(self) -> None:
+        """The two controls save separately, so neither may clear the other."""
+        session = await self.sessions.create(workspace=self.dir, task="t")
+        await self.client.put(f"/models/sessions/{session.id}/thinking", json={"level": "high"})
+        await self.client.put(f"/models/sessions/{session.id}", json={"model": "flash"})
+        self.assertEqual((await self.sessions.get(session.id)).models.thinking, "high")
+
+    async def test_changing_the_level_leaves_the_model_alone(self) -> None:
+        session = await self.sessions.create(workspace=self.dir, task="t")
+        await self.client.put(f"/models/sessions/{session.id}", json={"model": "flash"})
+        await self.client.put(f"/models/sessions/{session.id}/thinking", json={"level": "high"})
+        self.assertEqual((await self.sessions.get(session.id)).models.model, "flash")
+
 
 class ChangesAreBroadcast(_Api):
     async def test_a_write_puts_the_new_status_on_the_stream(self) -> None:

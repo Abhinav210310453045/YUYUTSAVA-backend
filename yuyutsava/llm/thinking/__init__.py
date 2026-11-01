@@ -18,7 +18,12 @@ sent, so it cannot refuse a request because of us, and whatever it returns is
 still shown.
 """
 
-from yuyutsava.llm.thinking.facts import ThinkingFacts, known_thinking, learn_thinking
+from yuyutsava.llm.thinking.facts import (
+    ThinkingFacts,
+    known_thinking,
+    learn_thinking,
+    refused_thinking,
+)
 from yuyutsava.llm.thinking.levels import (
     DEFAULT_LEVEL,
     LEVELS,
@@ -61,4 +66,5 @@ __all__ = [
     "ollama_style",
     "openai_style",
     "openrouter_style",
+    "refused_thinking",
 ]

@@ -15,17 +15,25 @@ from typing import Any
 from langchain.agents import create_agent
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langchain_core.runnables.config import var_child_runnable_config
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command, interrupt
 from pydantic import Field
 
-from yuyutsava.core.model_choice import ModelChooser
+from yuyutsava.core.model_choice import BackgroundChooser, ModelChooser
 from yuyutsava.llm.config.loader import load_text
 from yuyutsava.llm.handle import ModelHandle
-from yuyutsava.llm.quirks.history_portable import STAMP, writer_of
-from yuyutsava.llm.switch import ModelSwitchMiddleware
+from yuyutsava.llm.quirks.history_portable import STAMP, THINKING_REFUSED, writer_of
+from yuyutsava.llm.switch import THINKING_HEADER, ModelSwitchMiddleware, TurnThinkingHeader
 from yuyutsava.llm.target import target_for
+from yuyutsava.llm.thinking import (
+    NO_THINKING,
+    ThinkingLevel,
+    facts,
+    gemini_style,
+    known_thinking,
+)
 from yuyutsava.storage.models import ALL_SUBAGENTS, ModelChoice, Session
 from yuyutsava.storage.sessions.store import SessionNotFound
 
@@ -73,6 +81,8 @@ class _Models:
     def __init__(self, **models: _Scripted) -> None:
         self.tasks: dict[str, str] = {"chat": "local/a", "subagent": "local/a"}
         self.models = models
+        self.levels: list = []
+        self.styles: dict = {}
         self.generation = 1
         self.built: list[str] = []
 
@@ -83,9 +93,14 @@ class _Models:
     def resolve(self, reference: str):
         return _target(reference)
 
-    def pooled(self, target, *, temperature: float, thinking=None):
+    def pooled(self, target, *, temperature: float, thinking=None, plain: bool = False):
         self.built.append(target.reference)
-        return ModelHandle(model=self.models[target.model], name=target.model, provider=target.type)
+        self.levels.append(thinking)
+        name = "plain" if plain else target.model
+        style = NO_THINKING if plain else self.styles.get(target.model, NO_THINKING)
+        return ModelHandle(
+            model=self.models[name], name=target.model, provider=target.type, thinking=style
+        )
 
     def edit(self, task: str, reference: str) -> None:
         """What a models.toml edit does: a new generation with a new task model."""
@@ -120,6 +135,7 @@ class _Sessions:
 def _agent(
     built_model, models: _Models, *, task="chat", sessions=None, tools=(), saver=None, retarget=None
 ):
+    models.models.setdefault("a", built_model)
     switch = ModelSwitchMiddleware(
         ModelChooser(models, sessions),
         task=task,
@@ -139,12 +155,12 @@ def _ask(agent, text: str, thread: str = "t1") -> list[BaseMessage]:
 
 
 class NothingChanged(unittest.TestCase):
-    def test_the_graphs_own_model_answers_and_nothing_is_built(self) -> None:
+    def test_the_tasks_model_answers_through_the_one_path_there_is(self) -> None:
         models = _Models()
         agent, switch = _agent(_says("built"), models)
         self.assertEqual(_ask(agent, "hi")[-1].content, "built")
-        self.assertEqual(models.built, [])
-        self.assertIsNone(switch.active("t1"))
+        self.assertEqual(models.built, ["local/a"])
+        self.assertEqual(switch.active("t1").name, "a")
 
     def test_the_answer_names_the_model_that_wrote_it(self) -> None:
         agent, _ = _agent(_says("built"), _Models())
@@ -243,10 +259,9 @@ class ThePrompt(unittest.TestCase):
         models = _Models(b=_says("b"))
         agent, _ = _agent(_says("built"), models, retarget=retarget)
         _ask(agent, "one")
-        self.assertEqual(calls, [])  # the graph's own model: nothing to rewrite
         models.edit("chat", "local/b")
         _ask(agent, "two")
-        self.assertEqual(calls, [("built", "b")])
+        self.assertEqual(calls[-1], ("built", "b"))
 
 
 class ASessionsChoice(unittest.TestCase):
@@ -276,6 +291,153 @@ class ASessionsChoice(unittest.TestCase):
         )
         agent, _ = _agent(_says("built"), models, task="subagent.researcher", sessions=sessions)
         self.assertEqual(_ask(agent, "hi")[-1].content, "b")
+
+
+class TheLevel(unittest.TestCase):
+    def test_a_chats_choice_reaches_the_build(self) -> None:
+        models = _Models()
+        sessions = _Sessions({"t1": ModelChoice(thinking="high")})
+        agent, _ = _agent(_says("built"), models, sessions=sessions)
+        _ask(agent, "hi")
+        self.assertEqual(models.levels, [ThinkingLevel.HIGH])
+
+    def test_nothing_chosen_is_the_models_own_level(self) -> None:
+        models = _Models()
+        agent, _ = _agent(_says("built"), models, sessions=_Sessions({"t1": ModelChoice()}))
+        _ask(agent, "hi")
+        self.assertEqual(models.levels, [_target("local/a").thinking])
+
+    def test_a_helper_follows_the_chat(self) -> None:
+        models = _Models()
+        sessions = _Sessions({"t1": ModelChoice(thinking="max")})
+        agent, _ = _agent(_says("x"), models, task="subagent.researcher", sessions=sessions)
+        _ask(agent, "hi")
+        self.assertEqual(models.levels, [ThinkingLevel.MAX])
+
+    def test_voice_stays_off_whatever_the_chat_chose(self) -> None:
+        models = _Models()
+        sessions = _Sessions({"t1": ModelChoice(thinking="max")})
+        agent, _ = _agent(_says("built"), models, sessions=sessions)
+        config = {"configurable": {"thread_id": "t1", "modality": "voice"}}
+        asyncio.run(agent.ainvoke({"messages": [HumanMessage("hi")]}, config))
+        self.assertEqual(models.levels, [ThinkingLevel.OFF])
+
+    def test_a_change_never_lands_inside_a_tool_loop(self) -> None:
+        """Claude silently stops thinking if its settings change between tool calls."""
+        models = _Models()
+        sessions = _Sessions({"t1": ModelChoice(thinking="low")})
+
+        @tool
+        def look() -> str:
+            """Look around."""
+            sessions.choices["t1"] = ModelChoice(thinking="max")
+            return "seen"
+
+        agent, _ = _agent(_says("built", calls="look"), models, sessions=sessions, tools=[look])
+        _ask(agent, "go")
+        self.assertEqual(models.levels, [ThinkingLevel.LOW])
+
+    def test_a_task_started_in_a_turn_is_told_that_turns_level(self) -> None:
+        models = _Models()
+        sessions = _Sessions({"t-header": ModelChoice(thinking="high")})
+        heard: list[dict] = []
+
+        @tool
+        def start() -> str:
+            """Start a task."""
+            heard.append(dict(TurnThinkingHeader()))
+            return "started"
+
+        agent, _ = _agent(_says("built", calls="start"), models, sessions=sessions, tools=[start])
+        _ask(agent, "go", thread="t-header")
+        self.assertEqual(heard, [{THINKING_HEADER: "high"}])
+
+    def test_outside_a_turn_the_header_says_nothing(self) -> None:
+        self.assertEqual(dict(TurnThinkingHeader()), {})
+
+
+class _Refused(Exception):
+    def __init__(self, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class _Refuses(_Scripted):
+    """A model that turns its request down, as a provider does."""
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        raise _Refused(self.message)
+
+
+def _refusing(message: str) -> tuple[_Models, Any]:
+    refuses = _Refuses(responses=[AIMessage("never")])
+    object.__setattr__(refuses, "message", message)
+    models = _Models(a=refuses, plain=_says("answered plainly"))
+    models.styles["a"] = gemini_style("gemini-3.5-flash")
+    agent, switch = _agent(_says("unused"), models)
+    return models, agent
+
+
+class ARefusal(unittest.TestCase):
+    def tearDown(self) -> None:
+        facts._known.clear()
+
+    def test_of_thinking_costs_a_notice_not_a_chat(self) -> None:
+        _, agent = _refusing("thinking_level is not supported by this model")
+        last = _ask(agent, "hi")[-1]
+        self.assertEqual(last.content, "answered plainly")
+        self.assertTrue(last.response_metadata[THINKING_REFUSED])
+
+    def test_is_remembered_once_the_retry_works(self) -> None:
+        _, agent = _refusing("reasoning effort not allowed")
+        _ask(agent, "hi")
+        self.assertTrue(known_thinking("local", "a").refused)
+
+    def test_about_something_else_is_not_ours_to_catch(self) -> None:
+        _, agent = _refusing("the image is too large")
+        with self.assertRaises(_Refused):
+            _ask(agent, "hi")
+        self.assertIsNone(known_thinking("local", "a"))
+
+    def test_a_retry_that_fails_too_remembers_nothing(self) -> None:
+        models, agent = _refusing("thinking is not supported")
+        refuses = _Refuses(responses=[AIMessage("never")])
+        object.__setattr__(refuses, "message", "thinking and everything else")
+        models.models["plain"] = refuses
+        with self.assertRaises(_Refused):
+            _ask(agent, "hi")
+        self.assertIsNone(known_thinking("local", "a"))
+
+    def test_a_model_sent_nothing_about_thinking_has_nothing_to_retry(self) -> None:
+        _, agent = _refusing("thinking is not supported")
+        agent_models = _Models(a=_Refuses(responses=[AIMessage("never")]))
+        object.__setattr__(agent_models.models["a"], "message", "thinking")
+        agent, _ = _agent(_says("x"), agent_models)
+        with self.assertRaises(_Refused):
+            _ask(agent, "hi")
+
+
+class ABackgroundTask(unittest.TestCase):
+    """It may run in another process, so its level comes with it, on the run."""
+
+    def _thinking(self, configurable: dict) -> ThinkingLevel:
+        chooser = BackgroundChooser(_Models(), _target("local/a"))
+        token = var_child_runnable_config.set({"configurable": configurable})
+        try:
+            return asyncio.run(chooser.thinking("t", "subagent.x", _target("local/a")))
+        finally:
+            var_child_runnable_config.reset(token)
+
+    def test_thinks_as_the_chat_that_started_it(self) -> None:
+        self.assertEqual(self._thinking({THINKING_HEADER: "max"}), ThinkingLevel.MAX)
+
+    def test_started_with_no_level_thinks_as_the_model_does(self) -> None:
+        self.assertEqual(self._thinking({}), _target("local/a").thinking)
+
+    def test_keeps_the_hosts_model(self) -> None:
+        target = _target("local/a")
+        chooser = BackgroundChooser(_Models(), target)
+        self.assertIs(asyncio.run(chooser.choose("t", "subagent.x")), target)
 
 
 class Stamping(unittest.TestCase):

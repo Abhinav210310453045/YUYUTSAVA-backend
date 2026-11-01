@@ -143,6 +143,7 @@ def model_handle(
     *,
     temperature: float = 0.1,
     thinking: ThinkingLevel | None = None,
+    plain: bool = False,
 ) -> ModelHandle:
     """Build a chat model together with what its provider knows about it.
 
@@ -151,10 +152,11 @@ def model_handle(
     object. :func:`chat_model` is this function with the metadata discarded.
 
     *thinking* left out is the level *target* thinks at unless told otherwise.
+    *plain* sends nothing about thinking, for a model that refused what the map sends.
     """
     provider = provider_for(target)
     level = thinking if thinking is not None else target.thinking
-    options = BuildOptions(temperature=temperature, thinking=level)
+    options = BuildOptions(temperature=temperature, thinking=level, plain=plain)
     model = provider.build(target, options)
     _limit_output(provider, target, model)
     identity = _Identity(
@@ -162,7 +164,7 @@ def model_handle(
         provider=provider.provider_name(target),
         capabilities=provider.capabilities_for(target),
         context_window=context_window(target, getattr(model, "profile", None)),
-        thinking=provider.thinking_for(target),
+        thinking=provider.style_of(target, options),
     )
     _remember(model, identity)
     return ModelHandle(

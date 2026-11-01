@@ -9,7 +9,7 @@ settings in a field of its SDK's says so when it builds.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from yuyutsava.llm.thinking.levels import ThinkingLevel
@@ -49,6 +49,10 @@ class Style:
     def request(self, level: ThinkingLevel) -> dict[str, Any]:
         """The SDK constructor kwargs for *level*."""
         return self.send(self.words[level], level) if self.words else {}
+
+    def plain(self) -> Style:
+        """This style sending nothing about thinking. What it knows of the model stays."""
+        return replace(self, words={})
 
     def applied(self, level: ThinkingLevel) -> str:
         """What *level* means on this model, in the provider's own word."""

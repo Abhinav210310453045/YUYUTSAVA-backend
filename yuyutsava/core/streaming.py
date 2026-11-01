@@ -37,6 +37,7 @@ from langgraph.types import Command
 
 from yuyutsava.artifacts.events import ARTIFACT_EVENT
 from yuyutsava.core.tool_result import guard_tool_result, is_tool_error, tool_preview
+from yuyutsava.llm.quirks.history_portable import THINKING_REFUSED
 from yuyutsava.llm.tracing import get_callback, trace_metadata
 from yuyutsava.ports.agent import Agent
 from yuyutsava.ports.tool_events import ToolEventRegistry
@@ -420,8 +421,11 @@ def _message_events(m: Any, *, keep_full_payloads: bool) -> list[StreamEvent]:
     itself is rewritten, so the transcript keeps the guarded body too), then
     previewed; the owning package's rule may add an ``image``/``artifact`` event.
     """
+    events: list[StreamEvent] = []
+    if isinstance(m, AIMessage) and m.response_metadata.get(THINKING_REFUSED):
+        text = "This model refused its thinking setting, so it is answering without it."
+        events.append(StreamEvent("notice", {"level": "info", "text": text}))
     if isinstance(m, AIMessage) and m.tool_calls:
-        events = []
         for tc in m.tool_calls:
             name = tc.get("name", "?") if isinstance(tc, dict) else getattr(tc, "name", "?")
             args = tc.get("args", {}) if isinstance(tc, dict) else getattr(tc, "args", {})
@@ -429,7 +433,7 @@ def _message_events(m: Any, *, keep_full_payloads: bool) -> list[StreamEvent]:
             events.append(StreamEvent("tool_call", {"name": name, "args": args, "id": call_id}))
         return events
     if not isinstance(m, ToolMessage):
-        return []
+        return events
     tn = getattr(m, "name", "tool") or "tool"
     body = m.content if isinstance(m.content, str) else str(m.content)
     safe_body = guard_tool_result(body, tn)

@@ -80,6 +80,20 @@ def quota_refusal(exc: BaseException) -> QuotaRefusal | None:
     )
 
 
+#: How a refusal of thinking settings reads, in the providers' own words.
+_ABOUT_THINKING = re.compile(r"thinking|reasoning|thought|effort|budget_tokens", re.IGNORECASE)
+
+
+def refuses_thinking(exc: BaseException) -> bool:
+    """Whether *exc* is a provider refusing what it was sent about thinking.
+
+    A 400 alone would also be a bad image or a broken history, and retrying those
+    without thinking would turn thinking off for nothing.
+    """
+    status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    return status == 400 and _ABOUT_THINKING.search(str(exc)) is not None
+
+
 def describe_model_failure(exc: BaseException) -> str | None:
     """One line saying why a model call failed and what to do, or ``None`` for anything else."""
     if (quota := quota_refusal(exc)) is not None:
@@ -108,4 +122,4 @@ def describe_model_failure(exc: BaseException) -> str | None:
     return None
 
 
-__all__ = ["QuotaRefusal", "describe_model_failure", "quota_refusal"]
+__all__ = ["QuotaRefusal", "describe_model_failure", "quota_refusal", "refuses_thinking"]

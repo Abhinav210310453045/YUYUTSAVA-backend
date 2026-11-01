@@ -42,6 +42,7 @@ from yuyutsava.agents.task_runner.agent import TaskRunnerAgent
 from yuyutsava.agents.task_runner.tools import bind_tools
 from yuyutsava.config.search import SearchConfig
 from yuyutsava.discovery.tool_registry import ToolRegistry
+from yuyutsava.llm.switch import TurnThinkingHeader
 from yuyutsava.mcp.loader import MCPClientManager
 from yuyutsava.memory.tools import make_memory_tools
 from yuyutsava.platform import host_profile
@@ -410,6 +411,9 @@ class BaseSubAgent(ABC):
             "description": f"[background] {self.description}",
             "graph_id": self.async_graph_id(),
             "url": url,
+            # A task thinks as the chat that started it. Local only: a remote
+            # peer's spec is built elsewhere, and keeps its own setting.
+            "headers": TurnThinkingHeader(),
         }
 
     def build_async_graph(

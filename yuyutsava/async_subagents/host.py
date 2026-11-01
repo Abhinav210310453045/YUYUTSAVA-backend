@@ -303,6 +303,8 @@ class AsyncSubagentHost:
             "runtime_edition": "inmem",
             "reload": False,
             "open_browser": False,
+            # Read into a run's configurable: a task's thinking level, among others.
+            "http": {"configurable_headers": {"includes": ["x-yuyutsava-*"]}},
             "server_level": self._server_log_level,
             "allow_blocking": self._allow_blocking,
             "n_jobs_per_worker": MAX_BACKGROUND_TASKS,

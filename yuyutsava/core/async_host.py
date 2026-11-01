@@ -35,7 +35,9 @@ from yuyutsava.async_subagents.mirror import AsyncTaskMirror
 from yuyutsava.config.env import env_flag
 from yuyutsava.context.tools import make_context_tools
 from yuyutsava.core.engine import context_middleware
+from yuyutsava.core.model_choice import BackgroundChooser
 from yuyutsava.llm.factory import chat_model
+from yuyutsava.llm.switch import ModelSwitchMiddleware
 from yuyutsava.llm.target import ModelTarget
 from yuyutsava.llm.thinking import ThinkingLevel
 from yuyutsava.ports.models import TaskModelSource
@@ -43,6 +45,10 @@ from yuyutsava.ports.models import TaskModelSource
 logger = logging.getLogger("yuyutsava.core.async_host")
 
 _FLAG = "YUYUTSAVA_ASYNC_SUBAGENTS"
+
+
+#: The temperature a background task's model is built at.
+_BACKGROUND_TEMPERATURE = 0.1
 
 
 @dataclass(frozen=True)
@@ -67,30 +73,48 @@ def build_async_host(
     checkpointer: Any,
     allow_blocking: bool,
     stores: BackgroundStores,
+    models: TaskModelSource,
+    target: ModelTarget,
 ) -> AsyncSubagentHost:
     """One background host, with the same context controllers the masters get.
 
     Background runs are the longest-lived agents in the system and were the
     only ones without tool-result offload, compaction and ``ctx_*`` readback.
+
+    *models* and *target* are for the switch that gives each task its chat's
+    thinking level: *model* is built from *target*, and the switch is why it stays
+    only the graph's default.
     """
+
+    def switch(sa: Any) -> ModelSwitchMiddleware:
+        return ModelSwitchMiddleware(
+            BackgroundChooser(models, target),
+            task=f"subagent.{sa.name}",
+            built=target,
+            temperature=_BACKGROUND_TEMPERATURE,
+        )
+
     return AsyncSubagentHost.from_subagents(
         subagents,
         model=model,
         checkpointer=checkpointer,
         allow_blocking=allow_blocking,
-        middleware_factory=lambda sa: context_middleware(
-            model=model,
-            artifact_store=stores.artifact_store,
-            context_settings=stores.context_settings,
-            summary_store=stores.summary_store,
-            memory_store=stores.memory_store,
-            # Background thread ids are host-minted; transcripts serve
-            # interactive resume, so there is nothing to record against.
-            transcript_store=None,
-            compaction_model=compaction_model,
-            role=f"{sa.name}-bg",
-            meter_window=False,
-        ),
+        middleware_factory=lambda sa: [
+            switch(sa),
+            *context_middleware(
+                model=model,
+                artifact_store=stores.artifact_store,
+                context_settings=stores.context_settings,
+                summary_store=stores.summary_store,
+                memory_store=stores.memory_store,
+                # Background thread ids are host-minted; transcripts serve
+                # interactive resume, so there is nothing to record against.
+                transcript_store=None,
+                compaction_model=compaction_model,
+                role=f"{sa.name}-bg",
+                meter_window=False,
+            ),
+        ],
         extra_tools_factory=(
             (lambda: make_context_tools(stores.artifact_store))
             if stores.artifact_store is not None
@@ -167,6 +191,8 @@ async def start_background(
             checkpointer=checkpointer,
             allow_blocking=allow_blocking,
             stores=stores,
+            models=models,
+            target=settings,
         )
 
     try:

@@ -14,8 +14,11 @@ from __future__ import annotations
 
 import inspect
 import unittest
+from unittest import mock
 
 from yuyutsava.async_subagents.host import AsyncSubagentHost
+from yuyutsava.llm.switch import THINKING_HEADER, TurnThinkingHeader
+from yuyutsava.llm.thinking import ThinkingLevel
 
 #: ``(client attribute, method, keywords)`` — what the watchers and the
 #: interrupt middleware in ``yuyutsava/async_subagents`` pass, sync and async.
@@ -75,6 +78,30 @@ def test_run_server_declares_every_keyword_the_host_passes() -> None:
     kwargs = AsyncSubagentHost(graphs={"general-purpose": object()}).server_kwargs()
     moved = unnamed_keywords(run_server, kwargs)
     assert not moved, f"langgraph_api.cli.run_server no longer declares {moved}"
+
+
+def test_deepagents_reads_a_tasks_headers_each_time_it_starts_one() -> None:
+    """How a task learns its chat's thinking level, with no config argument of its own.
+
+    One spec serves every chat, so its headers must be read when a task starts, and
+    each level must get a client of its own.
+    """
+    from deepagents.middleware.async_subagents import (  # noqa: PLC0415 — under test
+        _ClientCache,
+        _resolve_headers,
+    )
+
+    spec = {"name": "x", "url": "http://h", "graph_id": "g", "headers": TurnThinkingHeader()}
+    cache = _ClientCache({"x": spec})
+    levels: dict[str, ThinkingLevel] = {}
+    with mock.patch("yuyutsava.llm.switch.thread_id_from_runtime", return_value="t"):
+        with mock.patch("yuyutsava.llm.switch._turn_levels", levels):
+            assert THINKING_HEADER not in _resolve_headers(spec)
+            levels["t"] = ThinkingLevel.HIGH
+            assert _resolve_headers(spec)[THINKING_HEADER] == "high"
+            high = cache._cache_key(spec)
+            levels["t"] = ThinkingLevel.LOW
+            assert cache._cache_key(spec) != high
 
 
 def test_the_sdk_declares_every_keyword_the_watchers_pass() -> None:

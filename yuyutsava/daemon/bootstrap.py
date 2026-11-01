@@ -1166,6 +1166,8 @@ async def build_async_subagents(
             checkpointer=checkpointer,
             allow_blocking=allow_blocking,
             stores=stores,
+            models=models,
+            target=models.target("subagent"),
         )
 
     # First-come-wins shared host: if another process (typically a CLI chat

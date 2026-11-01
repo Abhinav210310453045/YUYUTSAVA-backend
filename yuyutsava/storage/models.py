@@ -43,6 +43,9 @@ class ModelChoice:
     #: ``(subagent name, reference)`` pairs, sorted; :data:`ALL_SUBAGENTS` covers
     #: every subagent without its own. A tuple, so a session stays hashable.
     subagents: tuple[tuple[str, str], ...] = ()
+    #: How hard it thinks, by level name, for it and all it starts; ``""`` follows
+    #: ``models.toml``.
+    thinking: str = ""
 
     def for_subagent(self, name: str) -> str:
         """The reference subagent *name* runs on, or ``""`` to follow its task."""
