@@ -2,7 +2,7 @@
 
 What a suggestion rests on. "Worked 4 minutes ago" is a promise a model list can't
 make: a provider lists models it will refuse to run. So each answer and each failure
-is written down against the model's full name (``<provider>/<model id>``) and kept
+is written down against the model and where it runs (``ModelTarget.served_as``) and kept
 for a day, after which it says nothing about now.
 
 A record is a hint. Losing one, to a crash or to two processes writing at once,

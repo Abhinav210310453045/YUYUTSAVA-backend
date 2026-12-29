@@ -104,7 +104,7 @@ class Rescue:
         self._calls = calls
         self._pin = pin
         self._agent = agent
-        self._first = pin.target.reference
+        self._first = pin.target.served_as
         #: The model the user picked, as they were offered it.
         self._picked = ""
         self._tries = 0
@@ -155,7 +155,7 @@ class Rescue:
         async with self._seat.prompting:
             if self._seat.stopped is not None:
                 raise ModelGaveUp(self._seat.stopped)
-            instead = self._seat.instead.get(self._pin.target.reference, "")
+            instead = self._seat.instead.get(self._pin.target.served_as, "")
             case = self._seat.case = Case(self._seat.tell)
             answering: _Attempt | None = None
             try:
@@ -266,7 +266,7 @@ class Rescue:
             logger.warning("cannot switch to %s", said.model, exc_info=True)
             await case.show()
             return
-        if case.trying and pin.target.reference == self._pin.target.reference:
+        if case.trying and pin.target.served_as == self._pin.target.served_as:
             return  # clicked twice: it is being tried
         if self._attempt is not None:
             await self._attempt.drop()
@@ -280,7 +280,7 @@ class Rescue:
         if not self._picked:
             await case.close("answered")
             return
-        if self._pin.target.reference != self._first:
+        if self._pin.target.served_as != self._first:
             self._seat.instead[self._first] = self._picked
         try:
             await self._calls.remember(self._picked)

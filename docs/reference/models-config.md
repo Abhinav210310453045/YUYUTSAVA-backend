@@ -44,7 +44,7 @@ Google Vertex AI: Gemini, Claude and open models in one Google Cloud project.
 | Setting | Value | | Meaning |
 |---|---|---|---|
 | `project` | text | required | The Google Cloud project id. |
-| `location` | text | required | Where requests are served: global (the most models) or a region such as us-central1. A model alias may override it. |
+| `location` | text | required | Where requests are served: global, us, eu, or a single region such as us-central1. A model alias may override it. |
 
 Logins — `auth = { method = … }`:
 

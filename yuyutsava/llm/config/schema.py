@@ -35,6 +35,8 @@ from yuyutsava.llm.config.secrets import NAME_PATTERN, SecretRefError, parse_sec
 
 #: A name the file defines and refers to: a provider, a model alias or a secret.
 Name = Annotated[str, StringConstraints(pattern=NAME_PATTERN)]
+#: A Vertex location, forgiving of how it was typed: ``"US "`` is ``us``.
+Location = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True)]
 
 #: Where each OpenAI-compatible provider type lives unless its connection says otherwise.
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
@@ -173,9 +175,9 @@ class VertexConnection(_Table):
 
     type: Literal["vertex"]
     project: str = Field(min_length=1, description="The Google Cloud project id.")
-    location: str = Field(
+    location: Location = Field(
         min_length=1,
-        description="Where requests are served: global (the most models) or a region such as "
+        description="Where requests are served: global, us, eu, or a single region such as "
         "us-central1. A model alias may override it.",
     )
     auth: VertexLogin
@@ -354,7 +356,7 @@ class ModelEntry(_Table):
         description="Vertex only: which family serves id. Inferred when left out: claude-* is "
         "anthropic, <publisher>/<name>-maas is maas, anything else gemini.",
     )
-    location: str | None = Field(
+    location: Location | None = Field(
         None, description="Vertex only: a location for this model instead of the provider's."
     )
     region: str | None = Field(

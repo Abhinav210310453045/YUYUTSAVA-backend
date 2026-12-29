@@ -16,6 +16,7 @@ from yuyutsava.llm.config.edits import (
     keep_keys_in_secrets,
     remove_model,
     remove_provider,
+    set_location,
     use,
 )
 from yuyutsava.llm.config.loader import ModelsConfigError, load_text
@@ -23,6 +24,7 @@ from yuyutsava.llm.config.store import ABSENT, ConfigStore
 
 GROQ = {"type": "groq", "auth": {"method": "api_key", "key": "secret:groq"}}
 LOCAL = {"type": "ollama"}
+VERTEX = {"type": "vertex", "project": "p", "location": "global", "auth": {"method": "adc"}}
 
 HAND_WRITTEN = """\
 # my models — written by hand
@@ -92,6 +94,19 @@ class AHandWrittenFile(_Store):
         self.apply(use("local/gemma3:4b", tasks=["triage"]))
         self.apply(follow_default(["triage"]))
         self.assertEqual(self.config().tasks, {})
+
+    def test_a_model_moves_and_keeps_its_other_settings(self) -> None:
+        self.apply(
+            add_provider("google", VERTEX),
+            add_model("small", provider="google", model_id="gemini-3.5-flash", context_window=9000),
+            set_location("small", "US "),
+        )
+        small = self.config().models["small"]
+        self.assertEqual((small.location, small.context_window), ("us", 9000))
+        self.apply(set_location("small", None))
+        self.assertIsNone(self.config().models["small"].location)
+        with self.assertRaises(ConfigEditError):
+            self.apply(set_location("nobody", "us"))
 
     def test_a_table_its_last_entry_left_goes_too(self) -> None:
         self.apply(

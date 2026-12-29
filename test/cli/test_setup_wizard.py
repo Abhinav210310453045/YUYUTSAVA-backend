@@ -254,11 +254,19 @@ class SettingsTheModelRunsWithToday(_Wizard):
 
 
 class AProviderByHand(_Wizard):
+    def test_a_google_region_that_is_not_listed_is_typed(self) -> None:
+        script = Script(
+            "Google Vertex AI", "p-1", "", " Asia-South1", "adc", False, "vertex/m1", True
+        )
+        self.wizard(script).setup()
+        (vertex,) = self.config().providers.values()
+        self.assertEqual(vertex.location, "asia-south1")
+
     def test_asks_only_what_the_type_needs_and_keeps_a_failed_login_on_request(self) -> None:
         script = Script(
             "Google Vertex AI",  # which provider — named for you: no name is asked
             "p-1",  # project
-            "",  # location: the default
+            "global",  # location, from the list
             "adc",  # login
             "keep",  # the login check failed: keep it anyway
             False,  # no other provider

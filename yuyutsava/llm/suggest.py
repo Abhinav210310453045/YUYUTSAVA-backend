@@ -17,7 +17,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from yuyutsava.llm.config.messages import type_label
+from yuyutsava.llm.config.messages import location_label, type_label
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 from yuyutsava.llm.health import Health, ModelHealth
 from yuyutsava.llm.naming import model_label, runs_here
@@ -124,19 +124,19 @@ class Suggester:
     def _offer(
         self, need: Need, found: Iterable[tuple[str, ModelTarget]], *, may_be_busy: bool
     ) -> list[Suggestion]:
-        seen = {need.target.reference}
+        seen = {need.target.served_as}
         ranked: list[tuple[tuple[Any, ...], ModelTarget, Suggestion]] = []
         for position, (reference, target) in enumerate(found):
-            if target.reference in seen or self._ruled_out(need, target):
+            if target.served_as in seen or self._ruled_out(need, target):
                 continue
-            seen.add(target.reference)
-            health = self._health.of(target.reference)
+            seen.add(target.served_as)
+            health = self._health.of(target.served_as)
             busy = health.failed > max(health.worked, time.time() - _LATELY_SEC)
             if busy and not may_be_busy:
                 continue
             offline = need.trouble.kind is Kind.OFFLINE and not runs_here(target)
             rank = (busy, offline, not health.ok, -health.worked if health.ok else 0.0, position)
-            said = Suggestion(reference, model_label(target.model), _note(target, health, need))
+            said = Suggestion(reference, _label(target, need), _note(target, health, need))
             ranked.append((rank, target, said))
         offered = []
         for _rank, target, said in sorted(ranked, key=lambda each: each[0]):
@@ -149,7 +149,7 @@ class Suggester:
     def _ruled_out(self, need: Need, target: ModelTarget) -> bool:
         if need.trouble.kind in _PROVIDER_WIDE and target.provider == need.target.provider:
             return True
-        return self._health.of(target.reference).refused
+        return self._health.of(target.served_as).refused
 
     def _fits(self, need: Need, target: ModelTarget) -> bool:
         """Whether *target* can hold the conversation, which also takes a login that works."""
@@ -182,6 +182,14 @@ def _order(model: str, failed: str) -> tuple[Any, ...]:
         -float(version.group()) if version and len(version.group()) < 5 else 0.0,
         model,
     )
+
+
+def _label(target: ModelTarget, need: Need) -> str:
+    """The model's name; with where it runs, when it is the model that failed."""
+    label = model_label(target.model)
+    if target.model != need.target.model or not target.location:
+        return label
+    return f"{label} in {location_label(target.location)}"
 
 
 def _note(target: ModelTarget, health: Health, need: Need) -> str:

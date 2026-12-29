@@ -98,11 +98,21 @@ class ModelsStatusOut(BaseModel):
     presence: PresenceOut = Field(default_factory=PresenceOut)
 
 
+class ChoiceOut(BaseModel):
+    value: str
+    label: str
+    hint: str = ""
+
+
 class FieldOut(BaseModel):
     name: str
     question: str
     default: str = ""
     secret: bool = False
+    #: Values to pick from, and the label and question for typing another.
+    choices: list[ChoiceOut] = Field(default_factory=list)
+    other: str = ""
+    other_question: str = ""
 
 
 class LoginFormOut(BaseModel):
@@ -174,6 +184,12 @@ class NewAliasIn(BaseModel):
     region: str | None = None
     context_window: int | None = None
     thinking: dict[str, Any] | None = None
+
+
+class LocationIn(BaseModel):
+    revision: str
+    #: ``None`` puts the model back where its provider runs.
+    location: str | None = None
 
 
 class SetupIn(BaseModel):

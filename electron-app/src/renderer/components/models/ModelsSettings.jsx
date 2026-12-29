@@ -1,10 +1,11 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Plus } from '@phosphor-icons/react'
-import { readableLine } from '../../conversations/readable'
 import {
   addAlias,
+  getCatalog,
   modelChoices,
   modelLabel,
+  moveAlias,
   removeAlias,
   removeLeftovers,
   removeProvider,
@@ -17,7 +18,9 @@ import { useModels } from '../../hooks/useModels'
 import { Alert, Field, Segmented, Setting, Tile } from '../ui'
 import SetupWizard from './SetupWizard'
 import { LEVELS } from './ThinkTile'
+import { locationField } from './locations'
 import {
+  AliasRow,
   Leftovers,
   ModelSelect,
   NewAlias,
@@ -45,6 +48,13 @@ export default function ModelsSettings() {
   const { status, error, refresh } = useModels()
   const [wizard, setWizard] = useState(null) // 'setup' | 'add'
   const [notice, setNotice] = useState('')
+
+  const [places, setPlaces] = useState(null) // where a Google model can run
+  useEffect(() => {
+    getCatalog()
+      .then((catalog) => setPlaces(locationField(catalog)))
+      .catch(() => {}) // the rest of the page works without it
+  }, [])
 
   async function change(fn, done) {
     setNotice('')
@@ -168,25 +178,18 @@ export default function ModelsSettings() {
 
       <Setting title="Model names" about="Short names for the models you use.">
         {status.models.map((m) => (
-          <Field
-            key={m.name}
-            label={m.name}
-            hint={[
-              m.provider,
-              m.id,
-              ...Object.entries(m.settings).map(([k, v]) => `${k} ${readableLine(v)}`),
-            ].join(', ')}
-          >
-            <Tile
-              size="s"
-              onClick={() => change(() => removeAlias(rev, m.name), `${m.name} removed.`)}
-            >
-              Remove
-            </Tile>
-          </Field>
+          <AliasRow
+            key={`${m.name} ${m.settings.location || ''}`}
+            model={m}
+            provider={status.providers.find((p) => p.name === m.provider)}
+            field={places}
+            onMove={(to) => change(() => moveAlias(rev, m.name, to), `${m.name} moved.`)}
+            onRemove={() => change(() => removeAlias(rev, m.name), `${m.name} removed.`)}
+          />
         ))}
         <NewAlias
           providers={status.providers}
+          field={places}
           onAdd={(alias) => change(() => addAlias(rev, alias), `${alias.name} added.`)}
         />
       </Setting>

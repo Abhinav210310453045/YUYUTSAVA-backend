@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import get_args
 
-from yuyutsava.llm.config.messages import type_label
+from yuyutsava.llm.config.messages import location_label, type_label
 from yuyutsava.llm.config.schema import CONNECTIONS, connection_type, login_methods
 
 #: What each provider type is, and what it takes.
@@ -46,6 +46,16 @@ LOGINS: dict[str, str] = {
     "bedrock_api_key": "a Bedrock API key",
 }
 
+
+@dataclass(frozen=True)
+class Choice:
+    """One value a setting can be picked from."""
+
+    value: str
+    label: str
+    hint: str = ""
+
+
 #: How a setting is asked for, and what it starts as.
 SETTINGS: dict[str, tuple[str, str]] = {
     "project": (
@@ -54,7 +64,7 @@ SETTINGS: dict[str, tuple[str, str]] = {
         "",
     ),
     "location": (
-        "Where Google should run the models — global offers the most (Enter keeps it)",
+        "Where should Google run the models?",
         "global",
     ),
     "region": ("Your AWS region, e.g. us-east-1 (Enter keeps it)", "us-east-1"),
@@ -66,6 +76,20 @@ SETTINGS: dict[str, tuple[str, str]] = {
     "base_url": ("The server's address, e.g. https://api.x.ai/v1", ""),
     "key_file": ("Where the key file is, e.g. ~/keys/my-project.json", ""),
     "profile": ("The AWS profile's name (Enter keeps it)", "default"),
+}
+
+#: What a setting can be picked from, in the order offered; any other value can be typed.
+CHOICES: dict[str, tuple[Choice, ...]] = {
+    "location": (
+        Choice("global", location_label("global"), "the most models"),
+        Choice("us", location_label("us")),
+        Choice("eu", location_label("eu")),
+    ),
+}
+
+#: The last choice, for a value that is not listed, and the question it leads to.
+OTHER: dict[str, tuple[str, str]] = {
+    "location": ("A single region", "Which region? For example asia-south1"),
 }
 
 #: What each secret a login takes is called, for the question that asks for it.
@@ -86,6 +110,11 @@ class Field:
     default: str = ""
     #: Typed but never shown; kept in ``secrets.toml`` and referred to as ``secret:<name>``.
     secret: bool = False
+    #: Values to pick from; empty when it can only be typed.
+    choices: tuple[Choice, ...] = ()
+    #: With choices: the label for typing something else, and what is asked then.
+    other: str = ""
+    other_question: str = ""
 
 
 @dataclass(frozen=True)
@@ -169,14 +198,25 @@ def _secret_question(name: str, label: str) -> str:
 
 def _field(name: str) -> Field:
     question, default = SETTINGS.get(name, (name.replace("_", " "), ""))
-    return Field(name, question, default)
+    other, other_question = OTHER.get(name, ("", ""))
+    return Field(
+        name,
+        question,
+        default,
+        choices=CHOICES.get(name, ()),
+        other=other,
+        other_question=other_question,
+    )
 
 
 __all__ = [
+    "CHOICES",
     "INTRODUCTIONS",
     "LOGINS",
+    "OTHER",
     "SECRETS",
     "SETTINGS",
+    "Choice",
     "Field",
     "LoginForm",
     "ProviderForm",

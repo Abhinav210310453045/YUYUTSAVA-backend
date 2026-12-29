@@ -105,6 +105,19 @@ class ModelTarget(ProviderAccess):
         return f"{self.provider}/{self.model}"
 
     @property
+    def location(self) -> str:
+        """The Vertex location or Bedrock region the model runs in; ``""`` where there is none."""
+        return location_in(self.connection, self.entry)
+
+    @property
+    def served_as(self) -> str:
+        """The model and where it runs: what tells one model in two places apart.
+
+        A provider can refuse a model in one location and serve it in another.
+        """
+        return served_as(self.reference, self.connection, self.entry)
+
+    @property
     def family(self) -> str:
         """Which family serves the model on Vertex: ``gemini``, ``anthropic`` or ``maas``.
 
@@ -122,6 +135,18 @@ class ModelTarget(ProviderAccess):
         if "/" in self.model and self.model.endswith("-maas"):
             return "maas"
         return "gemini"
+
+
+def location_in(connection: Connection, entry: ModelEntry | None) -> str:
+    """Where a model runs: the location or region *entry* sets, else its provider's."""
+    own = (entry.location or entry.region) if entry is not None else None
+    return own or getattr(connection, "location", None) or getattr(connection, "region", None) or ""
+
+
+def served_as(reference: str, connection: Connection, entry: ModelEntry | None) -> str:
+    """*reference* (``<provider>/<model id>``), with where it runs when *entry* moved it."""
+    where = location_in(connection, entry)
+    return reference if where == location_in(connection, None) else f"{reference}@{where}"
 
 
 def access_for(

@@ -36,7 +36,7 @@ from yuyutsava.llm.factory import model_handle
 from yuyutsava.llm.handle import ModelHandle
 from yuyutsava.llm.providers.registry import provider_for
 from yuyutsava.llm.settings import llm_settings_from_env
-from yuyutsava.llm.target import ModelTarget, ProviderAccess, access_for, target_for
+from yuyutsava.llm.target import ModelTarget, ProviderAccess, access_for, served_as, target_for
 from yuyutsava.llm.tasks import SUBAGENT_PREFIX, env_role, is_task
 from yuyutsava.llm.thinking import ThinkingLevel, known_thinking, learn_thinking
 
@@ -68,9 +68,11 @@ def references_in(config: ModelsConfig) -> list[str]:
 
 
 def full_name(config: ModelsConfig, reference: str) -> str:
-    """``<provider>/<model id>`` for *reference*, which may be an alias."""
+    """:attr:`ModelTarget.served_as` for *reference*, which may be an alias."""
     entry = config.models.get(reference)
-    return f"{entry.provider}/{entry.id}" if entry is not None else reference
+    if entry is None:
+        return reference
+    return served_as(f"{entry.provider}/{entry.id}", config.providers[entry.provider], entry)
 
 
 @dataclass(frozen=True)

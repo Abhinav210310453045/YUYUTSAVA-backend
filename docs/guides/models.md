@@ -111,8 +111,24 @@ it). See [Keys](#keys) for the other ways.
 Gemini, Claude and open models (Llama, gpt-oss, …) in your Google Cloud
 project. You need a project with the Vertex AI API turned on:
 [console.cloud.google.com → APIs → Vertex AI API → Enable](https://console.cloud.google.com/apis/library/aiplatform.googleapis.com).
-`location = "global"` serves the most models; a single model can run elsewhere
-with its own `location`.
+
+`location` is where Google runs the model. In the app and in `yuyutsava setup` you
+pick it from a list; the right address is worked out for you.
+
+| `location` | In the list | Good to know |
+|---|---|---|
+| `global` | Global | serves the most models |
+| `us` | United States | runs in the United States |
+| `eu` | Europe | runs in the European Union; not every model is there |
+| a region, such as `asia-south1` | A single region | often misses the newest models |
+
+A single model can run elsewhere with its own `location`: Settings → Models → Model
+names has the same list beside each Google model.
+
+If Google answers "Access requires an eligible paid billing account in a supported
+region", it is deciding about your account, not about the address. The answer can
+change within minutes for the same model. Google Cloud support can say why; use another
+model meanwhile.
 
 **With your gcloud login** — run `gcloud auth application-default login` once:
 

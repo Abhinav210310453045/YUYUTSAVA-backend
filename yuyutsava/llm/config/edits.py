@@ -117,6 +117,23 @@ def add_model(alias: str, *, provider: str, model_id: str, **settings: Any) -> E
     return edit
 
 
+def set_location(alias: str, location: str | None) -> Edit:
+    """Where ``[models.<alias>]`` runs; ``None`` for wherever its provider does."""
+
+    def edit(document: TOMLDocument) -> None:
+        models = _table(document, "models")
+        if alias not in models:
+            raise ConfigEditError(
+                f"there is no model alias {alias!r}", "check `yuyutsava models list`"
+            )
+        if location:
+            models[alias]["location"] = location
+        else:
+            models[alias].pop("location", None)
+
+    return edit
+
+
 def remove_model(alias: str) -> Edit:
     """``[models.<alias>]`` removed; refused while a task or the default uses it."""
 
@@ -321,6 +338,7 @@ __all__ = [
     "follow_default",
     "keep_keys_in_secrets",
     "remove_model",
+    "set_location",
     "remove_provider",
     "use",
 ]

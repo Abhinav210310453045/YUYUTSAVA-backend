@@ -244,7 +244,7 @@ class ModelSwitchMiddleware(AgentMiddleware):  # type: ignore[misc]
         self, request: Any, handler: Callable[[Any], Awaitable[Any]], thread_id: str, pin: _Pin
     ) -> Any:
         """One call on *pin*'s model, and a note of whether it answered."""
-        reference = pin.target.reference
+        reference = pin.target.served_as
         try:
             response = await self._answer(request, handler, thread_id, pin)
         except Exception as exc:
@@ -326,7 +326,7 @@ class BackgroundSwitchMiddleware(ModelSwitchMiddleware):
         thread_id = thread_id_from_runtime(default="")
         pin = self._pins.get(thread_id) or await self._begin(thread_id)
         wanted = run_setting(MODEL_HEADER)
-        if wanted and self._chooser.models.resolve(wanted).reference != pin.target.reference:
+        if wanted and self._chooser.models.resolve(wanted).served_as != pin.target.served_as:
             self._moved(request, thread_id, pin, wanted)
         try:
             return await super().awrap_model_call(request, handler)

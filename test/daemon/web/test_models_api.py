@@ -163,6 +163,10 @@ class Reading(_Api):
         vertex = next(f for f in catalog if f["type"] == "vertex")
         self.assertEqual([f["name"] for f in vertex["settings"]], ["project", "location"])
         self.assertIn("adc", [login["method"] for login in vertex["logins"]])
+        project, location = vertex["settings"]
+        self.assertEqual(project["choices"], [])
+        self.assertEqual([c["value"] for c in location["choices"]], ["global", "us", "eu"])
+        self.assertEqual(location["other"], "A single region")
 
     async def test_detected_logins_carry_references_not_keys(self) -> None:
         found = (await self.client.get("/models/detected")).json()
@@ -239,6 +243,16 @@ class Changing(_Api):
         self.assertTrue(
             next(t for t in r.json()["tasks"] if t["name"] == "triage")["follows_default"]
         )
+
+    async def test_a_model_is_moved_to_another_location(self) -> None:
+        for place, saved in (("US ", {"location": "us"}), (None, {})):
+            revision = (await self.status())["revision"]
+            r = await self.client.put(
+                "/models/aliases/flash/location", json={"revision": revision, "location": place}
+            )
+            self.assertEqual(r.status_code, 200, r.text)
+            flash = next(m for m in r.json()["models"] if m["name"] == "flash")
+            self.assertEqual(flash["settings"], saved)
 
     async def test_a_file_changed_since_it_was_read_is_not_overwritten(self) -> None:
         revision = (await self.status())["revision"]

@@ -1,6 +1,9 @@
 import React, { useState } from 'react'
 import { modelLabel, providerModels, testModel } from '../../api/models'
+import { readableLine } from '../../conversations/readable'
 import { Alert, Field, Select, Setting, Tile, Toggle } from '../ui'
+import LocationPicker from './LocationPicker'
+import { isListed, locationLabel } from './locations'
 import { Availability, Muted, Problem, TextInput } from './ui'
 
 // Settings → Models' rows that do something of their own: check a provider,
@@ -62,12 +65,60 @@ export function ProviderRow({ provider, onRemove }) {
   )
 }
 
-export function NewAlias({ providers, onAdd }) {
+// One named model. A Google one can be moved to another location in place.
+export function AliasRow({ model, provider, field, onMove, onRemove }) {
+  const own = model.settings.location || ''
+  const [location, setLocation] = useState(own)
+  const { location: _shown, ...others } = model.settings
+  const movable = field && provider?.type === 'vertex'
+  const change = (next) => {
+    setLocation(next)
+    if (next !== own && isListed(field, next)) onMove(next)
+  }
+  return (
+    <Field
+      label={model.name}
+      hint={[
+        model.provider,
+        model.id,
+        ...Object.entries(movable ? others : model.settings).map(
+          ([k, v]) => `${k} ${readableLine(v)}`,
+        ),
+      ].join(', ')}
+    >
+      <div className="settings__acts">
+        {movable && (
+          <LocationPicker
+            field={field}
+            value={location}
+            onChange={change}
+            unset={sameAs(field, provider)}
+          />
+        )}
+        {location && location !== own && (
+          <Tile size="s" variant="primary" onClick={() => onMove(location)}>
+            Move
+          </Tile>
+        )}
+        <Tile size="s" onClick={onRemove}>
+          Remove
+        </Tile>
+      </div>
+    </Field>
+  )
+}
+
+const sameAs = (field, provider) =>
+  `Same as ${provider.name}, ${locationLabel(field, provider.settings.location)}`
+
+export function NewAlias({ providers, field, onAdd }) {
   const [name, setName] = useState('')
   const [provider, setProvider] = useState(providers[0]?.name || '')
   const [id, setId] = useState('')
   const [location, setLocation] = useState('')
-  const kind = providers.find((p) => p.name === provider)?.type
+  const [added, setAdded] = useState(0) // a fresh picker after each
+  const chosen = providers.find((p) => p.name === provider)
+  const asks = field && chosen?.type === 'vertex'
   return (
     <div className="settings__add">
       <TextInput value={name} onChange={setName} placeholder="Short name" />
@@ -78,14 +129,21 @@ export function NewAlias({ providers, onAdd }) {
         options={providers.map((p) => p.name)}
       />
       <TextInput value={id} onChange={setId} placeholder="Model ID" />
-      {kind === 'vertex' && (
-        <TextInput value={location} onChange={setLocation} placeholder="Location" />
+      {asks && (
+        <LocationPicker
+          key={added}
+          field={field}
+          value={location}
+          onChange={setLocation}
+          unset={sameAs(field, chosen)}
+        />
       )}
       <Tile
         size="s"
         disabled={!name || !provider || !id}
         onClick={() => {
-          onAdd({ name, provider, id, ...(location ? { location } : {}) })
+          onAdd({ name, provider, id, ...(asks && location ? { location } : {}) })
+          setAdded(added + 1)
           setName('')
           setId('')
           setLocation('')

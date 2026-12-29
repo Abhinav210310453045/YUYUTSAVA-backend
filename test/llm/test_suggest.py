@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 import unittest
+from dataclasses import replace
 from typing import Any
 from unittest import mock
 
@@ -208,6 +209,30 @@ class FromWhatTheLoginsCanCall(_Suggesting):
 
         with mock.patch.object(suggest, "discover", discover):
             self.assertEqual(self._available(), ["groq/a"])
+
+
+class OneModelInTwoPlaces(_Suggesting):
+    """A provider can refuse a model in one location and serve it in another."""
+
+    async def test_each_has_its_own_record(self) -> None:
+        moved = _moved("neon", "us")
+        self.models.resolve = lambda ref: (
+            moved if ref == "neon-us" else _Models.resolve(self.models, ref)
+        )
+        self.models.references = lambda: ["neon", "neon-us"]
+        self.assertEqual(moved.served_as, "vertex/gemini-4-neon@us")
+        await self.health.failed(NEON, Trouble(Kind.REFUSED))
+        need = Need(self.models.resolve("neon"), Trouble(Kind.REFUSED))
+        offered = self.suggester.set_up(need)
+        self.assertEqual(
+            [(s.reference, s.label) for s in offered],
+            [("neon-us", "Gemini 4 Neon in United States")],
+        )
+
+
+def _moved(alias: str, location: str) -> ModelTarget:
+    target = target_for(CONFIG, alias, secrets={}, unavailable={})
+    return replace(target, entry=target.entry.model_copy(update={"location": location}))
 
 
 if __name__ == "__main__":

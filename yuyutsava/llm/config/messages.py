@@ -24,6 +24,13 @@ TYPE_LABELS: dict[str, str] = {
     "ollama": "Ollama",
 }
 
+#: Vertex locations that are not a single region, as people say them.
+LOCATION_LABELS: dict[str, str] = {
+    "global": "Global",
+    "us": "United States",
+    "eu": "Europe",
+}
+
 #: A complete ``auth = …`` line for each login method. ``{secret}`` becomes a
 #: secret name for the provider in question (see :func:`login_example`), so the
 #: line is valid exactly as shown.
@@ -74,6 +81,11 @@ SETTING_EXAMPLES: dict[str, str] = {
 REFERENCE = "docs/design/model-config.md §1"
 
 
+def location_label(location: str) -> str:
+    """*location* as people say it; a single region is its own name."""
+    return LOCATION_LABELS.get(location, location)
+
+
 def login_example(method: str, provider_type: str | None) -> str:
     """The ``auth = …`` line for *method*, its secret named after *provider_type*."""
     return LOGIN_EXAMPLES[method].replace("{secret}", provider_type or "my-key")
@@ -88,7 +100,9 @@ __all__ = [
     "LOGIN_EXAMPLES",
     "REFERENCE",
     "SETTING_EXAMPLES",
+    "LOCATION_LABELS",
     "TYPE_LABELS",
+    "location_label",
     "login_example",
     "type_label",
 ]

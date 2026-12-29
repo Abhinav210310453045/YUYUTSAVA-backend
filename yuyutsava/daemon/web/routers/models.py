@@ -46,6 +46,7 @@ from yuyutsava.daemon.web.schemas.models import (
     DefaultThinkingIn,
     DiscoveryOut,
     FindingOut,
+    LocationIn,
     ModelHealthOut,
     ModelsStatusOut,
     NewAliasIn,
@@ -71,6 +72,7 @@ from yuyutsava.llm.config.edits import (
     remove_model,
     remove_provider,
     require_presence,
+    set_location,
     use,
 )
 from yuyutsava.llm.config.loader import ModelsConfigError
@@ -225,6 +227,15 @@ async def models_add_alias(
     except ConfigEditError as exc:
         raise ValidationError(str(exc)) from exc
     return await _write(service, edit, revision)
+
+
+@router.put(
+    "/aliases/{name}/location", response_model=ModelsStatusOut, summary="Move a model elsewhere"
+)
+async def models_move_alias(
+    name: str, body: LocationIn, service: ModelsService = Depends(get_models_service)
+) -> ModelsStatusOut:
+    return await _write(service, set_location(name, body.location), body.revision)
 
 
 @router.delete("/aliases/{name}", response_model=ModelsStatusOut, summary="Remove a model's name")

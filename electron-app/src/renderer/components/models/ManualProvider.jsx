@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { checkProvider } from '../../api/models'
+import LocationPicker from './LocationPicker'
 import { Button, Labelled, Muted, Panel, Problem, TextInput, found } from './ui'
 import { actions, card, heading } from './wizardStyles'
 
@@ -29,6 +30,8 @@ export default function Manual({ catalog, freeName, onAdd, onBack }) {
     setFields({})
     setCheck(null)
   }
+
+  const set = (field) => (v) => setSettings((c) => ({ ...c, [field]: v }))
 
   const login = form?.logins.find((l) => l.method === method)
   const connection = () => ({
@@ -87,10 +90,11 @@ export default function Manual({ catalog, freeName, onAdd, onBack }) {
       </div>
       {form.settings.map((s) => (
         <Labelled key={s.name} label={s.question}>
-          <TextInput
-            value={settings[s.name] ?? ''}
-            onChange={(v) => setSettings((c) => ({ ...c, [s.name]: v }))}
-          />
+          {s.choices?.length ? (
+            <LocationPicker field={s} value={settings[s.name] ?? ''} onChange={set(s.name)} />
+          ) : (
+            <TextInput value={settings[s.name] ?? ''} onChange={set(s.name)} />
+          )}
         </Labelled>
       ))}
       {form.logins.length > 1 && (

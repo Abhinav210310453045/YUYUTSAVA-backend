@@ -128,7 +128,8 @@ class Vertex(unittest.TestCase):
         self.assertEqual(models["gemini-3.5-flash"].availability, Availability.AVAILABLE)
         pro = models["gemini-2.5-pro"]
         self.assertEqual(pro.availability, Availability.NOT_IN_REGION)
-        self.assertIn('set location = "global" on its alias', pro.note)
+        self.assertIn("it is at global", pro.note)
+        self.assertIn("in Settings", pro.note)
 
     def test_unprobed_gemini_is_unknown(self) -> None:
         models = vertex.vertex_gemini_models(recorded("vertex_garden_google.json"))

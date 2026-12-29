@@ -44,7 +44,7 @@ from yuyutsava.llm.config.edits import (
     keep_keys_in_secrets,
     use,
 )
-from yuyutsava.llm.config.guide import provider_form, provider_forms, secret_name
+from yuyutsava.llm.config.guide import Field, provider_form, provider_forms, secret_name
 from yuyutsava.llm.config.leftovers import Leftover, remove_leftovers
 from yuyutsava.llm.config.loader import ModelsConfigError
 from yuyutsava.llm.config.messages import type_label
@@ -210,7 +210,7 @@ class SetupWizard:
         form = provider_form(kind)
         connection: dict[str, Any] = {"type": kind}
         for field in form.settings:
-            connection[field.name] = self._required(field.question, field.default)
+            connection[field.name] = self._setting(field)
         method = (
             form.logins[0].method
             if len(form.logins) == 1
@@ -239,6 +239,16 @@ class SetupWizard:
                 auth[field.name] = self._required(field.question, field.default)
         connection["auth"] = auth
         return connection
+
+    def _setting(self, field: Field) -> str:
+        """One setting: picked from its choices when it has some, else typed."""
+        if not field.choices:
+            return self._required(field.question, field.default)
+        picked = self.ui.choose(
+            field.question,
+            [Option(c.value, c.label, c.hint) for c in field.choices] + [Option("", field.other)],
+        )
+        return picked or self._required(field.other_question, "")
 
     def _required(self, question: str, default: str) -> str:
         while True:

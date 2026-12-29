@@ -263,6 +263,10 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   ignored, not rejected) and every keyword the watchers pass the SDK.
 
 ### Fixed
+- **Google models at `us` and `eu` work.** They were called at an address Google
+  doesn't have ("Invalid hostname"). The location is now picked from a list, in the app
+  and in `yuyutsava setup`, and a Google model you already have can be moved to another
+  one in Settings → Models. What is known of a model is kept per location.
 - **A message left unanswered when YUYUTSAVA closed offers Retry** when you open the
   chat again. The message was kept, but only typing `/retry` ran it.
 - **Setup no longer asks which file keeps your settings** on a first run. It uses

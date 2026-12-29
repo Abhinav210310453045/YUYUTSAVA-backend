@@ -88,11 +88,17 @@ _LISTING_WORKERS = 6
 _INSTALL = "'yuyutsava[vertex]'"
 
 
-def location_of(target: ModelTarget) -> str:
-    """The model's own location when its alias sets one, else the provider's."""
-    if target.entry is not None and target.entry.location:
-        return target.entry.location
-    return target.connection.location
+#: Locations that span several regions. Google serves these at a host of their own.
+MULTI_REGIONS = frozenset({"us", "eu"})
+
+
+def vertex_host(location: str) -> str:
+    """The host that serves *location*: Google has one form for each kind (measured 2026-12-30)."""
+    if location == "global":
+        return "aiplatform.googleapis.com"
+    if location in MULTI_REGIONS:
+        return f"aiplatform.{location}.rep.googleapis.com"
+    return f"{location}-aiplatform.googleapis.com"
 
 
 def google_credentials(target: ProviderAccess) -> Any:
@@ -159,11 +165,7 @@ def token_source(credentials: Any) -> Callable[[], str]:
 
 def maas_endpoint(project: str, location: str) -> str:
     """Vertex's OpenAI-compatible endpoint for *project* in *location*."""
-    host = (
-        "aiplatform.googleapis.com"
-        if location == "global"
-        else f"{location}-aiplatform.googleapis.com"
-    )
+    host = vertex_host(location)
     return f"https://{host}/v1/projects/{project}/locations/{location}/endpoints/openapi"
 
 
@@ -185,13 +187,17 @@ class VertexProvider(Provider):
             return self._claude(target, options)
         if family == "maas":
             return self._open_model(target, options)
+        # Google's library takes any location but global for a single region.
+        spans = target.location in MULTI_REGIONS
+        address = {"base_url": f"https://{vertex_host(target.location)}/"} if spans else {}
         return build_gemini(
             target,
             self.settings_for(target, options),
             vertexai=True,
             project=target.connection.project,
-            location=location_of(target),
+            location=target.location,
             credentials=google_credentials(target),
+            **address,
         )
 
     def thinking_for(self, target: ModelTarget) -> Style:
@@ -217,7 +223,7 @@ class VertexProvider(Provider):
             model_name=target.model,
             max_retries=0,  # ``retrying`` does it
             project=target.connection.project,
-            location=location_of(target),
+            location=target.location,
             credentials=google_credentials(target),
             **self.settings_for(target, options, within="model_kwargs"),
         )
@@ -227,7 +233,7 @@ class VertexProvider(Provider):
             target,
             self.settings_for(target, options),
             self.thinking_for(target),
-            base_url=maas_endpoint(target.connection.project, location_of(target)),
+            base_url=maas_endpoint(target.connection.project, target.location),
             api_key=token_source(google_credentials(target)),
         )
 
@@ -358,7 +364,7 @@ def _gemini_availability(served: Served | None, location: str) -> tuple[Availabi
         return Availability.AVAILABLE, ""
     if at_global:
         return Availability.NOT_IN_REGION, (
-            f'not served in {location}; it is at global — set location = "global" on its alias'
+            f"not served in {location}; it is at global. Give it its own location in Settings → Models"
         )
     return Availability.NOT_IN_REGION, f"not served in {location}" + (
         "" if location == "global" else " or at global"
@@ -367,11 +373,7 @@ def _gemini_availability(served: Served | None, location: str) -> tuple[Availabi
 
 def _serves(headers: dict[str, str], project: str, location: str, model: str) -> bool | None:
     """Whether *location* serves *model*: a free ``countTokens`` call, 200 or 404."""
-    host = (
-        "aiplatform.googleapis.com"
-        if location == "global"
-        else f"{location}-aiplatform.googleapis.com"
-    )
+    host = vertex_host(location)
     url = _COUNT_URL.format(host=host, project=project, location=location, model=model)
     try:
         response = httpx.post(url, headers=headers, json=_PROBE, timeout=LISTING_TIMEOUT_SECONDS)
@@ -447,11 +449,12 @@ def vertex_open_models(publisher: str, body: dict[str, Any]) -> list[DiscoveredM
 
 __all__ = [
     "MAAS_PUBLISHERS",
+    "MULTI_REGIONS",
     "VertexProvider",
     "google_credentials",
-    "location_of",
     "maas_endpoint",
     "quota_values",
+    "vertex_host",
     "vertex_claude_models",
     "gemini_names",
     "vertex_gemini_models",

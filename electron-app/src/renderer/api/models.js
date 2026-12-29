@@ -38,6 +38,9 @@ export const setDefault = (revision, reference) =>
 export const setTasks = (revision, tasks, reference = null) =>
   call('PUT', '/models/tasks', { revision, tasks, reference })
 export const addAlias = (revision, alias) => call('POST', `/models/aliases?${q(revision)}`, alias)
+// `null` puts it back where its connection runs.
+export const moveAlias = (revision, name, location) =>
+  call('PUT', `/models/aliases/${enc(name)}/location`, { revision, location: location || null })
 export const removeAlias = (revision, name) =>
   call('DELETE', `/models/aliases/${enc(name)}?${q(revision)}`)
 export const removeProvider = (revision, name) =>
