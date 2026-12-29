@@ -34,6 +34,14 @@
   object-fit: contain;
   cursor: zoom-in;
 }
+/* Taller than a chart, or the words in a long flowchart are too small to read, and
+   never blown up past its own size. */
+.msg-art img[data-zoom][data-diagram] {
+  box-sizing: border-box;
+  max-height: 480px;
+  padding: 14px 14px 6px;
+  object-fit: scale-down;
+}
 .msg-art__body {
   min-width: 0;
   padding: 0 10px 10px;

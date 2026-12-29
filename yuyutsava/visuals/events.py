@@ -33,6 +33,7 @@ def image_event_from_result(body: str) -> dict | None:
         "kind": data.get("kind"),
         "title": data.get("title"),
         "mime": data.get("mime", "image/png"),
+        "path": data.get("path"),
     }
 
 

@@ -1,3 +1,19 @@
+import { fetchBlob } from '../../api/client'
+import { diagramPng, isDiagram } from '../../lib/diagram'
+import { getPair } from '../../lib/themeStore'
+
+// What to copy or save. A diagram goes out as a picture, which opens anywhere; one that
+// can't be drawn goes out as its source.
+export async function exportBlob(record, src) {
+  const blob = await fetchBlob(src)
+  if (!isDiagram(record)) return blob
+  try {
+    return await diagramPng(await blob.text(), getPair())
+  } catch {
+    return blob
+  }
+}
+
 // A safe file name from a title.
 export function slug(text, fallback = 'artifact') {
   return (
@@ -24,11 +40,14 @@ export async function saveBlob(blob, name) {
   return true
 }
 
-// Chromium's clipboard only reliably writes PNG. Anything else copies `fallback`.
+const isTextual = (type) => type.startsWith('text/') || type.startsWith('application/json')
+
+// Chromium's clipboard only reliably writes PNG. Text is copied as text, and anything
+// else copies `fallback`.
 export async function copyBlob(blob, fallback) {
   if (blob.type === 'image/png' && window.ClipboardItem) {
     await navigator.clipboard.write([new window.ClipboardItem({ [blob.type]: blob })])
   } else {
-    await navigator.clipboard.writeText(fallback)
+    await navigator.clipboard.writeText(isTextual(blob.type) ? await blob.text() : fallback)
   }
 }

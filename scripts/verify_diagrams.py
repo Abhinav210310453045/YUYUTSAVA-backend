@@ -1,58 +1,41 @@
 #!/usr/bin/env python
-"""Every Mermaid diagram in the architecture docs actually renders.
+"""Every Mermaid diagram in the docs actually renders.
 
-Written after a hand-edited diagram silently stopped appearing. The edit added
-``AskUser: HITL without interrupt()`` to the section-15 mindmap — and in a
-Mermaid mindmap ``word(...)`` is *node-shape* syntax, so empty parens are a
-parse error::
+A broken one is easy to miss. The Markdown is valid, the fence is balanced, the
+file looks right in an editor, and the diagram simply is not there. For example,
+``AskUser: HITL without interrupt()`` in a mindmap: ``word(...)`` is *node-shape*
+syntax there, so empty parens are a parse error. Only rendering can see it.
 
-    Parse error on line 41: ...L without interrupt()
-    Expecting 'NODE_DESCR', got 'NODE_DEND'
-
-The failure mode is the nasty kind: the Markdown is valid, the fence is
-balanced, the file looks right in an editor, and the diagram simply is not
-there when rendered. A structural check on the *document* cannot see it —
-only rendering can.
-
-Renders each block through the **local** Kroki service (the one in
-``docker-compose.yml``); nothing leaves the machine and nothing is billable.
-Skips cleanly when Kroki is not running, so it never blocks a commit — but it
-says so rather than reporting success.
+Draws each block with the Mermaid library the app carries, so it needs Node and
+``npm install`` in ``electron-app/`` and nothing else. Skips when either is missing,
+so it never blocks a commit, but says so rather than reporting success.
 
 Run:  .venv/bin/python scripts/verify_diagrams.py
-      .venv/bin/python scripts/verify_diagrams.py --kroki http://host:8000
 """
 
 from __future__ import annotations
 
+import json
 import pathlib
 import re
-import sys
-import urllib.error
-import urllib.request
+import shutil
+import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-DOCS = ("docs/architecture/overview.md", "docs/architecture/daemon.md")
-DEFAULT_KROKI = "http://127.0.0.1:8000"
+APP = ROOT / "electron-app"
 
-#: Characters that are structural in a Mermaid mindmap node label. Flagged
-#: before rendering because the parse error Kroki returns points at a line
-#: number inside the block, which is tedious to map back to the file.
-_MINDMAP_TRAPS = ("(", ")", "[", "]", "{", "}")
-
-
-def _kroki_base() -> str:
-    if "--kroki" in sys.argv:
-        return sys.argv[sys.argv.index("--kroki") + 1].rstrip("/")
-    return DEFAULT_KROKI
-
-
-def _kroki_up(base: str) -> bool:
-    try:
-        with urllib.request.urlopen(f"{base}/health", timeout=3) as r:
-            return r.status == 200
-    except Exception:  # noqa: BLE001 — a health probe: any failure means down
-        return False
+#: Reads ``[source, …]`` on stdin; answers ``["" or what is wrong with it, …]``.
+_DRAW = """
+import mermaid from 'mermaid'
+let input = ''
+for await (const chunk of process.stdin) input += chunk
+const found = []
+for (const [i, source] of JSON.parse(input).entries()) {
+  try { await mermaid.render(`d${i}`, source); found.push('') }
+  catch (error) { found.push(error.message) }
+}
+console.log(JSON.stringify(found))
+"""
 
 
 def _blocks(text: str) -> list[tuple[int, str]]:
@@ -63,57 +46,40 @@ def _blocks(text: str) -> list[tuple[int, str]]:
     return out
 
 
-def _mindmap_traps(src: str) -> list[str]:
-    """Node labels containing characters a mindmap parses as shape syntax."""
-    if not src.lstrip().startswith("mindmap"):
-        return []
-    bad = []
-    for line in src.splitlines():
-        label = line.strip()
-        if not label or label.startswith("mindmap") or label.startswith("root"):
-            continue
-        if any(ch in label for ch in _MINDMAP_TRAPS):
-            bad.append(label)
-    return bad
+def _problems(sources: list[str]) -> list[str]:
+    """What is wrong with each of *sources*; empty for one that draws."""
+    drawn = subprocess.run(
+        ["node", "--input-type=module", "-e", _DRAW],
+        input=json.dumps(sources),
+        capture_output=True,
+        text=True,
+        cwd=APP,
+        check=True,
+        timeout=120,
+    )
+    return json.loads(drawn.stdout)
 
 
 def main() -> int:
-    base = _kroki_base()
-    if not _kroki_up(base):
-        print(f"SKIP — no Kroki at {base}. Start it with:  docker compose up -d kroki")
+    if not shutil.which("node") or not (APP / "node_modules" / "mermaid").is_dir():
+        print("SKIP — this needs Node, and `npm install` in electron-app/.")
         print("       (diagrams NOT verified — this is a skip, not a pass)")
         return 0
 
     failures = 0
-    for name in DOCS:
-        path = ROOT / name
-        if not path.exists():
-            print(f"{name}: MISSING")
-            failures += 1
-            continue
+    for path in sorted((ROOT / "docs").rglob("*.md")):
         blocks = _blocks(path.read_text(encoding="utf-8"))
-        bad: list[str] = []
-        for index, (line_no, src) in enumerate(blocks, 1):
-            for label in _mindmap_traps(src):
-                bad.append(
-                    f"    block {index} (line {line_no}): mindmap label has "
-                    f"shape characters — {label!r}"
-                )
-            req = urllib.request.Request(
-                f"{base}/mermaid/svg", data=src.encode(), headers={"Content-Type": "text/plain"}
-            )
-            try:
-                with urllib.request.urlopen(req, timeout=30) as r:
-                    r.read()
-            except urllib.error.HTTPError as e:
-                detail = e.read().decode(errors="replace").strip().replace("\n", " ")
-                bad.append(f"    block {index} (line {line_no}): {detail[:200]}")
-            except Exception as e:  # noqa: BLE001 — each failure is reported and counted
-                bad.append(f"    block {index} (line {line_no}): {type(e).__name__}: {e}")
+        if not blocks:
+            continue
+        problems = _problems([source for _, source in blocks])
+        bad = [
+            f"    block {index} (line {line_no}): {' '.join(problem.split())[:200]}"
+            for index, ((line_no, _), problem) in enumerate(zip(blocks, problems), 1)
+            if problem
+        ]
         status = "OK" if not bad else f"{len(bad)} BROKEN"
-        print(f"{name:<26} {len(blocks):>2} diagrams  {status}")
-        for b in bad:
-            print(b)
+        print(f"{path.relative_to(ROOT)!s:<48} {len(blocks):>2} diagrams  {status}")
+        print("".join(f"{line}\n" for line in bad), end="")
         failures += len(bad)
 
     print()

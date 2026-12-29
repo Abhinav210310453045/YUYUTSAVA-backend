@@ -92,15 +92,20 @@ class NothingIsSpentUnasked(unittest.TestCase):
 
 
 class WhatTheySay(unittest.TestCase):
-    def test_kroki_names_the_companion_container_on_a_503(self) -> None:
-        # Kroki answers /health without its mermaid companion and then 503s
-        # every mermaid request, which is the failure people actually hit.
-        answer = httpx.Response(503, request=httpx.Request("POST", "http://localhost:8000"))
+    def test_kroki_is_proved_with_a_language_that_needs_it(self) -> None:
+        # The app draws Mermaid itself, so a Kroki that can't would still be fine.
+        answer = httpx.Response(200, request=httpx.Request("POST", "http://localhost:8000"))
+        with patch.object(httpx, "post", return_value=answer) as post:
+            self.assertTrue(checks.check_kroki("http://localhost:8000").ok)
+        self.assertNotIn("mermaid", post.call_args.args[0])
+
+    def test_something_else_on_the_port_is_not_taken_for_kroki(self) -> None:
+        answer = httpx.Response(404, request=httpx.Request("POST", "http://localhost:8000"))
         with patch.object(httpx, "post", return_value=answer):
             found = checks.check_kroki("http://localhost:8000")
         self.assertFalse(found.ok)
-        self.assertIn("mermaid", found.fix)
-        self.assertIn("docker-compose.kroki.yml", found.fix)
+        self.assertIn("404", found.problem)
+        self.assertIn("YUYUTSAVA_KROKI_URL", found.fix)
 
     def test_an_unreachable_kroki_names_the_command_that_starts_it(self) -> None:
         with patch.object(httpx, "post", side_effect=httpx.ConnectError("refused")):

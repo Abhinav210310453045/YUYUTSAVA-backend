@@ -93,8 +93,9 @@ export function fromHistory(history, base) {
     ts: m.ts,
     // The steps of the turn, in the same shape the live frames leave them.
     events: m.events || [],
-    // Inline artifact cards made during the turn — rebuilt server-side from the
-    // transcript's artifact_create tool results.
+    // Pictures and artifact cards made during the turn — rebuilt server-side from the
+    // tool results in the transcript.
+    images: m.images || [],
     artifacts: m.artifacts || [],
     // The server's audio_url is authoritative: on mixed text+voice threads it
     // carries the VOICE-store seq, which differs from this row's transcript seq.

@@ -1,10 +1,11 @@
-"""A reloaded chat carries the artifacts its live turns showed.
+"""A reloaded chat carries the pictures and artifacts its live turns showed.
 
-`GET /sessions/{id}/messages` replays the transcript. An artifact a tool made
+`GET /sessions/{id}/messages` replays the transcript. What a tool made
 attaches to the assistant prose that follows it — or to a text-less bubble of
-its own when that turn had no prose — as the live `artifact` event did. Which
-tools count is the artifacts package's `ARTIFACT_EVENT` rule, the same one the
-graph driver applies, so the live stream and the replay cannot disagree.
+its own when that turn had no prose — as the live `image` and `artifact` events
+did. Which tools count is each package's own rule (`IMAGE_EVENT`,
+`ARTIFACT_EVENT`), the ones the graph driver applies, so the live stream and the
+replay cannot disagree.
 """
 
 from __future__ import annotations
@@ -96,6 +97,53 @@ class ArtifactsFollowTheirTurn(unittest.TestCase):
             ]
         )
         self.assertNotIn("artifacts", msgs[1])
+
+
+def _picture(visual_id: str, mime: str) -> str:
+    return json.dumps(
+        {"status": "ok", "visual_id": visual_id, "url": f"/visuals/{visual_id}", "mime": mime}
+    )
+
+
+class PicturesFollowTheirTurn(unittest.TestCase):
+    def test_a_chart_and_a_diagram_attach_to_the_next_prose(self) -> None:
+        msgs = _history(
+            [
+                _row(1, "human", "show me"),
+                _row(2, "tool", _picture("vis_a", "image/png"), name="vis_chart"),
+                _row(3, "tool", _picture("vis_b", "text/vnd.mermaid"), name="vis_diagram"),
+                _row(4, "ai", "here they are"),
+                _row(5, "human", "thanks"),
+                _row(6, "ai", "any time"),
+            ]
+        )
+        self.assertEqual(
+            [(i["visual_id"], i["mime"]) for i in msgs[1]["images"]],
+            [("vis_a", "image/png"), ("vis_b", "text/vnd.mermaid")],
+        )
+        self.assertNotIn("artifacts", msgs[1])
+        self.assertNotIn("images", msgs[3])
+
+    def test_a_picture_and_an_artifact_of_one_turn_stay_together(self) -> None:
+        msgs = _history(
+            [
+                _row(1, "human", "both"),
+                _row(2, "tool", _picture("vis_a", "image/png"), name="vis_chart"),
+                _row(3, "tool", _record("art_a"), name="artifact_create"),
+            ]
+        )
+        self.assertEqual([len(msgs[1]["images"]), len(msgs[1]["artifacts"])], [1, 1])
+
+    def test_listing_pictures_shows_none(self) -> None:
+        body = json.dumps({"status": "ok", "artifacts": [{"visual_id": "vis_a"}]})
+        msgs = _history(
+            [
+                _row(1, "human", "what have you made?"),
+                _row(2, "tool", body, name="vis_list_artifacts"),
+                _row(3, "ai", "one chart"),
+            ]
+        )
+        self.assertNotIn("images", msgs[1])
 
 
 if __name__ == "__main__":

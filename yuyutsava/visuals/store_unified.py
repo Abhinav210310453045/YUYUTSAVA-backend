@@ -32,7 +32,6 @@ from yuyutsava.storage.dialect import Dialect, PostgresDialect, SqliteDialect
 from yuyutsava.storage.paths import state_db_path
 
 from .store import (
-    _EXT,
     DEFAULT_LIST_LIMIT,
     VisualRecord,
     VisualStore,
@@ -40,7 +39,7 @@ from .store import (
     _unlink_all,
     _write_file,
 )
-from .types import RenderResult
+from .types import RenderResult, extension_of
 
 logger = logging.getLogger("yuyutsava.visuals.store_unified")
 
@@ -133,7 +132,7 @@ class UnifiedVisualStore(VisualStore):
         self, result: RenderResult, thread_id: str, *, out_dir: str | Path | None = None
     ) -> VisualRecord:
         visual_id = f"vis_{ULID()}"
-        path = _blob_dir(out_dir) / f"{visual_id}.{_EXT.get(result.mime, 'png')}"
+        path = _blob_dir(out_dir) / f"{visual_id}{extension_of(result.mime)}"
         # File first: a row must never point at a file that does not exist.
         await asyncio.to_thread(_write_file, path, result.image_bytes)
 

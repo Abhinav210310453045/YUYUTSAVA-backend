@@ -7,9 +7,12 @@ import WakeWordOnboarding from './WakeWordOnboarding'
 import AskPopup from '../asks/AskPopup'
 import ModelTroubleCard from '../asks/ModelTroubleCard'
 import ResizeHandle from '../common/ResizeHandle'
+import { AskAgent } from '../chat/askAgent'
 import ContextAside from '../chat/ContextAside'
 import ToolRun from '../chat/ToolRun'
 import { CTX_MAX_W, CTX_MIN_W, useContextColumn } from '../chat/useContextColumn'
+import { JumpToLatest } from '../chat/ThreadItems'
+import { useFollowOutput } from '../chat/useFollowOutput'
 import FloatingMic from './FloatingMic'
 import VoiceBubble from './VoiceBubble'
 import { Tile } from '../ui'
@@ -38,6 +41,7 @@ export default function VoicePanel({
     speaking,
     playingId,
     usage,
+    send,
     answerAsk,
     answerTrouble,
     startVoice,
@@ -51,7 +55,11 @@ export default function VoicePanel({
   const { settings, loading: settingsLoading, save } = useSettings()
   const rows = useMemo(() => voiceRows(messages), [messages])
   const [hiddenAsks, setHiddenAsks] = useState(() => new Set())
-  const scrollRef = useRef(null)
+  const { scrollRef, atBottom, onScroll, jumpToLatest } = useFollowOutput([
+    messages,
+    pendingAsk,
+    trouble?.case,
+  ])
   const panelRef = useRef(null)
 
   // Context column, shared with the chat screen.
@@ -67,11 +75,6 @@ export default function VoicePanel({
   // noise when the user has just told us not to listen.
   const needsOnboarding =
     !settingsLoading && wakeOn && !settings.WAKE_WORDS && settings.UI_WAKE_ONBOARDED !== '1'
-
-  useEffect(() => {
-    const el = scrollRef.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [messages, pendingAsk])
 
   // True while the CURRENT mic session was opened FOR the user (wake/hotkey)
   // rather than BY them tapping the mic — see the mute effect below.
@@ -160,59 +163,53 @@ export default function VoicePanel({
 
         {/* transcript / conversation thread — fills the panel; the mic floats over
           it (draggable) so nothing is permanently reserved or covered */}
-        <div
-          ref={scrollRef}
-          style={{
-            flex: 1,
-            overflowY: 'auto',
-            padding: '14px 24px 100px',
-            position: 'relative',
-            zIndex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 12,
-          }}
-        >
-          {messages.length === 0 && <EmptyVoiceThread />}
-          {rows.map((row) =>
-            row.tools ? (
-              <div className="voice-tools" key={row.key}>
-                <ToolRun tools={row.tools} live={busy} />
+        <div ref={scrollRef} onScroll={onScroll} className="voice-thread">
+          <div className="voice-rows">
+            {messages.length === 0 && <EmptyVoiceThread />}
+            <AskAgent.Provider value={send}>
+              {rows.map((row) =>
+                row.tools ? (
+                  <div className="voice-tools" key={row.key}>
+                    <ToolRun tools={row.tools} live={busy} />
+                  </div>
+                ) : (
+                  <VoiceBubble
+                    key={row.key}
+                    m={row.message}
+                    playing={playingId === row.message.id}
+                    onReplay={replay}
+                    noticeActions={liveActions(messages, row.index, busy)}
+                    onNoticeAction={onNoticeAction}
+                  />
+                ),
+              )}
+            </AskAgent.Provider>
+
+            {trouble && (
+              <div className="voice-ask">
+                <ModelTroubleCard trouble={trouble} onAnswer={answerTrouble} />
               </div>
-            ) : (
-              <VoiceBubble
-                key={row.key}
-                m={row.message}
-                playing={playingId === row.message.id}
-                onReplay={replay}
-                noticeActions={liveActions(messages, row.index, busy)}
-                onNoticeAction={onNoticeAction}
-              />
-            ),
-          )}
+            )}
 
-          {trouble && (
-            <div className="voice-ask">
-              <ModelTroubleCard trouble={trouble} onAnswer={answerTrouble} />
-            </div>
-          )}
+            {/* Asks raised on this conversation, and only those: anything from
+              elsewhere reaches the user through the Inbox and the overlay. */}
+            {pendingAsk && !hiddenAsks.has(pendingAsk.ask_id) && (
+              <div className="voice-ask">
+                <AskPopup
+                  ask={pendingAsk}
+                  onAnswer={(ask, response) => answerAsk(response, ask?.ask_id)}
+                  onHide={(ask) => setHiddenAsks((set) => new Set(set).add(ask.ask_id))}
+                />
+              </div>
+            )}
+            {pendingAsk && hiddenAsks.has(pendingAsk.ask_id) && (
+              <Tile size="s" onClick={() => setHiddenAsks(new Set())}>
+                A question is waiting
+              </Tile>
+            )}
 
-          {/* Asks raised on this conversation, and only those: anything from
-            elsewhere reaches the user through the Inbox and the overlay. */}
-          {pendingAsk && !hiddenAsks.has(pendingAsk.ask_id) && (
-            <div className="voice-ask">
-              <AskPopup
-                ask={pendingAsk}
-                onAnswer={(ask, response) => answerAsk(response, ask?.ask_id)}
-                onHide={(ask) => setHiddenAsks((set) => new Set(set).add(ask.ask_id))}
-              />
-            </div>
-          )}
-          {pendingAsk && hiddenAsks.has(pendingAsk.ask_id) && (
-            <Tile size="s" onClick={() => setHiddenAsks(new Set())}>
-              A question is waiting
-            </Tile>
-          )}
+            {!atBottom && <JumpToLatest onClick={jumpToLatest} />}
+          </div>
         </div>
 
         {/* draggable floating mic — lives over the thread, movable anywhere so it
@@ -229,7 +226,10 @@ export default function VoicePanel({
             // won't yank it out from under them.
             autoStarted.current = false
             if (listening) stopVoice()
-            else startVoice()
+            else {
+              jumpToLatest()
+              startVoice()
+            }
           }}
           onStop={interrupt}
         />

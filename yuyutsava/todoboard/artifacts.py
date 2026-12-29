@@ -30,6 +30,7 @@ from yuyutsava.todoboard.block_registry import (
 )
 from yuyutsava.todoboard.errors import TodoValidationError
 from yuyutsava.visuals.render import render
+from yuyutsava.visuals.types import MERMAID_MIME, extension_of
 
 # ── validators ──────────────────────────────────────────────────────────
 
@@ -44,6 +45,15 @@ def _link_validator(
     return mime
 
 
+def _diagram_validator(
+    *, path: str | None = None, url: str | None = None, mime: str | None = None
+) -> str | None:
+    """A picture, or Mermaid source, which the app draws."""
+    if mime == MERMAID_MIME or Path(path or "").suffix == extension_of(MERMAID_MIME):
+        return file_validator("diagram")(path=path, url=url, mime=MERMAID_MIME)
+    return file_validator("diagram", family="image")(path=path, url=url, mime=mime)
+
+
 # ── generators ──────────────────────────────────────────────────────────
 
 
@@ -54,7 +64,7 @@ def _generate_visual(spec: dict[str, Any], out_dir: Path) -> tuple[Path, str]:
 
     vis_kind = str(spec.get("kind", "diagram"))
     result = render(vis_kind, {k: v for k, v in spec.items() if k != "kind"})
-    ext = ".svg" if "svg" in result.mime else ".png"
+    ext = extension_of(result.mime)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{vis_kind}_{ULID()}{ext}"
     path.write_bytes(result.image_bytes)
@@ -112,8 +122,8 @@ register_block(
     ArtifactBlock(
         name="diagram",
         kind="diagram",
-        validate=file_validator("diagram", family="image"),
-        mimes=("image/*",),
+        validate=_diagram_validator,
+        mimes=("image/*", MERMAID_MIME),
         generate=_generate_visual,
     )
 )

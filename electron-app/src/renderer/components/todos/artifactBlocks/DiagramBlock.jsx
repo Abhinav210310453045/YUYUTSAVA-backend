@@ -1,24 +1,26 @@
 import React from 'react'
+import { isDiagram } from '../../../lib/diagram'
+import Picture from '../../artifacts/Picture'
 import { blockSrc } from './src'
 
-// vis_* renders (diagram/chart/code-image) land as PNG/SVG files with kind
-// "diagram" — visually an image, but a distinct block so it can grow
-// diagram-specific affordances (source view, re-render) without touching
-// ImageBlock.
+// What a vis_* tool made, attached to a TODO: a chart or table as a picture file, or a
+// Mermaid diagram as its source.
 export const matches = (att) => att.kind === 'diagram'
 
 export default function DiagramBlock({ attachment, cardId, expanded }) {
   return (
-    <img
+    <Picture
+      record={attachment}
       src={blockSrc(attachment, cardId)}
-      alt={attachment.title || 'diagram'}
+      title={attachment.title || 'Diagram'}
       style={{
         display: 'block',
         maxWidth: '100%',
         maxHeight: expanded ? '82vh' : 260,
         objectFit: 'contain',
         borderRadius: 6,
-        background: '#fff', // colour-ok: Kroki/mpl output assumes a light canvas
+        // A picture file may be drawn for a light page. A diagram has this window's colours.
+        background: isDiagram(attachment) ? 'none' : '#fff', // colour-ok: Kroki assumes white
       }}
     />
   )

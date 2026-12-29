@@ -1,8 +1,9 @@
 import React, { useState } from 'react'
 import { Check, Copy, DownloadSimple, Trash } from '@phosphor-icons/react'
-import { deleteVisual, fetchBlob, visualUrl } from '../../api/client'
+import { deleteVisual, visualUrl } from '../../api/client'
+import { DIAGRAM_MIME } from '../../lib/diagram'
 import { Tile } from '../ui'
-import { copyBlob, saveBlob, slug } from './save'
+import { copyBlob, exportBlob, saveBlob, slug } from './save'
 
 // Copy / Download / Delete toolbar shared by every artifact surface (the
 // Artifacts page, the inline chat/voice images, and the full-screen Lightbox).
@@ -16,7 +17,12 @@ import { copyBlob, saveBlob, slug } from './save'
 //   visual   = { visual_id, url, kind, title, mime }
 //   onDeleted(visual_id) — parent removes it from its list / closes the zoom.
 
-const EXT_BY_MIME = { 'image/png': 'png', 'image/svg+xml': 'svg', 'image/jpeg': 'jpg' }
+const EXT_BY_MIME = {
+  'image/png': 'png',
+  'image/svg+xml': 'svg',
+  'image/jpeg': 'jpg',
+  [DIAGRAM_MIME]: 'mmd',
+}
 const FLASH_MS = 1500
 
 function useFlash() {
@@ -43,7 +49,7 @@ export default function VisualActions({ visual, onDeleted }) {
   const onCopy = async (e) => {
     stop(e)
     try {
-      await copyBlob(await fetchBlob(url), url)
+      await copyBlob(await exportBlob(visual, url), url)
       flashCopied()
     } catch {
       /* clipboard blocked — silently ignore */
@@ -53,8 +59,8 @@ export default function VisualActions({ visual, onDeleted }) {
   const onDownload = async (e) => {
     stop(e)
     try {
-      const blob = await fetchBlob(url)
-      const ext = EXT_BY_MIME[visual.mime || blob.type] || 'png'
+      const blob = await exportBlob(visual, url)
+      const ext = EXT_BY_MIME[blob.type.split(';')[0]] || 'png'
       if (await saveBlob(blob, `${slug(visual.title || visual.kind, 'visual')}.${ext}`)) {
         flashSaved()
       }

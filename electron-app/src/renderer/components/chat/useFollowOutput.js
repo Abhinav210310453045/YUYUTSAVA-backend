@@ -3,18 +3,22 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 // How close to the bottom still counts as "following the output".
 const NEAR_BOTTOM_PX = 80
 
-// Follow the output only when the user is already at the bottom. This used to
-// pin scrollTop unconditionally, and `messages` gets a new identity on every
-// smoother tick (~60 Hz), so scrolling up during a reply was impossible — the
-// next frame yanked it back. `deps` are what grows the thread.
+// Follow the output until the user scrolls up, and again once they are back at the
+// bottom. `messages` gets a new identity on every smoother tick (~60 Hz), so pinning
+// scrollTop regardless would yank them back on the next frame. `deps` are what grows
+// the thread.
 export function useFollowOutput(deps) {
   const scrollRef = useRef(null)
   const [atBottom, setAtBottom] = useState(true)
+  const lastTop = useRef(0)
   const onScroll = useCallback(() => {
     const el = scrollRef.current
     if (!el) return
-    const slack = el.scrollHeight - el.scrollTop - el.clientHeight
-    setAtBottom(slack <= NEAR_BOTTOM_PX)
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX
+    const up = el.scrollTop < lastTop.current
+    lastTop.current = el.scrollTop
+    // A picture that has just loaded pushes the bottom away. That is not leaving it.
+    setAtBottom((was) => near || (was && !up))
   }, [])
 
   useEffect(() => {
@@ -23,8 +27,8 @@ export function useFollowOutput(deps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, atBottom])
 
-  // The box changes size too: a popup opening above the composer, a window being
-  // resized. Someone following the output stays with it.
+  // Things change size on their own too: a picture loading, a popup opening above the
+  // composer, a window being resized. Someone following the output stays with it.
   const following = useRef(atBottom)
   following.current = atBottom
   useEffect(() => {
@@ -34,6 +38,7 @@ export function useFollowOutput(deps) {
       if (following.current) el.scrollTop = el.scrollHeight
     })
     stay.observe(el)
+    if (el.firstElementChild) stay.observe(el.firstElementChild)
     return () => stay.disconnect()
   }, [])
 

@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { File, Link, Play } from '@phosphor-icons/react'
 import { fetchText, visualUrl } from '../../api/client'
+import { isDiagram } from '../../lib/diagram'
 import SandboxBlock from '../todos/artifactBlocks/SandboxBlock'
 import { blockSrc } from '../todos/artifactBlocks/src'
 import { isSheet } from './feed'
+import Picture from './Picture'
 import { useLiveSlot, useSeen } from './usePreviewVisible'
 
 const EXCERPT_CHARS = 220
@@ -77,11 +79,13 @@ function DocumentPreview({ item }) {
 function ImagePreview({ item }) {
   const src = item.visual ? visualUrl(item.record.url) : blockSrc(item.record, item.cardId)
   return (
-    <img
+    <Picture
       className="art__image"
-      data-fit={item.visual ? 'contain' : 'cover'}
+      data-fit={item.visual || isDiagram(item.record) ? 'contain' : 'cover'}
+      record={item.record}
       src={src}
-      alt=""
+      title=""
+      small
       loading="lazy"
     />
   )

@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from yuyutsava.artifacts import store
+from yuyutsava.visuals.types import MERMAID_MIME
 
 logger = logging.getLogger("yuyutsava.cli.render.artifact_view")
 
@@ -40,10 +41,15 @@ _LEXERS: dict[str, str] = {
     "code": "text",
     "jsx": "jsx",
     "html": "html",
+    "diagram": "text",
 }
 
 # Rendered inline; everything else is announced with its path.
 _INLINE_KINDS = frozenset({"markdown", "text", "code", "csv", "json"})
+
+
+#: Said under a diagram's source, above the path of its file.
+DRAWN_IN_THE_APP = "The app draws this, on its Artifacts page. The source is saved in:"
 
 
 def artifact_summary(data: dict) -> tuple[str, str]:
@@ -51,6 +57,34 @@ def artifact_summary(data: dict) -> tuple[str, str]:
     title = str(data.get("title") or data.get("artifact_id") or "artifact")
     kind = str(data.get("content_kind") or data.get("kind") or "")
     return title, kind
+
+
+def _clip(info: dict[str, Any], body: str) -> dict[str, Any]:
+    """*info* showing as much of *body* as fits inline."""
+    return {**info, "text": body[:INLINE_CHARS], "clipped": len(body) > INLINE_CHARS}
+
+
+def load_diagram(data: dict) -> dict[str, Any] | None:
+    """Resolve an ``image`` event to a diagram's source, shaped as :func:`load_artifact`.
+
+    A terminal can't draw a Mermaid diagram, so what it has to show is what the
+    diagram says. ``None`` for any other picture, or when the file can't be read.
+    """
+    if data.get("mime") != MERMAID_MIME or not data.get("path"):
+        return None
+    path = Path(str(data["path"]))
+    try:
+        body = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    info = {
+        "artifact_id": str(data.get("visual_id") or ""),
+        "title": str(data.get("title") or "Diagram"),
+        "kind": "diagram",
+        "mime": MERMAID_MIME,
+        "path": path,
+    }
+    return _clip(info, body)
 
 
 def load_artifact(data: dict) -> dict[str, Any] | None:
@@ -96,11 +130,7 @@ def load_artifact(data: dict) -> dict[str, Any] | None:
                 body = json.dumps(json.loads(body), indent=2, ensure_ascii=False)
             except ValueError:
                 pass
-        if len(body) > INLINE_CHARS:
-            out["text"] = body[:INLINE_CHARS]
-            out["clipped"] = True
-        else:
-            out["text"] = body
+        return _clip(out, body)
     return out
 
 
@@ -148,6 +178,9 @@ def artifact_renderable(info: dict[str, Any]) -> Any:
             )
         )
 
+    if kind == "diagram":
+        parts.append(Text(f"\n{DRAWN_IN_THE_APP}\n{info['path']}", style="chrome"))
+
     subtitle = f"{kind or info['mime']} · {info['artifact_id']}"
     return Panel(
         Group(*parts),
@@ -161,8 +194,10 @@ def artifact_renderable(info: dict[str, Any]) -> Any:
 
 
 __all__ = [
+    "DRAWN_IN_THE_APP",
     "INLINE_CHARS",
     "artifact_renderable",
     "artifact_summary",
     "load_artifact",
+    "load_diagram",
 ]

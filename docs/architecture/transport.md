@@ -1357,7 +1357,7 @@ declared as a capability at [`vertex.py:19`](../../yuyutsava/llm/providers/verte
 
 - Embeddings: `httpx.AsyncClient`, one per event loop
   ([`memory/embedder.py:44`](../../yuyutsava/memory/embedder.py#L44)).
-- Diagram rendering: HTTP POST to Kroki ([`visuals/_kroki.py`](../../yuyutsava/visuals/_kroki.py)).
+- PlantUML and D2 diagrams: HTTP POST to Kroki ([`visuals/_kroki.py`](../../yuyutsava/visuals/_kroki.py)).
 - **A second in-process ASGI server**: async subagents run on a LangGraph Agent Protocol
   server started in a daemon thread with its own uvicorn loop on an ephemeral loopback
   port ([`async_subagents/host.py:19,214-228`](../../yuyutsava/async_subagents/host.py#L19)).

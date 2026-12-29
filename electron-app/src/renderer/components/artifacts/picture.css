@@ -1,0 +1,52 @@
+/* A diagram that can't be drawn: what is wrong, and what it says. */
+.diagram {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  cursor: default;
+}
+.diagram p {
+  margin: 0;
+}
+.diagram__source {
+  align-self: stretch;
+  max-height: 260px;
+  margin: 0;
+  padding: 10px 0;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font: 400 12px/1.6 var(--mono);
+}
+.art__view .diagram__source {
+  overflow: hidden;
+}
+.diagram__source span {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding: 0 12px;
+}
+.diagram__source span[data-wrong='true'] {
+  background: var(--surface-3);
+  font-weight: 700;
+}
+/* Over a dimmed page, the buttons need the ground they were made for too. */
+.lightbox__acts {
+  align-self: flex-end;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--surface-1);
+}
+/* On its own over the page, it needs the ground it was drawn for. */
+.lightbox__picture[data-diagram] {
+  box-sizing: border-box;
+  padding: 24px;
+  background: var(--surface-1);
+}
+.diagram__wait {
+  min-height: 120px;
+}

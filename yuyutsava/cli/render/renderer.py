@@ -356,10 +356,7 @@ class RichChatRenderer:
             case "notice":
                 self._on_notice(data)
             case "image":
-                title = data.get("title") or data.get("path") or "image"
-                self._console.print(
-                    Text(f"  {gl.ARTIFACT} visual: {tf.sanitize(title)}", style="chrome")
-                )
+                self._print_image(data)
             case "artifact":
                 self._print_artifact(data)
             case "final":
@@ -585,6 +582,16 @@ class RichChatRenderer:
             self._console.print(
                 Text(f"      …clipped — /expand {idx} for the full response", style="chrome")
             )
+
+    def _print_image(self, data: dict) -> None:
+        """A diagram's source in a box; one line for a picture, which a terminal can't show."""
+        diagram = av.load_diagram(data)
+        if diagram is not None:
+            self._console.print()
+            self._console.print(av.artifact_renderable(diagram))
+            return
+        title = data.get("title") or data.get("path") or "image"
+        self._console.print(Text(f"  {gl.ARTIFACT} visual: {tf.sanitize(title)}", style="chrome"))
 
     def _print_artifact(self, data: dict) -> None:
         """Show the artifact inline, in a bounded box.

@@ -1,13 +1,15 @@
 import React from 'react'
+import Picture from '../../artifacts/Picture'
 import { blockSrc } from './src'
 
 export const matches = (att) => att.kind === 'image'
 
 export default function ImageBlock({ attachment, cardId, expanded }) {
   return (
-    <img
+    <Picture
+      record={attachment}
       src={blockSrc(attachment, cardId)}
-      alt={attachment.title || attachment.kind}
+      title={attachment.title || attachment.kind}
       style={{
         display: 'block',
         maxWidth: '100%',

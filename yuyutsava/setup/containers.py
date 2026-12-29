@@ -89,10 +89,9 @@ SERVICES: dict[str, Service] = {
     "kroki": Service(
         "kroki",
         "docker-compose.kroki.yml",
-        ("kroki", "mermaid"),
+        ("kroki",),
         check="kroki",
-        purpose="renders Mermaid, PlantUML and D2 diagrams (port 8000; the mermaid "
-        "container is started too, without which Mermaid alone returns 503)",
+        purpose="draws PlantUML and D2 diagrams (port 8000; the app draws the rest itself)",
     ),
     "langfuse": Service(
         "langfuse",

@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import io
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -133,6 +134,30 @@ class EveryKindReachesEveryRenderer(unittest.TestCase):
                 renderer = self._renderers(console_buf)[name]
                 written = _drive(renderer, [("image", DISCRETE["image"])]) + console_buf.getvalue()
                 self.assertIn("chart.png", written)
+
+    def test_a_diagram_shows_its_source_and_where_it_is(self) -> None:
+        """A terminal can't draw it, so it shows what the diagram says."""
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "d.mmd"
+            file.write_text("flowchart TD\n  Start --> Finish", encoding="utf-8")
+            event = {"title": "How it runs", "mime": "text/vnd.mermaid", "path": str(file)}
+            for name in ("plain", "rich"):
+                with self.subTest(renderer=name):
+                    console_buf = io.StringIO()
+                    renderer = self._renderers(console_buf)[name]
+                    written = _drive(renderer, [("image", event)]) + console_buf.getvalue()
+                    self.assertIn("How it runs", written)
+                    self.assertIn("Start --> Finish", written)
+                    self.assertIn("d.mmd", written)
+
+    def test_a_diagram_whose_file_is_gone_is_still_named(self) -> None:
+        event = {"title": "How it runs", "mime": "text/vnd.mermaid", "path": "/nowhere/d.mmd"}
+        for name in ("plain", "rich"):
+            with self.subTest(renderer=name):
+                console_buf = io.StringIO()
+                renderer = self._renderers(console_buf)[name]
+                written = _drive(renderer, [("image", event)]) + console_buf.getvalue()
+                self.assertIn("How it runs", written)
 
 
 if __name__ == "__main__":

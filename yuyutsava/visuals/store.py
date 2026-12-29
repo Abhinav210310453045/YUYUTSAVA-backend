@@ -28,7 +28,6 @@ from .types import RenderResult
 logger = logging.getLogger("yuyutsava.visuals.store")
 
 DEFAULT_LIST_LIMIT = 500
-_EXT = {"image/png": "png", "image/svg+xml": "svg"}
 
 
 @dataclass(frozen=True)

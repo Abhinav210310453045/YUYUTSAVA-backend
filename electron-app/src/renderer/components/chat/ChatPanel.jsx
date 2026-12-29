@@ -5,6 +5,7 @@ import { useConverse } from '../../hooks/useConverse'
 import ModelTroubleCard from '../asks/ModelTroubleCard'
 import { useWaitingAsks } from '../asks/useWaitingAsks'
 import AgentTurn from './AgentTurn'
+import { AskAgent } from './askAgent'
 import ChatComposer from './ChatComposer'
 import ChatHeader from './ChatHeader'
 import CommandPopups from './CommandList'
@@ -166,6 +167,7 @@ export default function ChatPanel({
       const context = hasChips && buildContext ? buildContext() : undefined
       if (!send(text, { context })) return // keep draft + chips: the frame never left
       setDraft('')
+      jumpToLatest()
       if (hasChips) onChipsConsumed?.()
     })
   }
@@ -215,33 +217,35 @@ export default function ChatPanel({
       <div className="chat__thread" ref={scrollRef} onScroll={onScroll}>
         <div className="chat__column chat__rows">
           {messages.length === 0 && emptyHint && <EmptyThread hint={emptyHint} />}
-          {items.map((item) =>
-            item.kind === 'turn' ? (
-              <AgentTurn
-                key={item.key}
-                turn={item}
-                live={busy && item === lastItem}
-                waiting={waiting}
-                onOpenTasks={onOpenTasks && (() => onOpenTasks(hello?.thread_id))}
-                userText={precedingUserText(item.first)}
-                sessionId={hello?.session_id || null}
-                feedback={item.reply ? fb[item.reply.id] : undefined}
-                onRegenerate={busy ? null : () => send(precedingUserText(item.first))}
-                onFeedback={(rating) => setFb((p) => ({ ...p, [item.reply.id]: rating }))}
-                playingId={playingId}
-                paused={paused}
-                onReplay={replay}
-                onTogglePause={togglePause}
-              />
-            ) : (
-              <ThreadRow
-                key={item.key}
-                m={item.message}
-                noticeActions={liveActions(messages, item.index, busy)}
-                onNoticeAction={onNoticeAction}
-              />
-            ),
-          )}
+          <AskAgent.Provider value={sendText}>
+            {items.map((item) =>
+              item.kind === 'turn' ? (
+                <AgentTurn
+                  key={item.key}
+                  turn={item}
+                  live={busy && item === lastItem}
+                  waiting={waiting}
+                  onOpenTasks={onOpenTasks && (() => onOpenTasks(hello?.thread_id))}
+                  userText={precedingUserText(item.first)}
+                  sessionId={hello?.session_id || null}
+                  feedback={item.reply ? fb[item.reply.id] : undefined}
+                  onRegenerate={busy ? null : () => send(precedingUserText(item.first))}
+                  onFeedback={(rating) => setFb((p) => ({ ...p, [item.reply.id]: rating }))}
+                  playingId={playingId}
+                  paused={paused}
+                  onReplay={replay}
+                  onTogglePause={togglePause}
+                />
+              ) : (
+                <ThreadRow
+                  key={item.key}
+                  m={item.message}
+                  noticeActions={liveActions(messages, item.index, busy)}
+                  onNoticeAction={onNoticeAction}
+                />
+              ),
+            )}
+          </AskAgent.Provider>
           {showWorking && <Working label={waiting || undefined} />}
 
           {/* jump back to live, when the user has scrolled away */}

@@ -123,6 +123,8 @@ The shell is a grid: top bar, sidebar, canvas, bottom dock. The canvas is a shee
 
 Every list page uses `PageShell`: a large title, one line on what is here, actions on the right, then sections 40px apart with sticky headers. Rows are hairlines and space, never a stack of tiles. Settings puts a tab column beside a pane, and each setting is a label column beside its controls.
 
+A diagram an agent draws takes the pair: its boxes, lines and words are steps between ground and ink, redrawn when the pair changes. In the big view it sits on a card of its own, so nothing shows through. One that can't be drawn says which line is wrong, shows its text with that line marked, and offers "Ask to fix it" where there is a chat to ask.
+
 Artifacts is a 12-column mosaic with 118px rows, packed densely, where tile size follows the kind of thing. A column layout falls to 6 and 12 columns under 760px.
 
 ## Elevation & Depth

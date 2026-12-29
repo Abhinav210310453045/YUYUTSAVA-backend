@@ -18,7 +18,7 @@ Measurement and one-off tools exit 0 unless they crash.
 | `verify_background_steps.py` | Watches the next background task on a running daemon and reports whether its steps came through live or only at the end. Calls no model. |
 | `verify_framework_contract.py` | The deepagents/LangGraph couplings that fail silently on upgrade still hold. Runs `test/framework_contract/` and `test/policy/test_filesystem_prompt_override.py` | After any dependency change: `uv sync`, `uv lock --upgrade`, a bumped pin | — |
 | `verify_loop_affinity.py` | One chat model and one pool per event loop, across two real loops in two threads | After touching `aio/`, the Postgres pool, the embedder or MCP marshalling | — |
-| `verify_diagrams.py` | Every Mermaid block in the docs renders | After editing a diagram | A Kroki server (default `http://127.0.0.1:8000`) |
+| `verify_diagrams.py` | Every Mermaid block in the docs renders | After editing a diagram | Node, and `npm install` in `electron-app/` |
 | `async_subagents_e2e.py` | The async-subagent slice end to end: host, watcher, channels, `/cli/attach`, SSE, ask and resume. It prints ✓/✗ per check | After touching `async_subagents/`, `daemon/channels.py` or the ask path | — (uses a mock graph, no model) |
 
 ## Measurements — read their output

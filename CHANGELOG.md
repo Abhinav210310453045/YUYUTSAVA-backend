@@ -9,6 +9,10 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- **Diagrams are drawn inside the app**, in your two colours, with nothing to install
+  and nothing sent out. One with a mistake shows its text with the wrong line marked,
+  and in a chat "Ask to fix it" sends the problem back. The terminal prints the text
+  and where it is saved. Copy and Download give a PNG.
 - **When a model doesn't answer, you are asked, not left waiting.** After one quick
   retry the app, the terminal and Voice offer a model that works, to keep trying this
   one, or the others you have. Your choice carries on the same turn, and your model is
@@ -158,6 +162,8 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   being written (`cli/render/prose_frame.py`).
 
 ### Changed
+- **The diagram server is only for PlantUML and D2.** Agents write Mermaid unless you
+  ask for another language, and `docker-compose.kroki.yml` starts one container.
 - **Setup asks for a model and a web search key, and is done.** Storage, the diagram
   server and tracing are for servers: `yuyutsava setup --section storage`, and "For
   servers" in Settings. The app's setup now asks for the web search key too.
@@ -257,6 +263,10 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   ignored, not rejected) and every keyword the watchers pass the SDK.
 
 ### Fixed
+- **Reopened chats keep their charts and diagrams.** They were left out of the history,
+  and a reopened voice chat also lost everything that wasn't spoken.
+- **A chat stays at its newest message** while a picture loads, and Voice lets you
+  scroll up during a reply.
 - **A background task that failed didn't say why.** The reason is read from where the
   task server now keeps it.
 - **A background task that ended within a second or two was never reported** to the

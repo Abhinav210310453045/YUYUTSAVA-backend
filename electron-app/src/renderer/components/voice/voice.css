@@ -45,6 +45,22 @@
   color: var(--text-3);
 }
 
+.voice-thread {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 14px 24px 100px;
+  overflow-y: auto;
+}
+.voice-rows {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 12px;
+}
 .voice-ask {
   position: sticky;
   bottom: 0;

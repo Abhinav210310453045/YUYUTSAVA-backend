@@ -27,10 +27,8 @@ import httpx
 #: enough that a wizard with five of them does not feel hung.
 TIMEOUT = 8.0
 
-#: A Mermaid diagram small enough to render in a blink, used to prove Kroki's
-#: companion container is up: Kroki itself answers /health without it and then
-#: 503s every mermaid request, which is the failure people actually hit.
-_TINY_MERMAID = "graph LR\n  a-->b\n"
+#: A diagram small enough to draw in a blink, in a language that needs Kroki.
+_TINY_D2 = "a -> b\n"
 
 
 @dataclass(frozen=True)
@@ -118,11 +116,11 @@ def check_postgres(dsn: str = "") -> Check:
 
 
 def check_kroki(url: str = "") -> Check:
-    """Whether Kroki answers *and* can render Mermaid, which needs its companion."""
+    """Whether Kroki answers and draws, proved by having it draw something small."""
     base = (url or os.environ.get("YUYUTSAVA_KROKI_URL", "") or "http://localhost:8000").rstrip("/")
     name = f"Kroki at {base}"
     try:
-        answer = httpx.post(f"{base}/mermaid/svg", content=_TINY_MERMAID.encode(), timeout=TIMEOUT)
+        answer = httpx.post(f"{base}/d2/svg", content=_TINY_D2.encode(), timeout=TIMEOUT)
     except httpx.HTTPError as exc:
         return Check(
             name,
@@ -132,14 +130,6 @@ def check_kroki(url: str = "") -> Check:
         )
     if answer.status_code == 200:
         return Check(name)
-    if answer.status_code == 503:
-        return Check(
-            name,
-            problem="Kroki is up but cannot render Mermaid (503)",
-            fix="Its companion container is missing. `docker compose -f "
-            "docker-compose.kroki.yml up -d` starts both kroki and mermaid; "
-            "the kroki container alone renders Graphviz and PlantUML but not Mermaid.",
-        )
     return Check(
         name,
         problem=f"it answered {answer.status_code}",

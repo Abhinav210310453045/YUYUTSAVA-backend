@@ -28,8 +28,6 @@ ACCENTS = [
 
 # Pygments style name for code-to-image (dark, ships with pygments).
 CODE_STYLE = "monokai"
-# Kroki theme hint for Mermaid diagrams.
-MERMAID_THEME = "dark"
 
 
 def apply_matplotlib(fig, ax_list) -> None:

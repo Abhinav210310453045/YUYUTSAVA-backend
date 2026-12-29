@@ -8,7 +8,7 @@ setup that trusted it would report success and leave a chat that dies on
 What must hold:
 
 * the commands are the ones the repo's own compose files define, including the
-  mermaid companion Kroki needs and the profile Langfuse lives behind;
+  profile Langfuse lives behind;
 * "started" means the service's own probe answers, not that docker returned;
 * every failure says what to run to see it happen, because a wizard cannot show
   a container's logs.
@@ -48,13 +48,9 @@ class TheCommands(_Containers):
         self.assertEqual(containers.command("postgres"), "docker compose up -d postgres")
         self.assertEqual(
             containers.command("kroki"),
-            "docker compose -f docker-compose.kroki.yml up -d kroki mermaid",
+            "docker compose -f docker-compose.kroki.yml up -d kroki",
         )
         self.assertEqual(containers.command("langfuse"), "docker compose --profile langfuse up -d")
-
-    def test_kroki_starts_the_companion_mermaid_needs(self) -> None:
-        # Kroki alone answers /health and then 503s every mermaid request.
-        self.assertIn("mermaid", SERVICES["kroki"].services)
 
     def test_every_service_names_the_probe_that_proves_it_works(self) -> None:
         from yuyutsava.config.checks import PROBES

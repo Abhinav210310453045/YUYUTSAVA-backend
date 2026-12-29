@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react'
 import { visualUrl } from '../../api/client'
+import Picture from './Picture'
 import VisualActions from './VisualActions'
 
 // Full-screen zoom overlay for a rendered visual. Shared by the Artifacts
@@ -46,7 +47,7 @@ export default function Lightbox({ v, onClose, onDeleted }) {
           cursor: 'default',
         }}
       >
-        <div style={{ alignSelf: 'flex-end' }}>
+        <div className="lightbox__acts">
           <VisualActions
             visual={v}
             onDeleted={(id) => {
@@ -55,9 +56,11 @@ export default function Lightbox({ v, onClose, onDeleted }) {
             }}
           />
         </div>
-        <img
+        <Picture
+          className="lightbox__picture"
+          record={v}
           src={visualUrl(v.url)}
-          alt={v.title || v.kind}
+          title={v.title || v.kind}
           style={{
             maxWidth: '100%',
             maxHeight: 'calc(100vh - 140px)',

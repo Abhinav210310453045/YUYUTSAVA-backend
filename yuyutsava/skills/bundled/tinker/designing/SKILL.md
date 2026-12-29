@@ -22,7 +22,7 @@ search_words: architecture plan approach compare choose layout sketch blueprint 
 2. Recommend ONE and say why; confirm the direction with tr_ask_user if the
    choice is expensive to reverse.
 3. Draw the picked shape: tool_search('select:vis_diagram') then vis_diagram
-   (mermaid/graphviz). Attach the rendered file to the card with
+   (Mermaid). Attach the file it saved to the card with
    todo_attach_artifact(kind="diagram", path=...).
 4. Record the decision + the discarded options (and WHY discarded) as one
    note — future-you needs the why more than the what.
@@ -30,5 +30,5 @@ search_words: architecture plan approach compare choose layout sketch blueprint 
 ## Gotchas
 
 - A design note without the rejected alternatives is half a note.
-- Diagrams are rendered vis_* PNGs on the card, never mermaid code blocks in
-  chat.
+- Diagrams are made with vis_diagram and attached to the card, never mermaid
+  code blocks in chat.

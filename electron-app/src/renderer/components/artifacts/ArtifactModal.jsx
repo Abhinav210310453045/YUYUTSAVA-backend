@@ -1,10 +1,9 @@
 import React, { useState } from 'react'
 import { Check, Copy, DownloadSimple } from '@phosphor-icons/react'
-import { fetchBlob } from '../../api/client'
 import { resolveBlock } from '../todos/artifactBlocks'
 import { blockSrc, primaryName } from '../todos/artifactBlocks/src'
 import { Dialog, DialogHead, Tile } from '../ui'
-import { copyBlob, saveBlob, slug } from './save'
+import { copyBlob, exportBlob, saveBlob, slug } from './save'
 import './ArtifactsPanel.css'
 
 // The big view of any artifact. Renders whatever the pluggable registry resolves
@@ -17,7 +16,6 @@ import './ArtifactsPanel.css'
 // from the record's `url`). null = hidden.
 
 const FLASH_MS = 1500
-const isTextual = (mime = '') => mime.startsWith('text/') || mime === 'application/json'
 
 function CopyAndSave({ attachment, cardId }) {
   const [done, setDone] = useState('')
@@ -29,9 +27,7 @@ function CopyAndSave({ attachment, cardId }) {
 
   const copy = async () => {
     try {
-      const blob = await fetchBlob(src)
-      if (isTextual(attachment.mime)) await navigator.clipboard.writeText(await blob.text())
-      else await copyBlob(blob, src)
+      await copyBlob(await exportBlob(attachment, src), src)
       flash('copy')
     } catch {
       /* clipboard blocked — silently ignore */
@@ -40,8 +36,9 @@ function CopyAndSave({ attachment, cardId }) {
 
   const save = async () => {
     try {
-      const blob = await fetchBlob(src)
-      const name = primaryName(attachment) || slug(attachment.title)
+      const blob = await exportBlob(attachment, src)
+      const stored = primaryName(attachment) || slug(attachment.title)
+      const name = blob.type === 'image/png' ? stored.replace(/\.mmd$/, '.png') : stored
       if (await saveBlob(blob, name)) flash('save')
     } catch {
       /* ignore */

@@ -78,14 +78,14 @@ describe('history', () => {
       {
         messages: [
           { role: 'user', text: '<selection-context>\nx\n</selection-context>\n\nq' },
-          { role: 'assistant', text: null, audio_url: '/voice/1.wav', artifacts: [1] },
+          { role: 'assistant', text: null, audio_url: '/voice/1.wav', artifacts: [1], images: [2] },
         ],
       },
       'http://d',
     )
-    expect(rows.map((r) => [r.role, r.text, r.audioUrl, r.artifacts])).toEqual([
-      ['user', 'q', null, []],
-      ['assistant', '', 'http://d/voice/1.wav', [1]],
+    expect(rows.map((r) => [r.role, r.text, r.audioUrl, r.artifacts, r.images])).toEqual([
+      ['user', 'q', null, [], []],
+      ['assistant', '', 'http://d/voice/1.wav', [1], [2]],
     ])
   })
 

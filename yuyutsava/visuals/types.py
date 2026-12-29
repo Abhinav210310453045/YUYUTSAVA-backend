@@ -9,18 +9,30 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+#: A Mermaid diagram is saved as its source. Whatever shows it draws it: the app
+#: carries the Mermaid library, so no service is needed and nothing is sent out.
+MERMAID_MIME = "text/vnd.mermaid"
+
+_EXTENSIONS = {"image/png": ".png", "image/svg+xml": ".svg", MERMAID_MIME: ".mmd"}
+
+
+def extension_of(mime: str) -> str:
+    """The file extension a visual of this *mime* is saved with."""
+    return _EXTENSIONS.get(mime, ".png")
+
 
 @dataclass(frozen=True)
 class RenderResult:
     """A rendered visual plus the metadata a store/adapter needs.
 
-    ``image_bytes`` is the encoded image (PNG unless a renderer opts into SVG).
+    ``image_bytes`` is the encoded image (PNG unless a renderer opts into SVG), or
+    the source itself for a Mermaid diagram (:data:`MERMAID_MIME`).
     ``source`` is the spec/script that produced it, kept for reproducibility and
     so a caller can show "how this was made".
     """
 
     image_bytes: bytes
-    mime: str  # "image/png" | "image/svg+xml"
+    mime: str  # "image/png" | "image/svg+xml" | MERMAID_MIME
     kind: str  # one of render.KINDS
     title: str | None = None
     width: int | None = None

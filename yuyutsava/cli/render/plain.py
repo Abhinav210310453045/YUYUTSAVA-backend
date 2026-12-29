@@ -174,11 +174,7 @@ class ChatRenderer:
             case "tool_result":
                 self._on_tool_result(data)
             case "image":
-                # A chart the agent generated must leave a line in a piped
-                # transcript, or it reads exactly like one it never made. Named
-                # rather than inlined — a pipe cannot show it.
-                title = data.get("title") or data.get("path") or "image"
-                _err(f"  {CHROME}{gl.ARTIFACT} visual: {tf.sanitize(title)}{RESET}")
+                self._on_image(data)
             case "artifact":
                 self._on_artifact(data)
             case "log":
@@ -235,6 +231,18 @@ class ChatRenderer:
         elif is_err:
             self._render_tool_result_compact_error(name, full or body, idx)
         # else: suppress on success in non-verbose
+
+    def _on_image(self, data: dict) -> None:
+        """Name the picture, which a pipe can't show, and print a diagram's source.
+
+        A chart that left no line would read exactly like one never made.
+        """
+        title = data.get("title") or data.get("path") or "image"
+        _err(f"  {CHROME}{gl.ARTIFACT} visual: {tf.sanitize(title)}{RESET}")
+        diagram = av.load_diagram(data)
+        if diagram is not None:
+            _err(diagram["text"])
+            _err(f"  {av.DRAWN_IN_THE_APP}\n  {diagram['path']}")
 
     def _on_artifact(self, data: dict) -> None:
         """Name the artifact, and print its text when there is some.

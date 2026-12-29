@@ -6,10 +6,9 @@ via WAL) in zero-config mode, or the Postgres ``sessions`` table when
 usage). The store is the daemon's (``app.state.session_store``, pooled on
 Postgres).
 
-The message-history endpoints (Phase 6b) let a resumed UI/voice conversation
-re-render its past turns (closing the "resume opens empty" gap) and replay the
-agent's spoken audio. Voice threads read the dedicated ``voice_messages`` store
-(text + audio refs); text chats read the verbatim ``transcript_messages``.
+The message-history endpoints let a resumed UI/voice conversation re-render its
+past turns and replay the agent's spoken audio. Both read the verbatim
+``transcript_messages``; the spoken clips come from ``voice_messages``.
 """
 
 from __future__ import annotations
@@ -32,10 +31,12 @@ from yuyutsava.core.purge import purge_session
 from yuyutsava.core.tool_result import is_tool_error, tool_preview
 from yuyutsava.daemon.web.deps import get_feedback_store, get_session_store, get_visual_store
 from yuyutsava.daemon.web.schemas.session import SessionOut, SessionPatch
+from yuyutsava.ports.tool_events import ToolEventRegistry
 from yuyutsava.storage.sessions import (
     SessionNotFound,
 )
 from yuyutsava.text import thinking_count, thinking_text
+from yuyutsava.visuals.events import IMAGE_EVENT
 
 logger = logging.getLogger("yuyutsava.daemon.web.routers.sessions")
 
@@ -206,34 +207,38 @@ def _tool_result_event(data: dict) -> dict:
     }
 
 
-def _transcript_history(rows: list, *, tools: bool = False) -> list[dict]:
-    """A text session's human and assistant prose, with artifacts attached.
+#: What the live turn showed inside its reply, read from the tools' own results. The
+#: rows carry them as ``images`` and ``artifacts``.
+_SHOWN = ToolEventRegistry((IMAGE_EVENT, ARTIFACT_EVENT))
 
-    Artifacts made by tool calls attach to the assistant prose that FOLLOWS
-    them — mirroring the live stream, where the ``artifact`` event lands on the
-    turn's streaming bubble alongside its final text. When the producing turn
-    had no prose, they get a text-less assistant bubble of their own rather
-    than being misattributed to a later turn.
+
+def _transcript_history(rows: list, *, tools: bool = False) -> list[dict]:
+    """A text session's human and assistant prose, with pictures and artifacts attached.
+
+    What tool calls made attaches to the assistant prose that FOLLOWS them —
+    mirroring the live stream, where the ``image`` and ``artifact`` events land on
+    the turn's streaming bubble alongside its final text. When the producing turn
+    had no prose, it gets a text-less assistant bubble of its own rather than
+    being misattributed to a later turn.
 
     With *tools*, each assistant row also carries the calls it made and their
     results as ``events``, shaped like the live frames, and a turn of tool calls
     alone keeps a text-less row, so a reopened chat shows the steps of a live one.
     """
     messages: list[dict] = []
-    pending: list[dict] = []
+    pending: dict[str, list[dict]] = {}
 
     def _flush(seq: int, ts: float) -> None:
-        nonlocal pending
-        messages.append({**_bubble("assistant", "", seq, ts), "artifacts": pending})
-        pending = []
+        messages.append({**_bubble("assistant", "", seq, ts), **pending})
+        pending.clear()
 
     for m in rows:
         data = m.content.get("data", {}) if isinstance(m.content, dict) else {}
         if m.type == "tool":
-            if ARTIFACT_EVENT.matches(str(data.get("name", ""))):
-                art = ARTIFACT_EVENT.extract(_extract_text(data.get("content", "")))
-                if art is not None:
-                    pending.append(art)
+            made = _SHOWN.event_for(str(data.get("name", "")), _extract_text(data.get("content")))
+            if made is not None:
+                kind, payload = made
+                pending.setdefault(f"{kind}s", []).append(payload)
             if tools and messages and messages[-1]["role"] == "assistant":
                 messages[-1].setdefault("events", []).append(_tool_result_event(data))
             continue
@@ -253,8 +258,8 @@ def _transcript_history(rows: list, *, tools: bool = False) -> list[dict]:
         if steps:
             row["events"] = steps
         if m.type == "ai" and pending:
-            row["artifacts"] = pending
-            pending = []
+            row.update(pending)
+            pending.clear()
         messages.append(row)
     if pending and rows:
         _flush(rows[-1].seq, rows[-1].created_ts)
@@ -304,13 +309,12 @@ async def get_session_messages(
 ) -> dict:
     """Return the ordered conversation turns so a resumed chat re-renders.
 
-    Voice sessions return the ``voice_messages`` surface (text + an ``audio_url``
-    for assistant turns with a stored clip). Text chats return the human/ai
-    messages from the verbatim transcript store. Either way the shape is a flat
-    ``messages`` list the UI can map straight onto bubbles.
+    The human/ai messages come from the verbatim transcript, each spoken reply with
+    the ``audio_url`` of its stored clip. A voice session with no transcript returns
+    its ``voice_messages`` rows, which hold what was said and nothing else. Either way
+    the shape is a flat ``messages`` list the UI can map straight onto bubbles.
 
-    ``tools=true`` adds each turn's tool calls and results to text chats; voice
-    sessions keep no tool rows of their own.
+    ``tools=true`` adds each turn's tool calls and results.
     """
     try:
         session = await store.get(session_id)
@@ -321,19 +325,19 @@ async def get_session_messages(
     voice_store = getattr(request.app.state, "voice_store", None)
     transcript_store = getattr(request.app.state, "transcript_store", None)
     messages: list[dict] = []
-    if session.origin == "voice" and voice_store is not None:
-        messages = _voice_history(session_id, await voice_store.list_messages(thread_id))
-    elif transcript_store is not None:
+    if transcript_store is not None:
         messages = _transcript_history(await transcript_store.list_messages(thread_id), tools=tools)
-        # Best-effort: history renders text-only if the voice surface is
-        # unavailable.
-        if voice_store is not None:
-            try:
-                voice_rows = await voice_store.list_messages(thread_id)
-            except Exception:  # noqa: BLE001 — clips decorate the history; it loads without them
-                logger.warning("sessions: voice clips for %s unavailable", thread_id, exc_info=True)
-                voice_rows = []
-            _attach_voice_clips(messages, voice_rows, session_id)
+    voice_rows: list = []
+    if voice_store is not None:
+        # Best-effort: history renders text-only if the voice surface is unavailable.
+        try:
+            voice_rows = await voice_store.list_messages(thread_id)
+        except Exception:  # noqa: BLE001 — clips decorate the history; it loads without them
+            logger.warning("sessions: voice clips for %s unavailable", thread_id, exc_info=True)
+    if session.origin == "voice" and not messages:
+        messages = _voice_history(session_id, voice_rows)
+    else:
+        _attach_voice_clips(messages, voice_rows, session_id)
 
     return {"session_id": session_id, "origin": session.origin, "messages": messages}
 

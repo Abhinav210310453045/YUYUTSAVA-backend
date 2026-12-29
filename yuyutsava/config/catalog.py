@@ -185,10 +185,11 @@ _GROUPS: list[ConfigGroup] = [
                 "Diagram service",
                 default="http://localhost:8000",
                 placeholder="http://localhost:8000",
-                help="Draws flowcharts and other diagrams. Charts and tables work without "
-                "it. Run it yourself with docker-compose.kroki.yml, or use https://kroki.io, "
-                "which sends your diagrams to a public server.",
-                question="Where should diagrams be rendered?",
+                help="Only for diagrams written in PlantUML or D2. The app draws "
+                "flowcharts, charts and tables itself. Run it yourself with "
+                "docker-compose.kroki.yml, or use https://kroki.io, which sends your "
+                "diagrams to a public server.",
+                question="Where should PlantUML and D2 diagrams be drawn?",
                 check="kroki",
                 service="kroki",
             ),

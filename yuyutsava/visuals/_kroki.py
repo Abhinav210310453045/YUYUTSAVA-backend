@@ -1,8 +1,8 @@
-"""Thin Kroki HTTP client for diagram rendering.
+"""Thin Kroki HTTP client for the diagram languages the app can't draw itself.
 
 Kroki exposes one endpoint per language: ``POST {base}/{language}/{format}`` with
 the raw diagram source as the request body, returning the encoded image. A single
-service therefore renders Mermaid, Graphviz, PlantUML, D2 and ~20 more.
+service therefore renders PlantUML, D2, Graphviz and ~20 more.
 
 Backend URL comes from ``YUYUTSAVA_KROKI_URL`` (default ``http://localhost:8000``)
 so it can point at a self-hosted container, the public ``https://kroki.io``, or be
@@ -41,9 +41,10 @@ def render_via_kroki(language: str, source: str, *, fmt: str = "png") -> bytes:
         )
     except requests.RequestException as exc:
         raise VisualError(
-            f"diagram backend unavailable at {kroki_base_url()} ({exc}). "
-            "Start Kroki (`docker run -p8000:8000 yuzutech/kroki`) or set "
-            "YUYUTSAVA_KROKI_URL."
+            f"{language} diagrams need a Kroki service, and none answers at "
+            f"{kroki_base_url()} ({type(exc).__name__}). Draw this one in Mermaid, which "
+            "needs no service, unless the user asked for this language. To set Kroki up: "
+            "`yuyutsava setup --section diagrams`."
         ) from exc
 
     if resp.status_code != 200:

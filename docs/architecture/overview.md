@@ -1582,18 +1582,22 @@ vis_list_artifacts · vis_show_artifact
 flowchart LR
     Agent["agent calls vis_chart(...)"] --> Render["render.py"]
     Render --> MPL["_mpl.py (matplotlib)"]
-    Render --> Kroki["_kroki.py (diagrams via Kroki)"]
+    Render --> Mermaid["diagrams.py (Mermaid: the source is kept)"]
+    Render --> Kroki["_kroki.py (PlantUML, D2 via Kroki)"]
     MPL & Kroki --> File[".yuyutsava/outputs/visuals/*.png"]
+    Mermaid --> Source[".yuyutsava/outputs/visuals/*.mmd"]
     Render --> Store[("VisualStore<br/>visual_artifacts (RoutedStore)")]
     Store --> API["GET /v1/visuals/:id"]
-    File --> Stream["streaming: vis_* result → StreamEvent('image')"]
+    File & Source --> Stream["streaming: vis_* result → StreamEvent('image')"]
     Stream --> UI["Electron Artifacts panel (inline)"]
 ```
 
 Files land in the workspace's `.yuyutsava/outputs/visuals` (so the CLI can point the user at them)
 and are indexed in the `VisualStore`, so a chart made by a background subagent shows up
 in the UI Artifacts panel exactly like one made by the master. Backends: matplotlib for
-charts/tables/math, Kroki (`docker-compose.kroki.yml`) for diagrams.
+charts/tables/math. A Mermaid diagram has none: its source is saved, and the app draws it
+with the library it carries ([`lib/diagram.js`](../../electron-app/src/renderer/lib/diagram.js)).
+Only PlantUML, D2 and the like need Kroki (`docker-compose.kroki.yml`).
 
 ---
 
@@ -1910,4 +1914,4 @@ corresponding section here so the map stays true to the territory.*
 | `test/architecture/test_ports_is_a_leaf.py` | `ports/` imports nothing internal; Protocols match their implementations |
 | `scripts/measure_framework_surface.py` | framework surface: importers, `AgentMiddleware` subclasses, migrated policies |
 | `test/policy/*_parity.py` | every migrated policy against a golden record of the middleware it replaced |
-| `scripts/verify_diagrams.py` | every Mermaid diagram in these two docs actually renders (a broken one is invisible — the Markdown stays valid) |
+| `scripts/verify_diagrams.py` | every Mermaid diagram in the docs actually renders (a broken one is invisible — the Markdown stays valid) |

@@ -21,7 +21,7 @@ from langchain_core.tools import BaseTool, tool
 from yuyutsava.run_context import thread_id_from_runtime
 
 from .render import render
-from .store import VisualStore
+from .store import VisualRecord, VisualStore
 from .types import VisualError
 
 logger = logging.getLogger("yuyutsava.visuals.tools")
@@ -31,6 +31,21 @@ logger = logging.getLogger("yuyutsava.visuals.tools")
 # globally-unique ULID, so a flat path is enough and needs no session id.
 def _url(visual_id: str) -> str:
     return f"/visuals/{visual_id}"
+
+
+def _shown(rec: VisualRecord) -> str:
+    """What a tool answers for a visual the user can now see."""
+    return json.dumps(
+        {
+            "status": "ok",
+            "visual_id": rec.visual_id,
+            "kind": rec.kind,
+            "title": rec.title,
+            "mime": rec.mime,
+            "path": rec.path,
+            "url": _url(rec.visual_id),
+        }
+    )
 
 
 def make_visual_tools(
@@ -52,17 +67,7 @@ def make_visual_tools(
             logger.exception("visual render failed for kind=%s", kind)
             return json.dumps({"status": "error", "error": f"render failed: {exc}"})
 
-        rec = await store.save(result, thread_id_from_runtime(), out_dir=output_dir)
-        return json.dumps(
-            {
-                "status": "ok",
-                "visual_id": rec.visual_id,
-                "kind": rec.kind,
-                "title": rec.title,
-                "path": rec.path,
-                "url": _url(rec.visual_id),
-            }
-        )
+        return _shown(await store.save(result, thread_id_from_runtime(), out_dir=output_dir))
 
     @tool
     async def vis_chart(spec: dict) -> str:
@@ -83,12 +88,15 @@ def make_visual_tools(
 
     @tool
     async def vis_diagram(language: str, source: str, title: str | None = None) -> str:
-        """Render a diagram-as-code source to PNG via the diagram backend (Kroki).
+        """Draw a diagram the user can see: flowchart, sequence, class, state, ER,
+        mind map, Gantt and more.
 
-        language: "mermaid" | "graphviz" | "plantuml" | "d2" (and other Kroki ids).
-        source: the diagram script (e.g. a mermaid `flowchart TD ...`). Graphviz
-        also works offline via a local `dot`. Returns JSON with path + url, or an
-        error if no diagram backend is reachable.
+        language: "mermaid", which always works. Use another only when the user asks
+        for it: "graphviz" needs `dot` installed, and "plantuml", "d2" and other Kroki
+        ids need a Kroki service.
+        source: the diagram script (e.g. a mermaid `flowchart TD ...`), without a code
+        fence. In Mermaid, put a label holding brackets or punctuation in quotes:
+        A["run()"]. Returns JSON with path + url, or an error.
         """
         return await _finish("diagram", {"language": language, "source": source, "title": title})
 
@@ -171,16 +179,7 @@ def make_visual_tools(
                     "error": f"no visual with id {visual_id!r} — call vis_list_artifacts first",
                 }
             )
-        return json.dumps(
-            {
-                "status": "ok",
-                "visual_id": rec.visual_id,
-                "kind": rec.kind,
-                "title": rec.title,
-                "path": rec.path,
-                "url": _url(rec.visual_id),
-            }
-        )
+        return _shown(rec)
 
     return [
         vis_chart,
