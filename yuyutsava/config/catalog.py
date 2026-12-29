@@ -272,11 +272,21 @@ _GROUPS: list[ConfigGroup] = [
             ),
             ConfigVar(
                 "YUYUTSAVA_CONTEXT_SEMANTIC_RECALL",
-                "Semantic recall (ctx_recall)",
+                "Look things up in saved results",
                 "toggle",
                 default="on",
-                help="Index offloaded artifacts into pgvector so agents can "
-                "ctx_recall relevant slices. Postgres-only; no-op on SQLite.",
+                help="Long web pages and files are kept out of the chat. With this "
+                "on, the agent can search them again instead of re-reading them.",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_SEARCH_WORDS",
+                "Find old chats and notes by other words",
+                "toggle",
+                default="on",
+                help="Now and then, a short call to the Summaries model adds similar "
+                "words to notes you type and to older messages, so asking about "
+                "a fitness centre finds your note about a gym. Off, only the exact "
+                "words match. Not used when embeddings are set up.",
             ),
             ConfigVar(
                 "YUYUTSAVA_CONTEXT_PIN_FIRST_MESSAGES",
@@ -301,7 +311,8 @@ _GROUPS: list[ConfigGroup] = [
                 "YUYUTSAVA_MEMORY_ENABLED",
                 "Remember across chats",
                 "toggle",
-                help="On by default when the database is running.",
+                help="Facts and preferences you tell it, and how past tasks ended. "
+                "Kept on this computer.",
             ),
             ConfigVar(
                 "YUYUTSAVA_MEMORY_TOP_K",

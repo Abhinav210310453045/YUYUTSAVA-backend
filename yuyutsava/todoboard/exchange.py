@@ -72,7 +72,7 @@ class TodoExchange:
 
     @property
     def note_index(self) -> Any | None:
-        """The index that recalls this board's notes, or ``None`` (SQLite-only)."""
+        """The index that recalls this board's notes, or ``None``."""
         return self._core.note_index
 
     # ── cards ──────────────────────────────────────────────────────────
@@ -86,6 +86,7 @@ class TodoExchange:
         pinned: bool = False,
         note: str | None = None,
         note_author: str = "user",
+        note_search_words: str = "",
     ) -> TodoCardV1:
         """Create a card (optionally with a first note) and its workspace dir.
 
@@ -95,7 +96,11 @@ class TodoExchange:
         """
         card = await self._cards.add(title, status=status, tags=tags, pinned=pinned)
         if note:
-            card.notes.append(await self._notes.add(card.card_id, note, author=note_author))
+            card.notes.append(
+                await self._notes.add(
+                    card.card_id, note, author=note_author, search_words=note_search_words
+                )
+            )
         return card
 
     async def get_card(self, card_id: str) -> TodoCardV1:
@@ -180,9 +185,15 @@ class TodoExchange:
         author: str = "user",
         objective_id: str | None = None,
         phase: str | None = None,
+        search_words: str = "",
     ) -> TodoNoteV1:
         return await self._notes.add(
-            card_id, body, author=author, objective_id=objective_id, phase=phase
+            card_id,
+            body,
+            author=author,
+            objective_id=objective_id,
+            phase=phase,
+            search_words=search_words,
         )
 
     async def update_note(self, note_id: str, body: str) -> TodoNoteV1:

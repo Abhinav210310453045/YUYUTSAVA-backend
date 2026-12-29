@@ -11,7 +11,7 @@ Two properties the order depends on:
   hits on every provider that does prefix caching. The agent fingerprint records
   the chain for that reason.
 * **An injector that fails is skipped and logged, not fatal.** Retrieval is an
-  enhancement; a dead pgvector connection must degrade the answer, not end the
+  enhancement; a dead database connection must degrade the answer, not end the
   turn — but it must not vanish either.
 
 Only fires when the last message is a human turn — there is nothing to retrieve
@@ -22,7 +22,8 @@ would both cost latency and churn the cached prefix.
 from __future__ import annotations
 
 import logging
-from typing import Protocol
+from collections.abc import Collection
+from typing import Protocol, runtime_checkable
 
 from yuyutsava.policy.base import Policy
 from yuyutsava.policy.types import ModelCall
@@ -34,19 +35,27 @@ class Injector(Protocol):
     async def build_block(self, task_text: str) -> str: ...
 
 
+@runtime_checkable
+class HistoryInjector(Protocol):
+    """Recalls the conversation's own turns, so it has to know which ones the
+    call already carries."""
+
+    async def build_history_block(self, task_text: str, in_view: Collection[str]) -> str: ...
+
+
 class RetrievalInjectionPolicy(Policy):
     """Append top-k memory + skills blocks to the system message once per turn."""
 
     name = "RetrievalInjectionPolicy"
 
-    def __init__(self, injectors: list[Injector | None]) -> None:
+    def __init__(self, injectors: list[Injector | HistoryInjector | None]) -> None:
         super().__init__()
         self._injectors = [i for i in injectors if i is not None]
 
     async def revise_model_call(self, call: ModelCall) -> None:
         if not self._injectors or not call.latest_human_text:
             return
-        blocks = await self._blocks(call.latest_human_text)
+        blocks = await self._blocks(call)
         if not blocks:
             return
         # One joined block, not several — this reproduces the middleware's
@@ -59,11 +68,15 @@ class RetrievalInjectionPolicy(Policy):
         separator = "\n\n" if call.has_system_prompt else ""
         call.append_system_text(separator + "\n\n".join(blocks))
 
-    async def _blocks(self, task_text: str) -> list[str]:
+    async def _blocks(self, call: ModelCall) -> list[str]:
+        text = call.latest_human_text
         out: list[str] = []
         for injector in self._injectors:
             try:
-                block = await injector.build_block(task_text)
+                if isinstance(injector, HistoryInjector):
+                    block = await injector.build_history_block(text, call.message_ids)
+                else:
+                    block = await injector.build_block(text)
             except Exception:  # noqa: BLE001 — one injector must not cost the rest
                 logger.warning(
                     "%s failed; its block is left out of this turn",
@@ -76,4 +89,4 @@ class RetrievalInjectionPolicy(Policy):
         return out
 
 
-__all__ = ["Injector", "RetrievalInjectionPolicy"]
+__all__ = ["HistoryInjector", "Injector", "RetrievalInjectionPolicy"]

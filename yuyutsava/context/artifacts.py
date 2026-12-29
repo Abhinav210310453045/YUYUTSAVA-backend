@@ -27,8 +27,6 @@ from dataclasses import dataclass
 
 from ulid import ULID
 
-from yuyutsava.retrieval.table import SearchTable
-
 logger = logging.getLogger("yuyutsava.context.artifacts")
 
 # Default slice served by get() — matches the offload threshold so one fetch
@@ -61,16 +59,6 @@ def clamp_slice_length(length: int) -> int:
     if length <= 0:
         return DEFAULT_SLICE_CHARS
     return min(length, MAX_SLICE_CHARS)
-
-
-# Column map for the semantic index (migration v12). char_offset lets a recall
-# hit map back to ctx_fetch_artifact(offset=…) for the full surrounding body.
-_ARTIFACT_CHUNKS_TABLE = SearchTable(
-    table="artifact_chunks",
-    id_col="chunk_id",
-    text_col="text",
-    extra_cols=("artifact_id", "char_offset"),
-)
 
 
 def mint_artifact_id() -> str:
@@ -113,7 +101,7 @@ class ArtifactLines:
 
 @dataclass(frozen=True)
 class RecallHit:
-    """One semantic hit from the artifact index."""
+    """One passage :meth:`UnifiedArtifactStore.recall` found."""
 
     artifact_id: str
     char_offset: int

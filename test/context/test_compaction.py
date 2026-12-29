@@ -28,7 +28,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 
-from yuyutsava.context.compaction import YuyutsavaCompactionMiddleware
+from yuyutsava.context.compaction import SummarySinks, YuyutsavaCompactionMiddleware
 from yuyutsava.context.config import ContextSettings
 from yuyutsava.context.summary_store_unified import sqlite_summary_store
 
@@ -48,13 +48,13 @@ def _mw(
     settings: ContextSettings,
     summary_store=None,
     memory_sink=None,
+    on_evicted=None,
 ) -> YuyutsavaCompactionMiddleware:
     model = FakeListChatModel(responses=[FAKE_SUMMARY] * 10)
     return YuyutsavaCompactionMiddleware(
         model=model,
         settings=settings,
-        summary_store=summary_store,
-        memory_sink=memory_sink,
+        sinks=SummarySinks(store=summary_store, memory=memory_sink, on_evicted=on_evicted),
         role="test",
     )
 
@@ -120,6 +120,20 @@ class CompactionTriggerTests(unittest.IsolatedAsyncioTestCase):
         # The rewritten history is strictly smaller than the original.
         self.assertLess(len(rebuilt), len(messages))
         _assert_tool_pairs_intact(self, rebuilt)
+
+    async def test_it_says_which_messages_are_left(self) -> None:
+        """Recall gives the others search words, so an id missed here is a turn
+        that is hard to find, and one too many is a wasted model call."""
+        told = []
+        mw = _mw(
+            ContextSettings(max_input_tokens=600, compact_fraction=0.5, keep_messages=4),
+            on_evicted=lambda thread, in_view: told.append(in_view),
+        )
+        messages = [TASK, *(m for i in range(8) for m in _turn(i))]
+        update = await mw.abefore_model({"messages": messages}, None)
+        ids = {m.id for m in messages}
+        self.assertEqual(told, [[m.id for m in update["messages"][1:] if m.id in ids]])
+        self.assertLess(len(told[0]), len(messages))
 
     async def test_parallel_tool_calls_never_split(self) -> None:
         mw = _mw(ContextSettings(max_input_tokens=600, compact_fraction=0.5, keep_messages=3))

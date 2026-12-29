@@ -8,13 +8,15 @@ whose embedding failed. A store describes its table once and never asks which.
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 from yuyutsava.retrieval.hit import Hit
 from yuyutsava.retrieval.pg import PgVectorSearch
 from yuyutsava.retrieval.query import document_vectors, query_vector
-from yuyutsava.retrieval.table import SearchTable
+from yuyutsava.retrieval.search_words import BATCH, NO_WORDS, SHORTEST, WriteWords
+from yuyutsava.retrieval.table import WORDS_COL, SearchTable
 from yuyutsava.retrieval.text import PostgresTextSearch, SqliteTextSearch
 from yuyutsava.storage.dialect import Dialect
 
@@ -78,9 +80,14 @@ class RowSearch:
         )
 
     async def insert(self, conn: Any, row: Mapping[str, Any], vector: str | None) -> None:
-        """Insert *row* (column to plain value) with its *vector*, on *conn*."""
+        """Insert *row* (column to plain value) with its *vector* and the time, on *conn*."""
         d = self._d
         columns, marks, values = list(row), [d.ph()] * len(row), list(row.values())
+        # The application's clock on both databases: the time breaks ties and
+        # decides what is old, and is compared with times written here.
+        columns.append(self._t.created_col)
+        marks.append(d.ts_param())
+        values.append(time.time())
         if d.supports_vectors:
             columns.append(self._t.embedding_col)
             marks.append(f"{d.ph()}::vector")
@@ -107,6 +114,39 @@ class RowSearch:
         return await self._vectors.backfill(
             self._embedder, batch_size=batch_size, max_rows=max_rows
         )
+
+    async def fill_words(
+        self, write: WriteWords, *, where: str = "", params: Sequence[Any] = ()
+    ) -> int:
+        """Get search words from *write* for one batch of rows that have none.
+
+        Newest rows first. Returns how many rows were settled, so 0 means there
+        are none left. 0 as well where rows are ranked by meaning.
+        """
+        if self._vectors is not None:
+            return 0
+        d, t = self._d, self._t
+        async with d.reading() as conn:
+            cur = await conn.execute(
+                f"SELECT {t.id_col}, {t.text_col} FROM {t.table} WHERE {WORDS_COL} = '' {where} "
+                f"ORDER BY {t.created_col} DESC LIMIT {d.ph()}",
+                (*params, BATCH),
+            )
+            rows = {r[t.id_col]: r[t.text_col] for r in await cur.fetchall()}
+        asked = [key for key, text in rows.items() if len(text) >= SHORTEST]
+        found = dict(zip(asked, await write([rows[key] for key in asked]))) if asked else {}
+
+        async def _do(conn: Any) -> None:
+            for key in rows:
+                await conn.execute(
+                    f"UPDATE {t.table} SET {WORDS_COL} = {d.ph()} "
+                    f"WHERE {t.id_col} = {d.ph()} AND {WORDS_COL} = ''",
+                    (found.get(key) or NO_WORDS, key),
+                )
+
+        if rows:
+            await d.write(_do)
+        return len(rows)
 
 
 __all__ = ["RowSearch"]

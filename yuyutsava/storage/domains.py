@@ -114,9 +114,9 @@ DOMAINS: tuple[PersistedDomain, ...] = (
     PersistedDomain(
         "transcript_chunks",
         "thread_id",
-        PG_ONLY,
+        BOTH,
         PurgeMode.ROW_DELETE,
-        note="pgvector RAG index; no SQLite equivalent.",
+        note="Search index over a conversation's turns.",
     ),
     PersistedDomain("thread_summaries", "thread_id", BOTH, PurgeMode.ROW_DELETE),
     PersistedDomain(
@@ -130,9 +130,9 @@ DOMAINS: tuple[PersistedDomain, ...] = (
     PersistedDomain(
         "artifact_chunks",
         "thread_id",
-        PG_ONLY,
+        BOTH,
         PurgeMode.ROW_DELETE,
-        note="pgvector index over offloaded tool results.",
+        note="Search index over offloaded tool results.",
     ),
     # -- Run bookkeeping -----------------------------------------------------
     PersistedDomain("tasks", "thread_id", BOTH, PurgeMode.ROW_DELETE),
@@ -234,7 +234,7 @@ DOMAINS: tuple[PersistedDomain, ...] = (
     PersistedDomain("todo_objectives", None, BOTH, PurgeMode.KEEP),
     PersistedDomain("todo_events", None, BOTH, PurgeMode.KEEP),
     PersistedDomain("todo_attachments", None, BOTH, PurgeMode.KEEP),
-    PersistedDomain("todo_note_chunks", None, PG_ONLY, PurgeMode.KEEP),
+    PersistedDomain("todo_note_chunks", None, BOTH, PurgeMode.KEEP),
     PersistedDomain("skills", None, BOTH, PurgeMode.KEEP),
     PersistedDomain("consent_rules", None, BOTH, PurgeMode.KEEP),
     PersistedDomain("consent_grants", None, BOTH, PurgeMode.KEEP),

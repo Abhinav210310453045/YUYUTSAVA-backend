@@ -32,7 +32,7 @@ class MemorySettings:
     top_k: int = 5
     # Drop vector hits below this cosine similarity so weakly-related memories
     # don't get injected into the prompt as "RELEVANT MEMORY". Applies to the
-    # vector path only; the keyword fallback (score 0.0) is unaffected.
+    # search by meaning only; a search by words has its own floor.
     min_score: float = 0.3
     # Skip writing a memory whose cosine similarity to an existing same-kind
     # memory is >= this — suppresses near-duplicate summaries/outcomes piling

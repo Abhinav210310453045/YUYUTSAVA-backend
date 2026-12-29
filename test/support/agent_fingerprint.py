@@ -455,30 +455,34 @@ def wired_stores(tmp: Path) -> dict[str, Any]:
     )
     from yuyutsava.context.config import ContextSettings
     from yuyutsava.context.summary_store_unified import sqlite_summary_store
+    from yuyutsava.context.transcript_index import sqlite_transcript_index
     from yuyutsava.context.transcript_store_unified import sqlite_transcript_store
     from yuyutsava.memory.store_unified import sqlite_memory_store
     from yuyutsava.skills.store_unified import sqlite_skill_store
     from yuyutsava.storage.usage import SqliteUsageStore
+    from yuyutsava.storage.voice_store_unified import sqlite_voice_store
 
     class _Opaque:
         """Stand-in for a dependency the builders only null-check and pass on.
 
-        ``transcript_index`` (PgTranscriptIndex) and ``prefs_store`` (PrefsStore)
-        need a live Postgres pool / events store to construct for real, but the
-        builders only test them for None and hand them to an injector whose
+        ``prefs_store`` (PrefsStore) needs an events store to construct for real,
+        but the builders only test it for None and hand it to an injector whose
         ``__init__`` just stores the reference. A sentinel is enough to make the
         injector materialise, which is what the fingerprint needs to see.
         """
 
     db = tmp / "fingerprint.db"
+    transcripts = sqlite_transcript_store(db)
     return {
         "artifact_store": sqlite_artifact_store(db),
         "summary_store": sqlite_summary_store(db),
-        "transcript_store": sqlite_transcript_store(db),
+        "transcript_store": transcripts,
         "memory_store": sqlite_memory_store(db),
         "usage_store": SqliteUsageStore(db),
         "skill_store": sqlite_skill_store(db),
-        "transcript_index": _Opaque(),
+        "transcript_index": sqlite_transcript_index(
+            db, transcripts=transcripts, voice=sqlite_voice_store(db)
+        ),
         "prefs_store": _Opaque(),
         "context_settings": ContextSettings(),
         "budget_tokens": 120_000,

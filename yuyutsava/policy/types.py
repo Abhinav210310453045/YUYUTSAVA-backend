@@ -174,6 +174,9 @@ class ModelCall:
     #: from whatever block shape the message carries.
     latest_human_text: str = ""
 
+    #: Ids of the messages this call carries.
+    message_ids: frozenset[str] = frozenset()
+
     #: Agent state, read-only.
     state: Mapping[str, Any] = field(default_factory=dict)
 

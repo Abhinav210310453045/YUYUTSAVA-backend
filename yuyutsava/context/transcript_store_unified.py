@@ -41,6 +41,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import ClassVar
 
+import aiosqlite
 from langchain_core.messages import BaseMessage
 
 from yuyutsava.context.transcript_store import (
@@ -49,6 +50,8 @@ from yuyutsava.context.transcript_store import (
     TranscriptStore,
     _encode,
 )
+from yuyutsava.retrieval.table import SearchTable
+from yuyutsava.retrieval.text import SqliteTextSearch
 from yuyutsava.storage.base import BaseSqliteStore
 from yuyutsava.storage.dialect import Dialect, PostgresDialect, SqliteDialect
 from yuyutsava.storage.paths import state_db_path
@@ -56,15 +59,25 @@ from yuyutsava.storage.paths import state_db_path
 logger = logging.getLogger("yuyutsava.context.transcript_store_unified")
 
 
-class TranscriptSchema(BaseSqliteStore):
-    """SQLite DDL owner. Byte-identical to the retired twin's ``_SCHEMA_SQL``.
+#: A conversation's turns, cut into passages. ``role`` rides in ``Hit.payload`` so
+#: a recalled passage can say who spoke.
+TRANSCRIPT_CHUNKS = SearchTable(
+    table="transcript_chunks",
+    id_col="chunk_id",
+    text_col="text",
+    extra_cols=("role",),
+    row_key="row_num",
+)
 
-    Kept separate from the store so the unified store owns *statements* and
-    nothing owns DDL twice — and so existing ``state.db`` files load unchanged
-    (same meta table, same schema version, so no migration fires).
+
+class TranscriptSchema(BaseSqliteStore):
+    """SQLite DDL owner: the messages, and the passages recall searches.
+
+    Kept separate from the stores so they own *statements* and nothing owns DDL
+    twice.
     """
 
-    _SCHEMA_VERSION: ClassVar[int] = 1
+    _SCHEMA_VERSION: ClassVar[int] = 2
     _META_TABLE: ClassVar[str] = "transcript_messages_meta"
     _SCHEMA_SQL: ClassVar[str] = """
         CREATE TABLE IF NOT EXISTS transcript_messages_meta (
@@ -84,7 +97,26 @@ class TranscriptSchema(BaseSqliteStore):
             ON transcript_messages (thread_id, seq);
         CREATE INDEX IF NOT EXISTS transcript_created_idx
             ON transcript_messages (created_ts);
+        CREATE TABLE IF NOT EXISTS transcript_chunks (
+            row_num      INTEGER PRIMARY KEY,
+            chunk_id     TEXT NOT NULL UNIQUE,
+            thread_id    TEXT NOT NULL,
+            source_id    TEXT NOT NULL,
+            role         TEXT NOT NULL,
+            seq          INTEGER NOT NULL,
+            text         TEXT NOT NULL,
+            search_words TEXT NOT NULL DEFAULT '',
+            created_ts   REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS transcript_chunks_source_idx
+            ON transcript_chunks (thread_id, source_id);
+        CREATE INDEX IF NOT EXISTS transcript_chunks_wordless_idx
+            ON transcript_chunks (created_ts) WHERE search_words = '';
     """
+
+    async def _migrate(self, conn: aiosqlite.Connection) -> None:
+        await super()._migrate(conn)
+        await SqliteTextSearch(TRANSCRIPT_CHUNKS).install(conn)
 
 
 class UnifiedTranscriptStore(TranscriptStore):
@@ -184,6 +216,7 @@ def pg_transcript_store(pool) -> UnifiedTranscriptStore:
 
 
 __all__ = [
+    "TRANSCRIPT_CHUNKS",
     "TranscriptSchema",
     "UnifiedTranscriptStore",
     "pg_transcript_store",

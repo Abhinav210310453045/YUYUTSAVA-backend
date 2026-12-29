@@ -1,18 +1,12 @@
-"""Reusable pgvector search engine.
+"""Search by meaning: the pgvector engine behind every recall store.
 
-One implementation of the cosine search, keyword fallback, near-duplicate
-probe, and NULL-embedding backfill that every semantic store needs. Parametrized
-over table/column names via :class:`SearchTable` so ``memories`` and ``skills``
-(and future tables) share exactly this code instead of copy-pasting SQL.
+One implementation of the cosine search, near-duplicate probe and NULL-embedding
+backfill, parametrized over table and column names via :class:`SearchTable`.
 
-The search/keyword/dedup methods take an open connection so the *caller* owns
-the transaction (the routing/failover layer and multi-statement writes need
-that control). ``backfill`` is self-contained — it manages its own short-lived
-connections because it is a background sweep, not part of a request.
-
-The SQL here is the verbatim behavior previously inlined in ``PgMemoryStore``:
-``1 - (embedding <=> v)`` cosine score, HNSW-driven ``ORDER BY embedding <=> v``,
-per-word ``ILIKE`` hit-count ranking, and the dedup ``LIMIT 1`` probe.
+The search and dedup methods take an open connection so the *caller* owns the
+transaction (the routing/failover layer and multi-statement writes need that
+control). ``backfill`` manages its own short-lived connections because it is a
+background sweep, not part of a request.
 """
 
 from __future__ import annotations
@@ -23,7 +17,6 @@ from typing import Any
 import httpx
 
 from yuyutsava.retrieval.hit import Hit
-from yuyutsava.retrieval.keyword import keyword_tokens
 from yuyutsava.retrieval.table import SearchTable
 from yuyutsava.retrieval.vector import vector_literal
 
@@ -46,7 +39,7 @@ def by_name_or_position(row: Any, names: tuple[str, ...]) -> tuple[Any, ...]:
 
 
 class PgVectorSearch:
-    """Cosine + keyword retrieval over one :class:`SearchTable`."""
+    """Cosine retrieval over one :class:`SearchTable`."""
 
     def __init__(self, pool: Any, table: SearchTable, *, min_score: float = 0.0) -> None:
         self._pool = pool
@@ -96,30 +89,6 @@ class PgVectorSearch:
             if score >= self._min_score:
                 hits.append(self._row_to_hit(r, score))
         return hits
-
-    async def keyword_search(
-        self, conn, query: str, k: int, *, where: str = "", params: list | tuple = ()
-    ) -> list[Hit]:
-        """Per-word ILIKE ranked by hit count then recency — the embed-outage
-        and SQLite-twin fallback. Score is 0.0 (no semantic distance)."""
-        t = self._t
-        words = keyword_tokens(query)
-        hits_expr = " + ".join(f"(LOWER({t.text_col}) LIKE %s)::int" for _ in words)
-        like_params = [f"%{w}%" for w in words]
-        # The hit-count expression appears in both SELECT and WHERE, so the LIKE
-        # params bind twice (positional %s).
-        cur = await conn.execute(
-            f"""
-            SELECT {t.select_cols()}, ({hits_expr}) AS hits
-            FROM {t.table}
-            WHERE ({hits_expr}) > 0 {where}
-            ORDER BY hits DESC, {t.created_col} DESC
-            LIMIT %s
-            """,
-            [*like_params, *like_params, *params, k],
-        )
-        rows = await cur.fetchall()
-        return [self._row_to_hit(r, 0.0) for r in rows]
 
     async def find_duplicate(
         self, conn, qvec: str, threshold: float, *, where: str = "", params: list | tuple = ()

@@ -36,7 +36,7 @@ from yuyutsava.storage.backend import StorageSettings
 from yuyutsava.storage.paths import WorkspaceLayout
 from yuyutsava.storage.pg.pool import PgPool
 from yuyutsava.todoboard.exchange import TodoExchange
-from yuyutsava.todoboard.recall import TodoNoteIndex
+from yuyutsava.todoboard.recall import pg_note_index
 
 
 class _RecordingIndex:
@@ -49,7 +49,7 @@ class _RecordingIndex:
     async def sync(self, exchange: TodoExchange) -> int:
         self.synced.append(exchange)
         if self._fail:
-            raise RuntimeError("pgvector is gone")
+            raise RuntimeError("the database is gone")
         return 0
 
 
@@ -71,27 +71,25 @@ class _Base(unittest.IsolatedAsyncioTestCase):
     async def _build(self, board: TodoExchange, **kw):
         kw.setdefault("stores", StoreFactory(StorageSettings(backend="sqlite")))
         kw.setdefault("mem_settings", MemorySettings.from_env(default_enabled=False))
-        kw.setdefault("pg_pool", None)
-        kw.setdefault("embedder", None)
         return await build_retrieval(home=self.home, workspace=self.workspace, board=board, **kw)
 
 
 class RetrievalOnSqlite(_Base):
-    """No pgvector: skills fall back to the keyword twin, no note index."""
+    """No Postgres: skills are found by words, and so are the board's notes."""
 
     async def test_builds_without_postgres(self) -> None:
-        rtv = await self._build(TodoExchange(FakeTodoStore()))
+        stores = StoreFactory(StorageSettings(backend="sqlite"))
+        board = TodoExchange(stores.todos(), note_index=stores.note_index())
+        card = await board.add_card("Trip", note="Take the night train to Kochi")
+        rtv = await self._build(board, stores=stores)
         self.assertIsNotNone(rtv.skill_registry)
         self.assertFalse(
             rtv.skill_store.supports_semantic_search,
             "the skill store claims semantic search without pgvector — every "
             "lookup would try to embed and fall back on each call",
         )
-        self.assertIsNone(
-            rtv.note_index,
-            "a note index appeared without pgvector; the exchange's "
-            "embed-on-write hooks expect None here and would try to embed",
-        )
+        hits = await board.search_notes("train")
+        self.assertEqual([h.payload["card_id"] for h in hits], [card.card_id])
 
     async def test_skill_registry_sees_bundled_skills(self) -> None:
         rtv = await self._build(TodoExchange(FakeTodoStore()))
@@ -146,13 +144,11 @@ class RetrievalOnPostgres(_Base):
         await super().asyncTearDown()
 
     async def test_postgres_branch_executes(self) -> None:
-        index = TodoNoteIndex(self.pool, embedder=self.embedder)
+        index = pg_note_index(self.pool, embedder=self.embedder)
         rtv = await self._build(
             TodoExchange(FakeTodoStore(), note_index=index),
             stores=StoreFactory(self.settings, pg_pool=self.pool, embedder=self.embedder),
             mem_settings=self.mem,
-            pg_pool=self.pool,
-            embedder=self.embedder,
         )
         self.assertIs(
             rtv.note_index,

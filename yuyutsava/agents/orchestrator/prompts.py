@@ -81,7 +81,7 @@ CHOOSING SYNC vs BACKGROUND DELEGATION
 RULES
 1. Each task is an ephemeral conversation. Do not assume prior context;
    if you need history, call recall (recent decisions) or mem_search
-   (semantic memory of past sessions and outcomes).
+   (long-term memory of past sessions and outcomes).
 2. Do not read event payloads. The instruction the user approved is
    sufficient context. The subagent will fetch full details if needed.
 3. A task may require MULTIPLE task() calls. Break complex instructions

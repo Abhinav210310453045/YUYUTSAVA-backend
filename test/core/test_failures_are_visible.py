@@ -20,6 +20,7 @@ from yuyutsava.config.limits import LIMITS
 from yuyutsava.core import agent_stack, tool_result
 from yuyutsava.discovery.tool_registry import ToolRegistry
 from yuyutsava.policy.builtin.retrieval_injection import RetrievalInjectionPolicy
+from yuyutsava.policy.types import ModelCall
 
 
 class _Injector:
@@ -39,8 +40,9 @@ class AFailingInjector(unittest.IsolatedAsyncioTestCase):
     async def test_is_logged_by_name_and_the_others_still_land(self) -> None:
         policy = RetrievalInjectionPolicy([_Injector("A"), _BrokenInjector(), _Injector("B")])
         with self.assertLogs("yuyutsava.policy.builtin.retrieval_injection", "WARNING") as logs:
-            blocks = await policy._blocks("hello")
-        self.assertEqual(blocks, ["A", "B"])
+            call = ModelCall(latest_human_text="hello")
+            await policy.revise_model_call(call)
+        self.assertEqual(call.appended, ["\n\nA\n\nB"])
         self.assertIn("_BrokenInjector failed", logs.output[0])
         self.assertIsNotNone(logs.records[0].exc_info)
 

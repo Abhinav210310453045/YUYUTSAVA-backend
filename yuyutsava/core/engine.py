@@ -42,7 +42,7 @@ from yuyutsava.async_subagents.host_lock import release_host_lock
 from yuyutsava.async_subagents.interrupt_patch_policy import AsyncTaskInterruptPatchPolicy
 from yuyutsava.config.execution import DockerSettings, LocalSettings
 from yuyutsava.config.search import SearchConfig
-from yuyutsava.context.compaction import YuyutsavaCompactionMiddleware
+from yuyutsava.context.compaction import SummarySinks, YuyutsavaCompactionMiddleware
 from yuyutsava.context.conversation_injector import ConversationInjector
 from yuyutsava.context.injector import MemoryInjector
 from yuyutsava.context.meter import ContextMeterPolicy, note_bound_tools
@@ -472,8 +472,11 @@ def _context_middleware(
             YuyutsavaCompactionMiddleware(
                 model=compaction_model or model,
                 settings=context_settings,
-                summary_store=summary_store,
-                memory_sink=memory_store,
+                sinks=SummarySinks(
+                    store=summary_store,
+                    memory=memory_store,
+                    on_evicted=transcript_index.left_view if transcript_index else None,
+                ),
                 role=role,
                 # A transcript store means the ctx_history* readers exist, so
                 # the summary may tell the model the evicted turns are still

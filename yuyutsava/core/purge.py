@@ -13,8 +13,8 @@ its ``ON DELETE CASCADE`` children never fired).
 What a purge removes for a thread (``session.id == thread_id``):
 
 * LangGraph ``checkpoints`` + ``writes`` (via the saver's ``adelete_thread``)
-* ``transcript_messages`` (+ ``transcript_chunks`` on PG)
-* ``artifacts`` (+ ``artifact_chunks`` on PG)
+* ``transcript_messages`` and ``transcript_chunks``
+* ``artifacts`` and ``artifact_chunks``
 * ``thread_summaries``
 * ``voice_messages`` + the on-disk ``blobs/voice/<thread_id>/`` clips
 * ``tasks`` + ``llm_usage`` (cost/audit — purged in full, by request)

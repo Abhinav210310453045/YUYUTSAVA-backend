@@ -38,6 +38,7 @@ from yuyutsava.memory.store import (
 )
 from yuyutsava.retrieval.pg import by_name_or_position
 from yuyutsava.retrieval.search import RowSearch
+from yuyutsava.retrieval.search_words import WriteWords
 from yuyutsava.retrieval.table import SearchTable
 from yuyutsava.retrieval.text import SqliteTextSearch
 from yuyutsava.retrieval.words import overlap
@@ -126,6 +127,10 @@ class UnifiedMemoryStore(MemoryStore):
             pool=pool,
             min_score=min_score,
         )
+
+    async def fill_words(self, write: WriteWords) -> int:
+        """Search words for one batch of memories saved without any."""
+        return await self._rows.fill_words(write)
 
     @property
     def supports_semantic_search(self) -> bool:

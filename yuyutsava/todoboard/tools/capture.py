@@ -31,6 +31,7 @@ def make_capture_tools(ctx: BoardContext) -> list[BaseTool]:
         note: str | None = None,
         tags: list[str] | None = None,
         status: str = "inbox",
+        search_words: str = "",
     ) -> str:
         """Add a card to the user's global TODO board.
 
@@ -38,8 +39,18 @@ def make_capture_tools(ctx: BoardContext) -> list[BaseTool]:
         ("add this as a TODO", "put it on my board"). ``title`` is a short
         renamable headline; put any detail/context into ``note``. ``status``
         is one of: inbox, active, done, archived (default inbox).
+        ``search_words``: with a ``note``, about 15 other words someone might
+        look for it with that are not in it: everyday synonyms, the broader
+        category, what it is for. Same language as the note.
         """
-        card = await ex.add_card(title, status=status, tags=tags, note=note, note_author=author)
+        card = await ex.add_card(
+            title,
+            status=status,
+            tags=tags,
+            note=note,
+            note_author=author,
+            note_search_words=search_words,
+        )
         return f"created TODO card {card.card_id}: {card.title!r} [{card.status}]"
 
     @tool
@@ -73,18 +84,16 @@ def make_capture_tools(ctx: BoardContext) -> list[BaseTool]:
     @tool
     @safe
     async def todo_recall(query: str, card_id: str | None = None, k: int = 6) -> str:
-        """Semantically search the notes on the user's TODO board — decisions,
-        ideas, findings written on cards. Use when the user refers to something
-        that may live on the board ("what did we decide about X?", "the plan on
-        my board"). Pass ``card_id`` to search one card only. Returns matching
-        note excerpts labeled with their card id — read the full card with
-        todo_get."""
+        """Search the notes on the user's TODO board — decisions, ideas,
+        findings written on cards. Use when the user refers to something that may
+        live on the board ("what did we decide about X?", "the plan on my
+        board"). Put several words in ``query``: the subject, plus synonyms and
+        related words the note may use instead. Pass ``card_id`` to search one
+        card only. Returns matching note excerpts labeled with their card id —
+        read the full card with todo_get."""
         hits = await ex.search_notes(query, k=k, card_id=card_id)
         if not hits:
-            return (
-                "no board notes matched (semantic recall may be unavailable "
-                "on this deployment — try todo_list / todo_get)"
-            )
+            return "no board notes matched — try other words, or todo_list / todo_get"
         lines = []
         for h in hits:
             card = h.payload.get("card_id", "?")

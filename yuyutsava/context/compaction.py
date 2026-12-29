@@ -33,7 +33,8 @@ models don't reliably ship.
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
+from dataclasses import dataclass
 from typing import Any
 
 from langchain.agents.middleware import SummarizationMiddleware
@@ -167,6 +168,18 @@ def thinking_reported(messages: list[AnyMessage]) -> int:
     return thinking_count(reply)[0] if reply is not None else 0
 
 
+@dataclass(frozen=True)
+class SummarySinks:
+    """Who is given a summary once it has replaced the older messages."""
+
+    #: Keeps it, so a resumed thread starts from it.
+    store: ThreadSummaryStore | None = None
+    #: A memory store (async ``add``), so other threads can recall it.
+    memory: Any | None = None
+    #: Told the thread and the ids of the messages it still shows.
+    on_evicted: Callable[[str, Collection[str]], None] | None = None
+
+
 class YuyutsavaCompactionMiddleware(SummarizationMiddleware):
     """SummarizationMiddleware + pinning, persistence, and resume injection."""
 
@@ -175,8 +188,7 @@ class YuyutsavaCompactionMiddleware(SummarizationMiddleware):
         *,
         model: BaseChatModel,
         settings: ContextSettings,
-        summary_store: ThreadSummaryStore | None = None,
-        memory_sink: Any | None = None,  # duck-typed MemoryStore (async .add)
+        sinks: SummarySinks = SummarySinks(),
         role: str = "agent",
         history_readback: bool = False,
         active: Callable[[str], Any | None] | None = None,
@@ -193,8 +205,9 @@ class YuyutsavaCompactionMiddleware(SummarizationMiddleware):
         count = self.token_counter
         self.token_counter = lambda messages: count(without_thinking(messages))
         self._settings = settings
-        self._summary_store = summary_store
-        self._memory = memory_sink
+        self._summary_store = sinks.store
+        self._memory = sinks.memory
+        self._on_evicted = sinks.on_evicted
         self._role = role
         # True when a transcript store is wired, i.e. the ctx_history* tools
         # exist for this agent. Everything that promises the model a read-back
@@ -260,6 +273,8 @@ class YuyutsavaCompactionMiddleware(SummarizationMiddleware):
         # path that actually rewrites state — not where the trigger is tested.
         note_compaction(thread_id)
         await self._persist_summary(summary)
+        if self._on_evicted is not None:
+            self._on_evicted(thread_id, [str(m.id) for m in (*pinned, *preserved)])
 
         return {
             "messages": [

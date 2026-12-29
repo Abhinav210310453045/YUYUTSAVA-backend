@@ -86,7 +86,9 @@ class PurgeDerivation(unittest.TestCase):
             set(purge_tables(Backend.SQLITE)),
             {
                 ("transcript_messages", "thread_id"),
+                ("transcript_chunks", "thread_id"),
                 ("artifacts", "thread_id"),
+                ("artifact_chunks", "thread_id"),
                 ("thread_summaries", "thread_id"),
                 ("voice_messages", "thread_id"),
                 ("tasks", "thread_id"),

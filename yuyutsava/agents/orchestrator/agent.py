@@ -102,7 +102,7 @@ class OrchestratorDeps:
     summary_store: SummaryStore | None = None
     memory_store: MemoryStore | None = None
     transcript_store: TranscriptStore | None = None
-    # context.transcript_index.PgTranscriptIndex — when set, the master gets
+    # context.transcript_index.TranscriptIndex — when set, the master gets
     # a per-turn ConversationInjector (recall of its own swept turns).
     transcript_index: ConversationIndex | None = None
     context_settings: ContextTuning | None = None

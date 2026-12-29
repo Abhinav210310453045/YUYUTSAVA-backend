@@ -43,9 +43,12 @@ class ContextSettings:
     # body is fetched on demand via ctx_fetch_artifact/ctx_grep_artifact/ctx_recall.
     always_offload_prefixes: tuple[str, ...] = ("ws_",)
 
-    # Index offloaded artifacts into the pgvector artifact_chunks table so the
-    # agent can ctx_recall relevant slices. Postgres-only; a no-op on SQLite.
+    # Index offloaded artifacts so the agent can ctx_recall relevant slices.
     semantic_recall: bool = True
+
+    # Ask a small model for search words for what was saved without any
+    # (retrieval/search_words.py). Nothing to do where embeddings are used.
+    search_words: bool = True
 
     # Leading Human/System messages never summarized away (the task).
     pin_first_messages: int = 2
@@ -84,6 +87,9 @@ class ContextSettings:
             always_offload_prefixes=_csv("YUYUTSAVA_CONTEXT_ALWAYS_OFFLOAD_PREFIXES", ("ws_",)),
             semantic_recall=env_flag(
                 "YUYUTSAVA_CONTEXT_SEMANTIC_RECALL", role, True, true=("1", "true", "yes", "on")
+            ),
+            search_words=env_flag(
+                "YUYUTSAVA_SEARCH_WORDS", role, True, true=("1", "true", "yes", "on")
             ),
             pin_first_messages=env_int("YUYUTSAVA_CONTEXT_PIN_FIRST_MESSAGES", role, 2),
             summarizer_input_tokens=env_int(

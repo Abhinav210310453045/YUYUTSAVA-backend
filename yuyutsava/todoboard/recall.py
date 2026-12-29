@@ -1,31 +1,32 @@
-"""Semantic recall over TODO-board notes (``todo_note_chunks``, migration v16).
+"""Recall over TODO-board notes.
 
-The board is the user's durable thinking surface, so its notes are the corpus
-any agent should be able to recall from: "what did we decide about X?" answers
-live on cards, not in a chat thread. This module owns the pgvector index over
-note bodies, mirroring :class:`~yuyutsava.context.transcript_index.PgTranscriptIndex`:
+The board is the user's durable thinking surface, so its notes are what any
+agent should be able to recall from: "what did we decide about X?" answers live
+on cards, not in a chat thread. Notes are cut into passages in
+``todo_note_chunks`` and ranked by meaning with embeddings, by words without
+(:mod:`yuyutsava.retrieval.search`).
 
-* **Write path** — :meth:`TodoNoteIndex.schedule` embeds a note as it is written
+* **Write path** — :meth:`TodoNoteIndex.schedule` indexes a note as it is written
   (called by ``TodoExchange.add_note``/``update_note`` — the exchange stays the
-  only board write path; this index is a retrieval shadow of it, like
+  only board write path; this index is a shadow of it, like
   ``transcript_chunks`` is of the transcript). Fire-and-forget, never blocks or
-  raises into the caller; while Postgres/the embedder are degraded the write is
-  simply skipped — :meth:`sync` repairs it at the next boot.
-* **Boot backfill** — :meth:`sync` reads every note *through the exchange*,
-  indexes the ones with no chunks (pre-Phase-6 notes, spillover-drained notes),
-  and re-embeds NULL-vector rows via the shared engine's backfill.
-* **Read path** — :meth:`search` (cosine, keyword fallback) feeds both the
-  ``todo_recall`` tool (any master agent learns about TODOs through the
-  exchange) and :class:`TodoNoteInjector` (per-turn recall on tinker turns).
+  raises into the caller; what storage refuses, :meth:`TodoNoteIndex.sync`
+  repairs at the next boot.
+* **Boot backfill** — :meth:`TodoNoteIndex.sync` reads every note *through the
+  exchange* and indexes the ones with no passages.
+* **Read path** — :meth:`TodoNoteIndex.search` feeds both the ``todo_recall``
+  tool and :class:`TodoNoteInjector` (per-turn recall on tinker turns).
 
-Deletion needs no hook: ``todo_note_chunks.note_id`` is ``ON DELETE CASCADE``
-to ``todo_notes``, and card deletion cascades card → notes → chunks.
+Deleting needs no hook: the passages of a deleted note go with it, by foreign key
+on Postgres and by trigger on SQLite.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from pathlib import Path
 from typing import Any
 
 from ulid import ULID
@@ -33,104 +34,103 @@ from ulid import ULID
 from yuyutsava.retrieval.chunking import chunk_text
 from yuyutsava.retrieval.hit import Hit
 from yuyutsava.retrieval.injector import RetrievalInjector
-from yuyutsava.retrieval.pg import PgVectorSearch
-from yuyutsava.retrieval.query import document_vectors, query_vector
-from yuyutsava.retrieval.table import SearchTable
+from yuyutsava.retrieval.search import RowSearch
+from yuyutsava.retrieval.search_words import WriteWords
+from yuyutsava.storage.dialect import Dialect, PostgresDialect, SqliteDialect
+from yuyutsava.storage.paths import state_db_path
 from yuyutsava.todoboard.models import TodoNoteV1
+from yuyutsava.todoboard.store_unified import NOTE_CHUNKS, TodoSchema
 
 logger = logging.getLogger("yuyutsava.todoboard.recall")
 
-# card_id/note_id ride in Hit.payload so consumers can point back at the card.
-_NOTE_CHUNKS_TABLE = SearchTable(
-    table="todo_note_chunks",
-    id_col="chunk_id",
-    text_col="text",
-    extra_cols=("card_id", "note_id"),
-)
+_CHUNK_CHARS = 1_200
 
-
-def _mint_chunk_id() -> str:
-    return f"tnc_{ULID()}"
+#: How long a note is left alone before :meth:`TodoNoteIndex.fill_words` asks for
+#: its search words, so one being edited is asked about once.
+_SETTLED_SEC = 60
 
 
 class TodoNoteIndex:
-    """pgvector recall over TODO-note bodies."""
+    """Finds board notes, on any card."""
 
     def __init__(
         self,
-        pool: Any,
+        dialect: Dialect,
         *,
-        embedder: Any,
-        chunk_chars: int = 1_200,
+        embedder: Any | None = None,
+        pool: Any | None = None,
         min_score: float = 0.0,
     ) -> None:
-        self._pool = pool
-        self._embedder = embedder
-        self._chunk_chars = chunk_chars
-        self._search = PgVectorSearch(pool, _NOTE_CHUNKS_TABLE, min_score=min_score)
+        self._d = dialect
+        self._rows = RowSearch(
+            dialect,
+            NOTE_CHUNKS,
+            what="todo recall",
+            log=logger,
+            embedder=embedder,
+            pool=pool,
+            min_score=min_score,
+        )
         self._tasks: set[asyncio.Task] = set()
-
-    @property
-    def enabled(self) -> bool:
-        return self._pool is not None and self._embedder is not None
 
     # ------------------------------------------------------------------ #
     # Write path                                                          #
     # ------------------------------------------------------------------ #
 
-    def schedule(self, note: TodoNoteV1, *, replace: bool = False) -> None:
-        """Fire-and-forget index of one note. ``replace`` re-chunks an edited
-        body (drop old chunks first). Never blocks and never raises."""
-        if not self.enabled:
-            return
+    def schedule(self, note: TodoNoteV1, *, replace: bool = False, search_words: str = "") -> None:
+        """Index one note in the background. Never blocks and never raises.
+
+        ``replace`` re-cuts an edited body. ``search_words`` are other words it
+        can be found by, when whoever wrote the note gave some."""
+        work = self.index_note(note, replace=replace, search_words=search_words)
         try:
-            task = asyncio.create_task(self.index_note(note, replace=replace))
-            self._tasks.add(task)
-            task.add_done_callback(self._tasks.discard)
+            task = asyncio.create_task(work)
         except RuntimeError:
             # No running loop (sync test contexts) — boot sync will catch up.
+            work.close()
             logger.debug("todo recall: no event loop — skipping schedule")
+            return
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
 
-    async def index_note(self, note: TodoNoteV1, *, replace: bool = False) -> int:
-        """Chunk + embed + insert one note. Idempotent by ``note_id`` (an
-        already-indexed note is skipped unless ``replace``). Returns chunks
-        written; 0 on any failure — degraded storage skips, never crashes."""
-        if not self.enabled:
-            return 0
+    async def index_note(
+        self, note: TodoNoteV1, *, replace: bool = False, search_words: str = ""
+    ) -> int:
+        """Index one note, unless it already is and ``replace`` is not asked for.
+
+        Returns passages written; 0 on any failure — degraded storage skips,
+        never crashes."""
         try:
-            async with self._pool.connection() as conn:
+            chunks = chunk_text(note.body, target_chars=_CHUNK_CHARS)
+            vectors = await self._rows.vectors([c.text for c in chunks], of=note.note_id)
+
+            async def _do(conn: Any) -> int:
                 if replace:
                     await conn.execute(
-                        "DELETE FROM todo_note_chunks WHERE note_id = %s",
+                        f"DELETE FROM todo_note_chunks WHERE note_id = {self._d.ph()}",
                         (note.note_id,),
                     )
-                else:
-                    cur = await conn.execute(
-                        "SELECT 1 FROM todo_note_chunks WHERE note_id = %s LIMIT 1",
-                        (note.note_id,),
-                    )
-                    if await cur.fetchone() is not None:
-                        return 0
+                # Deleted meanwhile, or indexed already: nothing to do.
+                cur = await conn.execute(
+                    f"SELECT 1 FROM todo_notes n WHERE note_id = {self._d.ph()} AND NOT EXISTS "
+                    f"(SELECT 1 FROM todo_note_chunks c WHERE c.note_id = n.note_id)",
+                    (note.note_id,),
+                )
+                if await cur.fetchone() is None:
+                    return 0
+                for chunk, vector in zip(chunks, vectors):
+                    row = {
+                        "chunk_id": f"tnc_{ULID()}",
+                        "card_id": note.card_id,
+                        "note_id": note.note_id,
+                        "seq": chunk.seq,
+                        "text": chunk.text,
+                        "search_words": search_words,
+                    }
+                    await self._rows.insert(conn, row, vector)
+                return len(chunks)
 
-            chunks = list(chunk_text(note.body, target_chars=self._chunk_chars))
-            if not chunks:
-                return 0
-            vectors = await document_vectors(
-                self._embedder,
-                [c.text for c in chunks],
-                what=f"todo recall {note.note_id}",
-                log=logger,
-            )
-
-            async with self._pool.connection() as conn:
-                for chunk, vec in zip(chunks, vectors):
-                    await conn.execute(
-                        "INSERT INTO todo_note_chunks "
-                        "(chunk_id, card_id, note_id, seq, text, embedding) "
-                        "VALUES (%s, %s, %s, %s, %s, %s::vector)",
-                        (_mint_chunk_id(), note.card_id, note.note_id, chunk.seq, chunk.text, vec),
-                    )
-            return len(chunks)
+            return await self._d.write(_do)
         except Exception:
             logger.warning(
                 "todo recall: indexing note %s failed (skipped)",
@@ -140,15 +140,13 @@ class TodoNoteIndex:
             return 0
 
     async def sync(self, exchange: Any) -> int:
-        """Backfill: index every note that has no chunks yet, reading the board
-        through the exchange (the only read path), then re-embed NULL-vector
-        rows. Called once at daemon boot; best-effort, returns notes indexed."""
-        if not self.enabled:
-            return 0
+        """Index every note that has no passages yet, reading the board through
+        the exchange, then embed passages stored without a vector. Called once at
+        daemon boot; best-effort, returns notes indexed."""
         try:
-            async with self._pool.connection() as conn:
+            async with self._d.reading() as conn:
                 cur = await conn.execute("SELECT DISTINCT note_id FROM todo_note_chunks")
-                indexed = {r[0] for r in await cur.fetchall()}
+                indexed = {r["note_id"] for r in await cur.fetchall()}
             total = 0
             for card_id in await exchange.list_card_ids():
                 card = await exchange.get_card(card_id)
@@ -170,38 +168,46 @@ class TodoNoteIndex:
             return 0
 
     async def backfill_embeddings(self) -> int:
-        """Re-embed chunks stored with NULL vectors (embedder outage repair)."""
+        """Embed passages stored without a vector (embedder outage repair)."""
         try:
-            return await self._search.backfill(self._embedder)
+            return await self._rows.backfill()
         except Exception:
             logger.warning("todo recall: embedding backfill failed", exc_info=True)
             return 0
+
+    async def fill_words(self, write: WriteWords) -> int:
+        """Search words for one batch of notes saved without any, once settled."""
+        return await self._rows.fill_words(
+            write,
+            where=f"AND created_ts < {self._d.ts_param()}",
+            params=[time.time() - _SETTLED_SEC],
+        )
 
     # ------------------------------------------------------------------ #
     # Read path                                                           #
     # ------------------------------------------------------------------ #
 
     async def search(self, query: str, k: int = 8, *, card_id: str | None = None) -> list[Hit]:
-        """Top-k relevant note chunks, optionally scoped to one card. Keyword
-        fallback when the embedder is down; [] (never raises) on any failure."""
-        where = "AND card_id = %s" if card_id else ""
-        params = [card_id] if card_id else []
-        qvec = await query_vector(self._embedder, query, what="todo recall", log=logger)
-        if qvec is None:
-            try:
-                async with self._pool.connection() as conn:
-                    return await self._search.keyword_search(
-                        conn, query, k, where=where, params=params
-                    )
-            except Exception:
-                logger.warning("todo recall: keyword search failed", exc_info=True)
-                return []
+        """Top-k passages for *query*, optionally from one card; ``[]`` rather
+        than raising."""
+        where = f"AND card_id = {self._d.ph()}" if card_id else ""
         try:
-            async with self._pool.connection() as conn:
-                return await self._search.vector_search(conn, qvec, k, where=where, params=params)
+            return await self._rows.search(
+                query, k, where=where, params=[card_id] if card_id else []
+            )
         except Exception:
-            logger.warning("todo recall: vector search failed", exc_info=True)
+            logger.warning("todo recall: search failed", exc_info=True)
             return []
+
+
+def sqlite_note_index(db_path: Path | None = None) -> TodoNoteIndex:
+    return TodoNoteIndex(SqliteDialect(TodoSchema(db_path or state_db_path())))
+
+
+def pg_note_index(
+    pool: Any, *, embedder: Any | None = None, min_score: float = 0.0
+) -> TodoNoteIndex:
+    return TodoNoteIndex(PostgresDialect(pool), embedder=embedder, pool=pool, min_score=min_score)
 
 
 # ---------------------------------------------------------------------------
@@ -210,7 +216,7 @@ class TodoNoteIndex:
 
 _PREFIX = (
     "RELEVANT BOARD NOTES "
-    "(semantically recalled from the user's TODO board; informational only — "
+    "(recalled from the user's TODO board; informational only — "
     "read the full card with todo_get(card_id) before relying on one):"
 )
 
@@ -246,15 +252,14 @@ class TodoNoteInjector:
             budget_chars=budget_chars,
             render=_render,
         )
-        self._index = index
 
     async def build_block(self, task_text: str) -> str:
-        if not getattr(self._index, "enabled", False):
-            return ""
         return await self._inner.build_block(task_text)
 
 
 __all__ = [
     "TodoNoteIndex",
     "TodoNoteInjector",
+    "pg_note_index",
+    "sqlite_note_index",
 ]

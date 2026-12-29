@@ -47,8 +47,8 @@ class BoardCore:
 
     def __init__(self, store: TodoStore, note_index: Any | None = None) -> None:
         self.store = store
-        #: ``TodoNoteIndex`` for semantic recall and embed-on-write; ``None``
-        #: where there is none (SQLite-only), and every hook no-ops.
+        #: ``TodoNoteIndex``: recalls notes, and is told of each one written.
+        #: ``None`` leaves the board without recall, and every hook no-ops.
         self.note_index = note_index
 
     async def guard(self, coro, action: str):

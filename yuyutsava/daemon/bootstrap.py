@@ -62,6 +62,7 @@ from yuyutsava.daemon.conversation_manager import ConversationManager
 from yuyutsava.daemon.log_bridge import LogBridge
 from yuyutsava.daemon.orchestrator_loop import LoopServices, OrchestratorLoop
 from yuyutsava.daemon.resources import AdmissionController, ResourceMonitor, ResourceSettings
+from yuyutsava.daemon.search_words_loop import SearchWordsLoop
 from yuyutsava.daemon.task_submission import TaskSubmissionService
 from yuyutsava.daemon.terminal_channel import TerminalChannel
 from yuyutsava.daemon.triage_loop import OrchestratorTask, TriageLoop
@@ -99,6 +100,7 @@ from yuyutsava.ports.channels import ChannelEvent, TimelinePayload
 from yuyutsava.ports.models import TaskModelSource
 from yuyutsava.prefs.injector import PrefsInjector
 from yuyutsava.prefs.runtime import RuntimeSettings
+from yuyutsava.retrieval.search_words import SearchWordsWriter
 from yuyutsava.skills.registry import SkillRegistry
 from yuyutsava.skills.store import SkillIndexer
 from yuyutsava.storage.backend import StorageSettings
@@ -121,7 +123,6 @@ from yuyutsava.storage.sweeper import BlobSweepTarget, SweeperConfig, UnifiedSwe
 from yuyutsava.storage.task_registry import TaskRegistry
 from yuyutsava.storage.usage import UsageStore
 from yuyutsava.todoboard.exchange import TodoExchange
-from yuyutsava.todoboard.recall import TodoNoteIndex
 
 logger = logging.getLogger("yuyutsava.daemon.bootstrap")
 
@@ -211,7 +212,7 @@ class DaemonSubsystems:
 
     # storage backend (postgres mode) + context controller. ``pg_pool`` and
     # ``embedder`` are owned here for teardown; the stores are borrowed by
-    # OrchestratorDeps / the sweeper. All None/sqlite in zero-config mode.
+    # OrchestratorDeps / the sweeper. The first two are None on SQLite.
     pg_pool: object | None
     storage_health: object | None
     artifact_store: object
@@ -224,6 +225,7 @@ class DaemonSubsystems:
     task_queue: asyncio.Queue[OrchestratorTask]
     triage_loop: TriageLoop
     orch_loop: OrchestratorLoop
+    search_words_loop: SearchWordsLoop
 
     # task gateway. Both are borrowed by the web app; the
     # registry's stores ride the same backends torn down above (pg_pool /
@@ -426,11 +428,9 @@ async def build_storage(opts: DaemonOptions) -> StorageSubsystem:
     """Open the backend, run migrations, and construct every domain store."""
     storage, pg_pool, storage_fallback_reason = await _open_backend()
 
-    # ── embedder (shared by memory, skills, and the artifact recall index) --
-    # Built before the stores, so the Postgres artifact store can opt into the
-    # semantic index when Postgres + an embedder are live. One embedder per
-    # process; memory and skills reuse this same instance.
-    mem_settings = MemorySettings.from_env(default_enabled=pg_pool is not None)
+    # ── embedder (shared by every recall store) -----------------------------
+    # Only Postgres stores vectors. Without one, recall ranks by words.
+    mem_settings = MemorySettings.from_env(default_enabled=True)
     embedder: Embedder | None = Embedder(mem_settings) if pg_pool is not None else None
     _semantic_recall = ContextSettings.from_env().semantic_recall
 
@@ -455,8 +455,8 @@ async def build_storage(opts: DaemonOptions) -> StorageSubsystem:
 
     task_registry = TaskRegistry(stores.tasks())
     usage_store: UsageStore = stores.usage()
-    # Semantic memory, default-on when Postgres is live. The orchestrator
-    # recalls it per turn (RetrievalInjectionPolicy), not at build time.
+    # Long-term memory, on by default. The orchestrator recalls it per turn
+    # (RetrievalInjectionPolicy), not at build time.
     memory_store: MemoryStore | None = stores.memory(mem_settings)
 
     # ── events DB: Postgres-primary + SQLite spillover buffer --------------
@@ -474,15 +474,9 @@ async def build_storage(opts: DaemonOptions) -> StorageSubsystem:
     visual_store = stores.visuals()
     feedback_store = stores.feedback()
 
-    # The board: the factory's todo store (routed with SQLite spillover on
-    # Postgres) and, on Postgres with an embedder, the note index — built
-    # together so the exchange's embed-on-write hooks have it from the start.
-    # build_retrieval boot-syncs the index.
-    note_index = (
-        TodoNoteIndex(pg_pool, embedder=embedder, min_score=mem_settings.min_score)
-        if pg_pool is not None and embedder is not None
-        else None
-    )
+    # The board and its note index, built together so the exchange's
+    # index-on-write hooks have it from the start. build_retrieval boot-syncs it.
+    note_index = stores.note_index(min_score=mem_settings.min_score)
     board = TodoExchange(stores.todos(), note_index=note_index)
 
     return StorageSubsystem(
@@ -657,19 +651,11 @@ async def build_retention(
 
 @dataclass(frozen=True)
 class RetrievalSubsystem:
-    """Semantic recall: the skills index and the TODO-board note index.
-
-    The note index is built inside
-    ``if pg_pool is not None and embedder is not None``, a **Postgres-only**
-    branch — the kind where finding Y's ``NameError`` hid. As its own builder
-    it is directly testable on a live Postgres, which ``build_daemon`` (it
-    starts servers and never returns) is not.
-    """
+    """What recall searches: the skills index and the TODO-board note index."""
 
     skill_registry: SkillRegistry
     skill_store: object
-    #: ``TodoNoteIndex`` on Postgres+embedder; ``None`` otherwise, which leaves
-    #: the exchange's embed-on-write hooks no-oping.
+    #: The board's ``TodoNoteIndex``; ``None`` when the board came without one.
     note_index: object | None
 
 
@@ -679,17 +665,14 @@ async def build_retrieval(
     workspace: Path,
     stores: StoreFactory,
     mem_settings: object,
-    pg_pool: PgPool | None,
-    embedder: Embedder | None,
     board: TodoExchange,
 ) -> RetrievalSubsystem:
-    """Build the skills index and (on Postgres) the TODO-note recall index.
+    """Build the skills index and catch up the TODO-note recall index.
 
     Both boot-sync against existing on-disk/DB content so a skill or note
     written in a prior session is retrievable now. Sync failures are logged and
     swallowed — a cold index degrades recall, it does not stop the daemon.
     """
-    note_index: object | None = None
     # ── skills registry ---------------------------------------------------
     # Workspace scope = <ws>/.yuyutsava/skills; without it the registry fell
     # back to the process cwd and the daemon never scanned workspace skills.
@@ -702,9 +685,8 @@ async def build_retrieval(
         len([s for s in skill_registry.scan() if s.scope == "bundled"]),
     )
 
-    # Semantic skill index — shares the memory embedder. pgvector when live,
-    # else the SQLite keyword twin. Caught up to on-disk skills at boot so a
-    # skill saved in a prior session is retrievable now.
+    # Caught up to on-disk skills at boot so a skill saved in a prior session is
+    # retrievable now.
     skill_store: object = stores.skills(mem_settings)
     try:
         await SkillIndexer.sync(skill_registry, skill_store)
@@ -713,16 +695,13 @@ async def build_retrieval(
     # (Skill recall for the orchestrator master likewise rides the per-turn
     # middleware inside build_orchestrator, scoped agent="orchestrator".)
 
-    # ── TODO-board note recall (pgvector, migration v16) --------------------
+    # ── TODO-board note recall ----------------------------------------------
     # The board carries its index (built with it in build_storage); the boot
-    # sync backfills notes written before the feature (or while degraded — a
-    # spillover-drained note has no chunks until this catches it). SQLite-only
-    # deployments have none, and every hook no-ops.
+    # sync catches notes it has not seen, such as ones written while degraded.
     note_index = board.note_index
     if note_index is not None:
         try:
             await note_index.sync(board)
-            logger.info("  todo notes: pgvector recall enabled (todo_recall)")
         except Exception:
             logger.warning("todo notes: boot index sync failed", exc_info=True)
 
@@ -1437,8 +1416,6 @@ async def build_boot_state(opts: DaemonOptions) -> BootState:
         home=home,
         stores=st.stores,
         mem_settings=st.mem_settings,
-        pg_pool=st.pg_pool,
-        embedder=st.embedder,
         board=st.board,
     )
     wire_spillover_recovery(
@@ -1515,6 +1492,7 @@ class LoopSubsystem:
     task_submission: TaskSubmissionService
     triage_loop: TriageLoop
     orch_loop: OrchestratorLoop
+    search_words_loop: SearchWordsLoop
     #: The per-thread turn gate, shared by conversation turns and the
     #: orchestrator's wake-ups on a conversation's thread.
     turns: TurnRegistry
@@ -1573,12 +1551,11 @@ def build_loops(boot: BootState) -> LoopSubsystem:
         runtime_settings=pol.runtime_settings,
     )
 
-    # Transcript RAG for the orchestrator master (Postgres only): the same
-    # per-turn ConversationInjector recall the chat/tinker masters get, so a
-    # resumed orchestrator thread remembers its own swept turns. Same selection
-    # the CLI and tinker stacks use — the two-condition guard lives in
-    # StoreFactory, not in three call sites.
-    orch_transcript_index = st.stores.transcript_index()
+    # The orchestrator recalls its own thread's earlier turns, like the chat and
+    # tinker masters, so a resumed thread remembers what was swept.
+    words = SearchWordsWriter(models.compaction) if models.context_settings.search_words else None
+    orch_transcript_index = st.stores.transcript_index(words=words)
+    wordless = [st.board.note_index, orch_transcript_index, st.memory_store]
     orch_deps = OrchestratorDeps(
         subagents=subs.sync,
         subagent_model=models.subagent,
@@ -1623,7 +1600,11 @@ def build_loops(boot: BootState) -> LoopSubsystem:
         ),
     )
     return LoopSubsystem(
-        task_submission=task_submission, triage_loop=triage_loop, orch_loop=orch_loop, turns=turns
+        task_submission=task_submission,
+        triage_loop=triage_loop,
+        orch_loop=orch_loop,
+        search_words_loop=SearchWordsLoop(words, [s for s in wordless if s is not None]),
+        turns=turns,
     )
 
 
@@ -1858,6 +1839,7 @@ async def build_daemon(opts: DaemonOptions) -> DaemonSubsystems:
         task_queue=boot.task_queue,
         triage_loop=loops.triage_loop,
         orch_loop=loops.orch_loop,
+        search_words_loop=loops.search_words_loop,
         task_registry=st.task_registry,
         task_submission=loops.task_submission,
         decision_service=plugins.decision_service,

@@ -221,8 +221,9 @@ Missing capability: stdlib → curl → scoped install (pip --target / npm --sav
 ## TODO BOARD
 todo_add / todo_list / todo_get / todo_recall manage the user's TODO board.
 When the user asks to remember/track/plan something for later, capture it with
-todo_add (don't just say you will). todo_recall(query) searches board notes
-semantically — check it before re-deriving anything the user already decided.
+todo_add (don't just say you will). todo_recall(query) searches board notes:
+put the subject and a few related words in it, and check it before re-deriving
+anything the user already decided.
 
 ## OFFLOADED TOOL RESULTS
 A tool result of the form {{"offloaded": true, "artifact_id": "art_…", "head": …}}

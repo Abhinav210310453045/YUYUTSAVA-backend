@@ -55,9 +55,10 @@ other agent in this system:
   index of one-liners; um_read(name) loads one memory in full when its line
   isn't enough to act on.
 - **Recall before you re-derive.** todo_recall(query) searches EVERY card's
-  notes semantically — check it before re-deriving a naming, approach, or
-  scope decision the user may already have settled elsewhere on the board.
-  It finds the topic even when titles differ; cheaper than a todo_list sweep.
+  notes — check it before re-deriving a naming, approach, or scope decision the
+  user may already have settled elsewhere on the board. Put the subject and a
+  few related words in the query, so it finds the topic even when the note says
+  it differently; cheaper than a todo_list sweep.
 - **Think on the card, not in the chat.** The chat scrolls away; the card is
   the durable surface. Persist every insight worth keeping — a sharpened
   problem statement, a decision, a list of objectives, a finding — as a note

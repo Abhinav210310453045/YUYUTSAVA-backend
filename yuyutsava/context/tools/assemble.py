@@ -25,11 +25,10 @@ def make_context_tools(
     """
     tools: list[BaseTool] = [*make_artifacts_tools(store), *make_compaction_tools()]
     # The read-back path for turns compaction has evicted. Offered whenever a
-    # transcript store exists (both backends have one; only the semantic
-    # *index* is Postgres-only, and these tools need just the rows).
+    # transcript store exists; these tools need just the rows, not the index.
     if transcript_store is not None:
         tools.extend(make_history_tools(transcript_store))
-    # Semantic recall needs an index the SQLite backend does not maintain.
+    # Recall can be switched off (YUYUTSAVA_CONTEXT_SEMANTIC_RECALL).
     if getattr(store, "supports_recall", False):
         tools.extend(make_recall_tools(store))
     return tools

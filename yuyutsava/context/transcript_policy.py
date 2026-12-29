@@ -10,7 +10,7 @@ Writes are bounded to genuinely-new messages by an in-process seen-set; the stor
 dedups across processes as well, so a restart cannot double-record.
 
 Nothing here fails a turn: a store error is logged and swallowed, and the
-optional semantic index is fire-and-forget so indexing never adds latency.
+optional recall index is fire-and-forget so indexing never adds latency.
 """
 
 from __future__ import annotations
@@ -33,8 +33,8 @@ class TranscriptRecorderPolicy(Policy):
     def __init__(self, store: TranscriptStore, *, index: Any | None = None) -> None:
         super().__init__()
         self._store = store
-        # Optional semantic index (PgTranscriptIndex): each newly-recorded turn is
-        # also embedded so a resumed session can recall it after checkpoint sweep.
+        # Optional recall index (TranscriptIndex): each newly-recorded turn is also
+        # indexed so a resumed session can recall it after checkpoint sweep.
         self._index = index
         # thread_id -> message_ids already persisted this process. Bounds DB
         # writes to genuinely-new messages; the store dedups across processes.
@@ -69,7 +69,7 @@ class TranscriptRecorderPolicy(Policy):
             try:
                 self._index.index_messages(turn.thread_id, fresh)
             except Exception:
-                logger.debug("transcript: semantic index enqueue failed", exc_info=True)
+                logger.debug("transcript: index enqueue failed", exc_info=True)
 
 
 __all__ = ["TranscriptRecorderPolicy"]

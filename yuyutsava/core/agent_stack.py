@@ -299,8 +299,7 @@ async def build_agent_stack(
                 compaction_model=stores.compaction_model,
                 model_chooser=ModelChooser(models, wiring.sessions),
                 skill_store=skill_store,
-                # Per-conversation transcript recall (Postgres only); None on the
-                # SQLite fallback, which the middleware treats as a no-op.
+                # Recall of this conversation's own earlier turns.
                 transcript_index=stores.context.transcript_index,
                 mcp_tools=(mcp_manager.tools_for("cli") if mcp_manager is not None else None),
                 mcp_connectors=(
@@ -336,8 +335,7 @@ async def build_agent_stack(
     # one) to the bundle so teardown closes them.
     bundle.pg_pool = pg_pool
     bundle.embedder = embedder
-    if stores.context.transcript_index is not None:
-        bundle.background_writers.append(stores.context.transcript_index)
+    bundle.background_writers.append(stores.context.transcript_index)
     bundle.mcp_manager = owned_mcp
     # Not owned (nothing to close) — exposed so the front can report what the
     # turn cost, reading the same rows the graph just wrote.

@@ -21,6 +21,7 @@ from yuyutsava.core import engine
 from yuyutsava.core.stores import StoreFactory, standalone_board
 from yuyutsava.storage.backend import StorageSettings
 from yuyutsava.todoboard.exchange import TodoExchange
+from yuyutsava.todoboard.recall import TodoNoteIndex
 
 
 class AMasterNeedsItsBoard(unittest.TestCase):
@@ -42,16 +43,16 @@ class AMasterNeedsItsBoard(unittest.TestCase):
 
 
 class AStandaloneStackBuildsItsOwn(unittest.TestCase):
-    def test_on_sqlite_it_is_the_factorys_store_and_no_index(self) -> None:
+    def test_on_sqlite_it_is_the_factorys_store_with_its_note_index(self) -> None:
         with (
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.dict(os.environ, {"YUYUTSAVA_HOME": tmp}),
         ):
             factory = StoreFactory(StorageSettings(backend="sqlite"))
-            stores = SimpleNamespace(pg_pool=None, embedder=None, factory=factory)
+            stores = SimpleNamespace(factory=factory)
             board = standalone_board(stores)  # type: ignore[arg-type]
         self.assertIsInstance(board, TodoExchange)
-        self.assertIsNone(board.note_index)
+        self.assertIsInstance(board.note_index, TodoNoteIndex)
 
 
 if __name__ == "__main__":

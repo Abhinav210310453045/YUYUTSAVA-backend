@@ -34,7 +34,9 @@ class NoteService:
         author: str = "user",
         objective_id: str | None = None,
         phase: str | None = None,
+        search_words: str = "",
     ) -> TodoNoteV1:
+        """*search_words*: other words the note can be found by, never shown."""
         body = validate.body(body)
         validate.author(author)
         if phase is not None:
@@ -58,7 +60,7 @@ class NoteService:
         )
         if not await self._core.guard(self._core.store.add_note(note), "add note"):
             raise TodoNotFoundError(f"no TODO card with id {card_id!r}")
-        self._schedule_index(note)
+        self._schedule_index(note, search_words=search_words)
         if objective_id is not None:
             await self._core.emit(
                 card_id,
@@ -118,16 +120,15 @@ class NoteService:
         return note
 
     async def search(self, query: str, *, k: int = 8, card_id: str | None = None) -> list:
-        """Semantic recall over note bodies (``todo_note_chunks``), optionally
-        scoped to one card. Returns retrieval ``Hit``s whose payload carries
-        ``card_id``/``note_id``. Empty when no index is wired (SQLite-only
-        deployments) — recall is an enhancement, never a dependency."""
+        """Notes matching *query*, on every card or on one. Returns retrieval
+        ``Hit``s whose payload carries ``card_id``/``note_id``. Empty when the
+        board has no index — recall is an enhancement, never a dependency."""
         query = (query or "").strip()
         require(bool(query), "search query must be non-empty")
         require(1 <= k <= 50, "k must be between 1 and 50")
 
         index = self._core.note_index
-        if index is None or not index.enabled:
+        if index is None:
             return []
         return await index.search(query, k, card_id=card_id)
 
@@ -135,16 +136,15 @@ class NoteService:
         if not await self._core.guard(self._core.store.delete_note(note_id), "delete note"):
             raise TodoNotFoundError(f"no TODO note with id {note_id!r}")
 
-    def _schedule_index(self, note: TodoNoteV1, *, replace: bool = False) -> None:
-        """Embed a written note into the recall index, best-effort.
-
-        A missing index (SQLite mode) or degraded Postgres is a silent skip;
-        the boot sync repairs the gap.
-        """
+    def _schedule_index(
+        self, note: TodoNoteV1, *, replace: bool = False, search_words: str = ""
+    ) -> None:
+        """Hand a written note to the recall index, best-effort. What is missed
+        here, the boot sync repairs."""
         try:
             index = self._core.note_index
             if index is not None:
-                index.schedule(note, replace=replace)
+                index.schedule(note, replace=replace, search_words=search_words)
         except Exception:  # noqa: BLE001 — indexing must never break a write
             logger.debug("todo: note index scheduling failed", exc_info=True)
 

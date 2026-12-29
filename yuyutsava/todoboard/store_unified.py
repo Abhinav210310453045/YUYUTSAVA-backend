@@ -34,6 +34,8 @@ import logging
 from pathlib import Path
 from typing import Any, ClassVar
 
+from yuyutsava.retrieval.table import SearchTable
+from yuyutsava.retrieval.text import SqliteTextSearch
 from yuyutsava.storage.base import BaseSqliteStore
 from yuyutsava.storage.dialect import Dialect, PostgresDialect, SqliteDialect
 from yuyutsava.storage.paths import state_db_path
@@ -136,10 +138,25 @@ def _column_values(record: Any, cols: tuple[str, ...], **encoded: Any) -> tuple:
     return tuple(encoded[c] if c in encoded else getattr(record, c) for c in cols)
 
 
-class TodoSchema(BaseSqliteStore):
-    """SQLite DDL owner. Byte-identical to the retired twin, v2 migration included."""
+#: Notes cut into passages. The card and note ids ride in ``Hit.payload`` so a hit
+#: can point back at the card.
+NOTE_CHUNKS = SearchTable(
+    table="todo_note_chunks",
+    id_col="chunk_id",
+    text_col="text",
+    extra_cols=("card_id", "note_id"),
+    row_key="row_num",
+)
 
-    _SCHEMA_VERSION: ClassVar[int] = 2
+
+class TodoSchema(BaseSqliteStore):
+    """SQLite DDL owner: the board's tables, and the note passages recall searches.
+
+    ``todo_note_chunks_gone`` is what ``ON DELETE CASCADE`` is on Postgres: a
+    deleted note, or a deleted card's notes, can no longer be recalled.
+    """
+
+    _SCHEMA_VERSION: ClassVar[int] = 3
     _META_TABLE: ClassVar[str] = "todo_board_meta"
     _SCHEMA_SQL: ClassVar[str] = """
         CREATE TABLE IF NOT EXISTS todo_board_meta (
@@ -207,6 +224,23 @@ class TodoSchema(BaseSqliteStore):
         );
         CREATE INDEX IF NOT EXISTS todo_events_card_idx
             ON todo_events (card_id, created_ts);
+        CREATE TABLE IF NOT EXISTS todo_note_chunks (
+            row_num      INTEGER PRIMARY KEY,
+            chunk_id     TEXT NOT NULL UNIQUE,
+            card_id      TEXT NOT NULL,
+            note_id      TEXT NOT NULL,
+            seq          INTEGER NOT NULL,
+            text         TEXT NOT NULL,
+            search_words TEXT NOT NULL DEFAULT '',
+            created_ts   REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS todo_note_chunks_note_idx
+            ON todo_note_chunks (note_id);
+        CREATE INDEX IF NOT EXISTS todo_note_chunks_card_idx
+            ON todo_note_chunks (card_id);
+        CREATE TRIGGER IF NOT EXISTS todo_note_chunks_gone AFTER DELETE ON todo_notes BEGIN
+            DELETE FROM todo_note_chunks WHERE note_id = old.note_id;
+        END;
     """
 
     async def _migrate(self, conn) -> None:
@@ -228,6 +262,7 @@ class TodoSchema(BaseSqliteStore):
             if "phase" not in cols:
                 await conn.execute("ALTER TABLE todo_notes ADD COLUMN phase TEXT")
         await super()._migrate(conn)
+        await SqliteTextSearch(NOTE_CHUNKS).install(conn)
 
 
 # -- row mappers, all by column name -----------------------------------------
@@ -739,4 +774,4 @@ def pg_todo_store(pool) -> UnifiedTodoStore:
     return UnifiedTodoStore(PostgresDialect(pool))
 
 
-__all__ = ["TodoSchema", "UnifiedTodoStore", "pg_todo_store", "sqlite_todo_store"]
+__all__ = ["NOTE_CHUNKS", "TodoSchema", "UnifiedTodoStore", "pg_todo_store", "sqlite_todo_store"]

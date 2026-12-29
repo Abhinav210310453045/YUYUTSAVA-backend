@@ -171,6 +171,9 @@ class LangChainPolicyAdapter(AgentMiddleware):  # type: ignore[misc]
             has_system_prompt=system_message is not None,
             tool_names=tuple(_tool_name(t) for t in (getattr(request, "tools", None) or [])),
             latest_human_text=_latest_human_text(getattr(request, "messages", None)),
+            message_ids=frozenset(
+                m.id for m in (getattr(request, "messages", None) or []) if getattr(m, "id", None)
+            ),
             state=getattr(request, "state", None) or {},
         )
 

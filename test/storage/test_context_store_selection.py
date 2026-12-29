@@ -34,8 +34,11 @@ import pathlib
 import unittest
 
 from test.support.pg import PG_UP, pg_dsn, requires_pg
+from yuyutsava.context.transcript_index import TranscriptIndex
 from yuyutsava.core.stores import ContextStores, StoreFactory
+from yuyutsava.memory.config import MemorySettings
 from yuyutsava.storage.backend import StorageSettings
+from yuyutsava.todoboard.recall import TodoNoteIndex
 
 
 class SqliteSelection(unittest.TestCase):
@@ -45,16 +48,16 @@ class SqliteSelection(unittest.TestCase):
     def test_returns_all_four_slots(self) -> None:
         cs = self.f.context_stores()
         self.assertIsInstance(cs, ContextStores)
-        for slot in ("artifacts", "summaries", "transcripts"):
+        for slot in ("artifacts", "summaries", "transcripts", "transcript_index"):
             with self.subTest(slot=slot):
                 self.assertIsNotNone(getattr(cs, slot))
 
-    def test_no_transcript_index_without_pgvector(self) -> None:
-        self.assertIsNone(
-            self.f.context_stores().transcript_index,
-            "a transcript index was built without pgvector — the recall "
-            "middleware would try to embed against a table that is not there",
-        )
+    def test_every_recall_feature_is_on(self) -> None:
+        """Recall needs neither Postgres nor an embedder (ADR-006)."""
+        self.assertTrue(self.f.context_stores().artifacts.supports_recall)
+        self.assertIsInstance(self.f.transcript_index(), TranscriptIndex)
+        self.assertIsInstance(self.f.note_index(), TodoNoteIndex)
+        self.assertIsNotNone(self.f.memory(MemorySettings(enabled=True)))
 
     def test_stores_are_the_unified_ones(self) -> None:
         cs = self.f.context_stores()
@@ -66,25 +69,9 @@ class SqliteSelection(unittest.TestCase):
                 )
 
 
-class TranscriptIndexNeedsBoth(unittest.TestCase):
-    """Pool **and** embedder. Either alone must yield ``None``, not a half-built index."""
-
-    def test_pool_without_embedder(self) -> None:
-        f = StoreFactory(StorageSettings(backend="postgres"), pg_pool=object())
-        self.assertIsNone(f.transcript_index())
-
-    def test_embedder_without_pool(self) -> None:
-        f = StoreFactory(StorageSettings(backend="postgres"), embedder=object())
-        self.assertIsNone(f.transcript_index())
-
-    def test_neither(self) -> None:
-        self.assertIsNone(StoreFactory(StorageSettings(backend="sqlite")).transcript_index())
-
-
 @requires_pg
 class PostgresSelection(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        from yuyutsava.memory.config import MemorySettings
         from yuyutsava.memory.embedder import Embedder
         from yuyutsava.storage.pg.pool import PgPool
 
@@ -102,11 +89,7 @@ class PostgresSelection(unittest.IsolatedAsyncioTestCase):
             cs.artifacts.supports_recall,
             "Postgres + embedder gave an artifact store without recall",
         )
-        self.assertIsNotNone(
-            cs.transcript_index,
-            "no transcript index with a live pool AND embedder — resumed "
-            "threads would stop recalling their swept turns",
-        )
+        self.assertIsNotNone(cs.transcript_index)
 
     async def test_semantic_recall_flag_is_honoured(self) -> None:
         cs = StoreFactory(self.settings, pg_pool=self.pool, embedder=self.embedder).context_stores(
@@ -126,9 +109,9 @@ class PostgresSelection(unittest.IsolatedAsyncioTestCase):
         Postgres. Substituting the factory for the hand-written branch is only
         behaviour-preserving because of this.
         """
-        cs = StoreFactory(self.settings, pg_pool=None).context_stores()
-        self.assertIsNone(cs.transcript_index)
-        self.assertFalse(cs.artifacts.supports_recall)
+        factory = StoreFactory(self.settings, pg_pool=None)
+        self.assertFalse(factory.is_postgres)
+        self.assertTrue(factory.context_stores().artifacts.supports_recall)
 
 
 @requires_pg
@@ -261,6 +244,10 @@ class NoStackAssemblerHandRollsTheBranch(unittest.TestCase):
                 "sqlite_summary_store(",
                 "pg_transcript_store(",
                 "sqlite_transcript_store(",
+                "pg_transcript_index(",
+                "sqlite_transcript_index(",
+                "pg_note_index(",
+                "sqlite_note_index(",
             ):
                 with self.subTest(assembler=func, ctor=ctor):
                     self.assertNotIn(
@@ -271,17 +258,6 @@ class NoStackAssemblerHandRollsTheBranch(unittest.TestCase):
                         f"fourth copy is how the three drifted in the first "
                         f"place.",
                     )
-
-    def test_none_hand_roll_the_transcript_index_guard(self) -> None:
-        for relpath, func in self._ASSEMBLERS:
-            src = self._source(relpath, func)
-            with self.subTest(assembler=func):
-                self.assertNotIn(
-                    "PgTranscriptIndex(",
-                    src,
-                    f"{func} builds PgTranscriptIndex directly; the "
-                    f"pool-AND-embedder guard belongs in one place",
-                )
 
     def test_the_assemblers_were_actually_found(self) -> None:
         """Negative control — the checks above are vacuous on an empty source."""

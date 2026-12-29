@@ -13,9 +13,9 @@ AH, memory AI, now artifacts): SQLite passed ``time.time()``, Postgres omitted
 the column and let ``DEFAULT now()`` fire. It decides the TTL sweep boundary via
 ``delete_older_than``.
 
-``supports_recall`` was already the *declared capability* pattern the review
-holds up as correct, so the tests here pin that it stayed declared — and that
-``recall`` degrades to ``[]`` rather than raising when a caller skips the check.
+``recall`` is searched by words here on both backends, which needs no embedder.
+Where it is switched off it returns ``[]`` rather than raising, for a caller that
+skips the ``supports_recall`` check.
 
 Run:  .venv/bin/python -m pytest test/storage/test_artifact_store_parity.py
 """
@@ -128,12 +128,43 @@ class _ArtifactContract:
         await self.store.delete_older_than(time.time() + 3600)
         self.assertIsNone(await self.store.get(aid))
 
-    async def test_recall_degrades_rather_than_raising(self) -> None:
-        """A caller that skipped ``supports_recall`` must not crash."""
-        aid = await self.store.put(self.tid("recall"), "t", "some content")
-        self.assertIsNotNone(aid)
-        hits = await self.store.recall(self.tid("recall"), "content", k=3)
-        self.assertIsInstance(hits, list)
+    async def test_recall_finds_the_passage_and_where_it_is(self) -> None:
+        thread = self.tid("recall")
+        body = "\n\n".join([*_PARAGRAPHS, "The invoice total was 4,200 rupees.", *_PARAGRAPHS])
+        aid = await self.searchable.put(thread, "tr_read_file", body)
+        hits = await self.searchable.recall(thread, "invoice total amount", k=3)
+        self.assertEqual(hits[0].artifact_id, aid)
+        window = await self.searchable.get(aid, offset=hits[0].char_offset, length=400)
+        self.assertIn("4,200 rupees", window.content)
+
+    async def test_recall_stays_in_its_own_thread(self) -> None:
+        await self.searchable.put(self.tid("mine"), "t", "The blue bicycle needs a new chain.")
+        self.assertEqual(await self.searchable.recall(self.tid("other"), "blue bicycle"), [])
+
+    async def test_a_body_saved_without_an_index_is_found_anyway(self) -> None:
+        """Saved by a process that ended before indexing it, or by an older version."""
+        thread = self.tid("late")
+        aid = await self.store.put(thread, "t", "The blue bicycle needs a new chain.")
+        for _ in range(2):
+            hits = await self.searchable.recall(thread, "bicycle chain")
+            self.assertEqual([h.artifact_id for h in hits], [aid], "indexed twice, or not at all")
+
+    async def test_a_swept_body_can_no_longer_be_recalled(self) -> None:
+        thread = self.tid("swept")
+        await self.searchable.put(thread, "t", "The blue bicycle needs a new chain.")
+        self.assertEqual(len(await self.searchable.recall(thread, "bicycle")), 1)
+        await self.searchable.delete_older_than(time.time() + 3600)
+        self.assertEqual(await self.searchable.recall(thread, "bicycle"), [])
+
+    async def test_recall_switched_off_is_empty_not_an_error(self) -> None:
+        self.assertFalse(self.store.supports_recall)
+        thread = self.tid("off")
+        await self.store.put(thread, "t", "some content")
+        self.assertEqual(await self.store.recall(thread, "content", k=3), [])
+
+
+#: Long enough that a body is cut into several passages.
+_PARAGRAPHS = [f"Paragraph {n} talks about the weather and the garden. " * 12 for n in range(4)]
 
 
 # ---------------------------------------------------------------------------
@@ -146,7 +177,9 @@ class SqliteUnifiedArtifacts(_ArtifactContract, unittest.IsolatedAsyncioTestCase
         from yuyutsava.context.artifacts_unified import sqlite_artifact_store
 
         self._tmp = tempfile.TemporaryDirectory()
-        self.store = sqlite_artifact_store(Path(self._tmp.name) / "state.db")
+        db = Path(self._tmp.name) / "state.db"
+        self.store = sqlite_artifact_store(db)
+        self.searchable = sqlite_artifact_store(db, semantic_recall=True)
 
     async def asyncTearDown(self) -> None:
         self._tmp.cleanup()
@@ -160,10 +193,6 @@ class SqliteUnifiedArtifacts(_ArtifactContract, unittest.IsolatedAsyncioTestCase
                 "SELECT created_ts FROM artifacts WHERE artifact_id = ?", (artifact_id,)
             )
             return float((await cur.fetchone())[0])
-
-    async def test_recall_is_unavailable(self) -> None:
-        self.assertFalse(self.store.supports_recall)
-        self.assertEqual(await self.store.recall(self.tid("x"), "q"), [])
 
     async def test_thread_needs_no_parent_row(self) -> None:
         """SQLite has no artifacts_thread_fk, so ensure_parent must no-op."""
@@ -186,8 +215,8 @@ class PostgresUnifiedArtifacts(_ArtifactContract, unittest.IsolatedAsyncioTestCa
         self._suffix = f"{os.getpid()}-{id(self)}"
         self.pool = PgPool(StorageSettings(backend="postgres", pg_dsn=pg_dsn()))
         await self.pool.open()
-        # semantic_recall off: these cases cover storage, not the vector index.
         self.store = pg_artifact_store(self.pool)
+        self.searchable = pg_artifact_store(self.pool, semantic_recall=True)
 
     async def asyncTearDown(self) -> None:
         async with self.pool.connection() as conn:
@@ -220,71 +249,6 @@ class PostgresUnifiedArtifacts(_ArtifactContract, unittest.IsolatedAsyncioTestCa
         async with self.pool.connection() as conn:
             cur = await conn.execute("SELECT count(*) FROM threads WHERE thread_id = %s", (tid,))
             self.assertEqual((await cur.fetchone())[0], 1)
-
-    async def test_recall_is_off_without_semantic_recall(self) -> None:
-        """The flag gates it, not merely the presence of a pool."""
-        self.assertFalse(self.store.supports_recall)
-
-
-class RecallCapabilityIsDeclared(unittest.TestCase):
-    """``supports_recall`` is the pattern the review holds up as correct."""
-
-    def test_it_is_a_property_on_the_class(self) -> None:
-        from yuyutsava.context.artifacts_unified import UnifiedArtifactStore
-
-        self.assertIsInstance(
-            UnifiedArtifactStore.supports_recall,
-            property,
-            "supports_recall stopped being a declared property — bootstrap.py "
-            "branches on it, and a getattr probe is what ADR-002 removed "
-            "everywhere else",
-        )
-
-    def test_recall_requires_pool_embedder_and_flag(self) -> None:
-        """All three, so a half-configured store reports False rather than failing late."""
-        from yuyutsava.context.artifacts_unified import UnifiedArtifactStore
-        from yuyutsava.storage.dialect import PostgresDialect
-
-        class _Embedder:
-            async def embed(self, *a, **k):
-                return []
-
-        pool = object()
-        d = PostgresDialect(pool)
-        self.assertFalse(UnifiedArtifactStore(d, pool=pool).supports_recall)
-        self.assertFalse(UnifiedArtifactStore(d, pool=pool, embedder=_Embedder()).supports_recall)
-        self.assertFalse(
-            UnifiedArtifactStore(d, embedder=_Embedder(), semantic_recall=True).supports_recall
-        )
-        self.assertTrue(
-            UnifiedArtifactStore(
-                d, pool=pool, embedder=_Embedder(), semantic_recall=True
-            ).supports_recall
-        )
-
-    def test_sqlite_never_reports_recall(self) -> None:
-        """Even handed an embedder and the flag — there is no vector column."""
-        import tempfile as _tf
-
-        from yuyutsava.context.artifacts_unified import ArtifactSchema, UnifiedArtifactStore
-        from yuyutsava.storage.dialect import SqliteDialect
-
-        class _Embedder:
-            async def embed(self, *a, **k):
-                return []
-
-        with _tf.TemporaryDirectory() as tmp:
-            store = UnifiedArtifactStore(
-                SqliteDialect(ArtifactSchema(Path(tmp) / "state.db")),
-                pool=object(),
-                embedder=_Embedder(),
-                semantic_recall=True,
-            )
-            self.assertFalse(
-                store.supports_recall,
-                "a SQLite store claimed recall; every put would spawn an "
-                "indexing task writing to a table that does not exist",
-            )
 
 
 if __name__ == "__main__":

@@ -44,13 +44,18 @@ from typing import TYPE_CHECKING, Any
 from yuyutsava.context.artifacts_unified import pg_artifact_store, sqlite_artifact_store
 from yuyutsava.context.config import ContextSettings
 from yuyutsava.context.summary_store_unified import pg_summary_store, sqlite_summary_store
-from yuyutsava.context.transcript_index import PgTranscriptIndex
+from yuyutsava.context.transcript_index import (
+    TranscriptIndex,
+    pg_transcript_index,
+    sqlite_transcript_index,
+)
 from yuyutsava.context.transcript_store_unified import pg_transcript_store, sqlite_transcript_store
 from yuyutsava.llm.thinking import ThinkingLevel
 from yuyutsava.memory.config import MemorySettings
 from yuyutsava.memory.embedder import Embedder
 from yuyutsava.memory.store_unified import pg_memory_store, sqlite_memory_store
 from yuyutsava.ports.models import TaskModelSource
+from yuyutsava.retrieval.search_words import SearchWordsWriter, WriteWords
 from yuyutsava.skills.store import SkillIndexer
 from yuyutsava.skills.store_unified import pg_skill_store, sqlite_skill_store
 from yuyutsava.storage.backend import StorageSettings
@@ -65,7 +70,7 @@ from yuyutsava.storage.task_store_unified import pg_task_store, sqlite_task_stor
 from yuyutsava.storage.usage import PgUsageStore, SqliteUsageStore
 from yuyutsava.storage.voice_store_unified import pg_voice_store, sqlite_voice_store
 from yuyutsava.todoboard.exchange import TodoExchange
-from yuyutsava.todoboard.recall import TodoNoteIndex
+from yuyutsava.todoboard.recall import TodoNoteIndex, pg_note_index, sqlite_note_index
 from yuyutsava.todoboard.store_unified import pg_todo_store, sqlite_todo_store
 from yuyutsava.visuals.store_unified import pg_visual_store, sqlite_visual_store
 
@@ -78,15 +83,12 @@ logger = logging.getLogger("yuyutsava.core.stores")
 
 @dataclass(frozen=True)
 class ContextStores:
-    """The context-controller stores for one agent stack.
-
-    ``transcript_index`` is ``None`` without pgvector; callers check it.
-    """
+    """The context-controller stores for one agent stack."""
 
     artifacts: Any
     summaries: Any
     transcripts: Any
-    transcript_index: Any | None
+    transcript_index: TranscriptIndex
 
 
 class StoreFactory:
@@ -100,7 +102,8 @@ class StoreFactory:
             Required for spillover; without it every domain falls back to
             ``Failover.RAISE`` regardless of what it declares, because there is
             nothing to mark degraded or to trigger reconciliation.
-        embedder: pgvector embedder; ``None`` disables semantic features.
+        embedder: ranks recall by meaning, on Postgres only. Without one every
+            recall store ranks by words.
     """
 
     def __init__(
@@ -169,13 +172,10 @@ class StoreFactory:
 
     def artifacts(self, *, semantic_recall: bool = True) -> Any:
         if self.is_postgres:
-            store = pg_artifact_store(
+            return pg_artifact_store(
                 self._pg, embedder=self._embedder, semantic_recall=semantic_recall
             )
-            if store.supports_recall:
-                logger.info("  ctx recall: pgvector artifact index enabled (ctx_recall)")
-            return store
-        return sqlite_artifact_store(self._db())
+        return sqlite_artifact_store(self._db(), semantic_recall=semantic_recall)
 
     def summaries(self) -> Any:
         return pg_summary_store(self._pg) if self.is_postgres else sqlite_summary_store(self._db())
@@ -187,25 +187,27 @@ class StoreFactory:
             else sqlite_transcript_store(self._db())
         )
 
-    def transcript_index(self) -> Any | None:
-        """pgvector index over past turns, or ``None`` without one.
+    def transcript_index(self, *, words: WriteWords | None = None) -> TranscriptIndex:
+        """Recall over a conversation's earlier turns. *words* writes search words
+        for the turns compaction evicts."""
+        history = {"transcripts": self.transcripts(), "voice": self.voice()}
+        if self.is_postgres:
+            return pg_transcript_index(self._pg, embedder=self._embedder, words=words, **history)
+        return sqlite_transcript_index(self._db(), words=words, **history)
 
-        ``None`` is a real answer, not a failure: the transcript RAG middleware
-        checks for it and no-ops. Built here because all three stack assemblers
-        (CLI, tinker, daemon) needed the same two-condition guard —
-        ``pg_pool is not None and embedder is not None`` — and a fourth caller
-        getting one of the two wrong would silently lose recall.
-        """
-        if self._pg is None or self._embedder is None:
-            return None
-        return PgTranscriptIndex(self._pg, embedder=self._embedder)
+    def note_index(self, *, min_score: float = 0.0) -> TodoNoteIndex:
+        """Recall over the board's notes."""
+        if self.is_postgres:
+            return pg_note_index(self._pg, embedder=self._embedder, min_score=min_score)
+        return sqlite_note_index(self._db())
 
-    def context_stores(self, *, semantic_recall: bool = True) -> "ContextStores":
+    def context_stores(
+        self, *, semantic_recall: bool = True, words: WriteWords | None = None
+    ) -> "ContextStores":
         """The four stores every agent stack needs, selected once.
 
         The CLI, the tinker bundle and the daemon all call this, so the
-        ``if pg_pool is not None:`` choice over artifacts/summaries/transcripts,
-        and the two-condition guard for the transcript index, are made once.
+        Postgres-or-SQLite choice is made once.
 
         These stay PG-primary / SQLite-fallback-at-boot rather than
         ``RoutedStore``: they are written only INSIDE a checkpointed turn, and
@@ -217,7 +219,7 @@ class StoreFactory:
             artifacts=self.artifacts(semantic_recall=semantic_recall),
             summaries=self.summaries(),
             transcripts=self.transcripts(),
-            transcript_index=self.transcript_index(),
+            transcript_index=self.transcript_index(words=words),
         )
 
     def voice(self) -> Any:
@@ -300,9 +302,8 @@ async def build_retrieval_stores(skill_registry: SkillRegistry):
 
     Used by the CLI's agent stack and by the tinker agent. Returns
     ``(memory_store, skill_store, pg_pool, embedder)``. On the Postgres backend
-    the caller gets its own pool (returned for teardown) and builds the
-    pgvector stores for true semantic recall; on any failure (or the SQLite
-    backend) it falls back to the keyword twins in ``state.db``. After the
+    the caller gets its own pool (returned for teardown); on any failure (or the
+    SQLite backend) the stores are the ones in ``state.db``. After the
     stores exist, on-disk skills are indexed so a skill saved in a previous
     session is retrievable now, and NULL-embedding rows are backfilled.
     """
@@ -322,10 +323,7 @@ async def build_retrieval_stores(skill_registry: SkillRegistry):
             await pg_migrations.apply(pg_pool)
             embedder = Embedder(mem_settings)
             if not await embedder.healthcheck():
-                logger.warning(
-                    "CLI: embedder unreachable — memory/skills degrade to "
-                    "keyword search until it recovers"
-                )
+                logger.warning("CLI: embedder unreachable — recall goes by words until it recovers")
             skill_store = pg_skill_store(pg_pool, embedder, min_score=mem_settings.min_score)
             if mem_settings.enabled:
                 memory_store = pg_memory_store(
@@ -398,9 +396,8 @@ async def build_master_stores(
 ) -> MasterStores:
     """Context settings, the compaction model, and every store a master uses.
 
-    Retrieval (memory + skills) gets *semantic* recall via pgvector when
-    Postgres is up — the stack owns that pool — and the SQLite keyword twins
-    otherwise. The context-controller stores are selected ONCE by
+    Memory and skills live in Postgres when it is up — the stack owns that
+    pool — and in ``state.db`` otherwise. The context-controller stores are selected ONCE by
     :class:`StoreFactory`, the same selection the daemon makes, so they cannot
     drift; see :meth:`StoreFactory.context_stores` for why they stay
     PG-primary / SQLite-fallback rather than RoutedStore.
@@ -418,19 +415,13 @@ async def build_master_stores(
         pg_pool=pg_pool,
         embedder=embedder,
         factory=factory,
-        context=factory.context_stores(semantic_recall=context_settings.semantic_recall),
+        context=factory.context_stores(
+            semantic_recall=context_settings.semantic_recall,
+            words=SearchWordsWriter(compaction_model) if context_settings.search_words else None,
+        ),
     )
 
 
 def standalone_board(stores: MasterStores) -> TodoExchange:
-    """The board a stack builds when no daemon hands it one.
-
-    The factory's todo store (plain Postgres with a pool, the SQLite twin
-    without) and, with Postgres and an embedder, its own note index.
-    """
-    note_index = (
-        TodoNoteIndex(stores.pg_pool, embedder=stores.embedder)
-        if stores.pg_pool is not None and stores.embedder is not None
-        else None
-    )
-    return TodoExchange(stores.factory.todos(), note_index=note_index)
+    """The board a stack builds when no daemon hands it one."""
+    return TodoExchange(stores.factory.todos(), note_index=stores.factory.note_index())

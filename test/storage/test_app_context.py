@@ -20,13 +20,19 @@ import dataclasses
 import importlib
 import inspect
 import os
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from langchain_core.messages import HumanMessage
+
 from yuyutsava.core.app_context import AppContext, open_app_context
 from yuyutsava.core.purge import purge_session
+from yuyutsava.core.stores import StoreFactory
+from yuyutsava.storage.backend import StorageSettings
+from yuyutsava.storage.paths import state_db_path
 from yuyutsava.storage.sessions import SqliteSessionStore
 
 
@@ -106,6 +112,38 @@ class APurgeUsesWhatItIsGiven(_ScratchHome):
         self.assertEqual(fb.deleted_threads, [session.thread_id])
         self.assertTrue(report.session_row_deleted)
         self.assertTrue(report.checkpoints_deleted)
+
+
+class ADeletedChatCannotBeRecalled(_ScratchHome):
+    async def test_its_turns_and_results_leave_the_search_index_too(self) -> None:
+        async with open_app_context() as ctx:
+            kept, gone = [
+                await ctx.session_store.create(
+                    workspace=Path(self._tmp.name), origin="cli", task="t"
+                )
+                for _ in range(2)
+            ]
+            stores = StoreFactory(StorageSettings(backend="sqlite")).context_stores()
+            for thread in (kept.thread_id, gone.thread_id):
+                said = HumanMessage(content="The gate code is 4417", id=f"{thread}-1")
+                stores.transcript_index.index_messages(thread, [said])
+                await stores.artifacts.put(thread, "tr_read_file", "Bicycle repair manual")
+            await stores.transcript_index.drain()
+            await stores.artifacts.recall(gone.thread_id, "bicycle")
+
+            await purge_session(gone.id, ctx=ctx)
+
+            for thread, left in ((kept.thread_id, 1), (gone.thread_id, 0)):
+                turns = await stores.transcript_index.search("gate code", 5, {"thread_id": thread})
+                results = await stores.artifacts.recall(thread, "bicycle repair")
+                with self.subTest(thread=thread):
+                    self.assertEqual((len(turns), len(results)), (left, left))
+        with sqlite3.connect(state_db_path()) as db:
+            for index in ("transcript_chunks_fts", "artifact_chunks_fts"):
+                rows = db.execute(
+                    f"SELECT count(*) FROM {index} WHERE {index} MATCH 'gate OR bicycle'"
+                )
+                self.assertEqual(rows.fetchone()[0], 1, f"{index} still holds the deleted chat")
 
 
 class ACommandOpensTheBackendsOwnStores(_ScratchHome):

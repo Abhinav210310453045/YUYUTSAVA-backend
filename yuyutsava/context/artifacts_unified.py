@@ -1,30 +1,21 @@
-"""One ``artifacts`` implementation, both backends.
-
-One store over :mod:`yuyutsava.storage.dialect` (ADR-002), on the pattern of
-skills and memory: shared storage, and a declared capability for the
-pgvector-only part.
+"""One ``artifacts`` implementation, both backends (ADR-002, ADR-006).
 
 Artifacts are the offload target for oversized tool results, so ``put`` sits on
-the hot path of every large tool call. Three properties follow from that and are
-preserved exactly:
+the hot path of every large tool call. Three properties follow from that:
 
 * **``get`` is windowed.** Callers read a slice, never the whole body, except
   for the internal ``length=-1`` read that ``grep`` uses.
-* **Indexing is fire-and-forget.** Chunking and embedding run in a background
-  task so they cannot add latency to the tool turn, and they never raise into
-  the caller.
-* **``recall`` is a declared capability.** ``supports_recall`` was already the
-  *good* pattern — `test_twin_conformance.py` cites it as the model the
-  ``getattr`` probes should have followed — so it is kept verbatim, just moved
-  onto a store that works on both backends.
+* **Indexing is fire-and-forget.** Cutting a body into passages runs in a
+  background task so it cannot add latency to the tool turn, and never raises
+  into the caller. What a process did not finish is indexed by the first
+  :meth:`UnifiedArtifactStore.recall` that needs it.
+* **``recall`` is a declared capability.** ``supports_recall`` says whether it
+  is switched on; both backends can do it (:mod:`yuyutsava.retrieval.search`).
 
-**Fixed: ``created_ts`` came from two clocks.** SQLite passed ``time.time()``;
-Postgres omitted the column and let ``DEFAULT now()`` fire — the database
-server's clock. Fourth domain in a row with this shape (transcripts AE, feedback
-AH, memory AI). Here it decides the TTL sweep: ``delete_older_than`` compares
-that column against an application-side cutoff, so skew between the app host and
-the database host moves the retention boundary by exactly that amount. Written
-explicitly on both now.
+``created_ts`` is written by the application on both backends, never by the
+database's own clock: ``delete_older_than`` compares it against an
+application-side cutoff, so skew between the two hosts would move the retention
+boundary by exactly that amount.
 
 Parity verified on both live backends by
 ``test/storage/test_artifact_store_parity.py``.
@@ -38,6 +29,8 @@ import time
 from pathlib import Path
 from typing import Any, ClassVar
 
+import aiosqlite
+
 from yuyutsava.context.artifacts import (
     DEFAULT_SLICE_CHARS,
     ArtifactSlice,
@@ -48,9 +41,9 @@ from yuyutsava.context.artifacts import (
     mint_chunk_id,
 )
 from yuyutsava.retrieval.chunking import chunk_text
-from yuyutsava.retrieval.pg import PgVectorSearch
-from yuyutsava.retrieval.query import document_vectors, query_vector
+from yuyutsava.retrieval.search import RowSearch
 from yuyutsava.retrieval.table import SearchTable
+from yuyutsava.retrieval.text import SqliteTextSearch
 from yuyutsava.storage.base import BaseSqliteStore
 from yuyutsava.storage.dialect import Dialect, PostgresDialect, SqliteDialect
 from yuyutsava.storage.paths import state_db_path
@@ -62,13 +55,24 @@ _ARTIFACT_CHUNKS_TABLE = SearchTable(
     id_col="chunk_id",
     text_col="text",
     extra_cols=("artifact_id", "char_offset"),
+    row_key="row_num",
 )
+
+#: Keeps the rows of ``artifacts a`` that have no passages yet.
+_UNINDEXED = "AND NOT EXISTS (SELECT 1 FROM artifact_chunks c WHERE c.artifact_id = a.artifact_id)"
+
+#: How long :meth:`UnifiedArtifactStore.recall` waits for bodies still being indexed.
+_INDEXING_WAIT_SEC = 5.0
 
 
 class ArtifactSchema(BaseSqliteStore):
-    """SQLite DDL owner. Byte-identical to the retired twin's ``_SCHEMA_SQL``."""
+    """SQLite DDL owner: the bodies, and the passages recall searches.
 
-    _SCHEMA_VERSION: ClassVar[int] = 1
+    ``artifact_chunks_gone`` is what ``ON DELETE CASCADE`` is on Postgres: it
+    covers the TTL sweep and a session purge alike.
+    """
+
+    _SCHEMA_VERSION: ClassVar[int] = 2
     _META_TABLE: ClassVar[str] = "artifacts_meta"
     _SCHEMA_SQL: ClassVar[str] = """
         CREATE TABLE IF NOT EXISTS artifacts_meta (
@@ -85,7 +89,29 @@ class ArtifactSchema(BaseSqliteStore):
         );
         CREATE INDEX IF NOT EXISTS artifacts_thread_idx  ON artifacts (thread_id);
         CREATE INDEX IF NOT EXISTS artifacts_created_idx ON artifacts (created_ts);
+        CREATE TABLE IF NOT EXISTS artifact_chunks (
+            row_num      INTEGER PRIMARY KEY,
+            chunk_id     TEXT NOT NULL UNIQUE,
+            artifact_id  TEXT NOT NULL,
+            thread_id    TEXT NOT NULL,
+            seq          INTEGER NOT NULL,
+            char_offset  INTEGER NOT NULL,
+            text         TEXT NOT NULL,
+            search_words TEXT NOT NULL DEFAULT '',
+            created_ts   REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS artifact_chunks_thread_idx
+            ON artifact_chunks (thread_id);
+        CREATE INDEX IF NOT EXISTS artifact_chunks_artifact_idx
+            ON artifact_chunks (artifact_id);
+        CREATE TRIGGER IF NOT EXISTS artifact_chunks_gone AFTER DELETE ON artifacts BEGIN
+            DELETE FROM artifact_chunks WHERE artifact_id = old.artifact_id;
+        END;
     """
+
+    async def _migrate(self, conn: aiosqlite.Connection) -> None:
+        await super()._migrate(conn)
+        await SqliteTextSearch(_ARTIFACT_CHUNKS_TABLE).install(conn)
 
 
 class UnifiedArtifactStore(ArtifactStore):
@@ -101,28 +127,21 @@ class UnifiedArtifactStore(ArtifactStore):
         chunk_chars: int = 1_200,
     ) -> None:
         self._d = dialect
-        self._embedder = embedder if dialect.supports_vectors else None
-        # Passed rather than read off the dialect: `Dialect` is a Protocol with
-        # no pool on it, and PgVectorSearch reads rows positionally so it cannot
-        # use the dialect's dict_row read connection.
-        self._pool = pool
-        self._recall_enabled = bool(
-            semantic_recall and self._embedder is not None and pool is not None
-        )
+        self._recall_enabled = semantic_recall
         self._chunk_chars = chunk_chars
-        self._search = (
-            PgVectorSearch(pool, _ARTIFACT_CHUNKS_TABLE) if self._recall_enabled else None
+        self._rows = RowSearch(
+            dialect,
+            _ARTIFACT_CHUNKS_TABLE,
+            what="artifacts",
+            log=logger,
+            embedder=embedder,
+            pool=pool,
         )
         self._index_tasks: set[asyncio.Task] = set()
 
     @property
     def supports_recall(self) -> bool:
-        """Whether :meth:`recall` does anything.
-
-        Declared, not probed — this property is the pattern
-        ``test_twin_conformance.py`` cites as the correct one, and callers
-        (``bootstrap.py``) already branch on it.
-        """
+        """Whether :meth:`recall` does anything. Callers branch on it."""
         return self._recall_enabled
 
     async def put(self, thread_id: str, tool_name: str, content: str) -> str:
@@ -143,68 +162,71 @@ class UnifiedArtifactStore(ArtifactStore):
 
         if self._recall_enabled:
             # Fire-and-forget: indexing must never add latency to the tool turn.
-            # The artifact row is committed above before the chunk FK insert.
             task = asyncio.create_task(self._index_artifact(artifact_id, thread_id, content))
             self._index_tasks.add(task)
             task.add_done_callback(self._index_tasks.discard)
         return artifact_id
 
     async def _index_artifact(self, artifact_id: str, thread_id: str, content: str) -> None:
-        """Chunk + embed + insert into ``artifact_chunks``. Never raises.
-
-        Postgres-only by construction (``_recall_enabled`` requires vectors), so
-        it uses the pool directly rather than the dialect.
-        """
-
+        """Cut a body into passages recall can find. Never raises."""
         try:
             chunks = chunk_text(content, target_chars=self._chunk_chars)
             if not chunks:
                 return
-            vectors = await document_vectors(
-                self._embedder,
-                [c.text for c in chunks],
-                what=f"artifacts {artifact_id}",
-                log=logger,
-            )
-            async with self._pool.connection() as conn:
-                for chunk, vec in zip(chunks, vectors):
-                    await conn.execute(
-                        "INSERT INTO artifact_chunks "
-                        "(chunk_id, artifact_id, thread_id, seq, char_offset, text, embedding) "
-                        "VALUES (%s, %s, %s, %s, %s, %s, %s::vector)",
-                        (
-                            mint_chunk_id(),
-                            artifact_id,
-                            thread_id,
-                            chunk.seq,
-                            chunk.char_offset,
-                            chunk.text,
-                            vec,
-                        ),
-                    )
+            vectors = await self._rows.vectors([c.text for c in chunks], of=artifact_id)
+
+            async def _do(conn: Any) -> None:
+                # Deleted meanwhile, or indexed by another process: nothing to do.
+                cur = await conn.execute(
+                    f"SELECT 1 FROM artifacts a WHERE artifact_id = {self._d.ph()} {_UNINDEXED}",
+                    (artifact_id,),
+                )
+                if await cur.fetchone() is None:
+                    return
+                for chunk, vector in zip(chunks, vectors):
+                    row = {
+                        "chunk_id": mint_chunk_id(),
+                        "artifact_id": artifact_id,
+                        "thread_id": thread_id,
+                        "seq": chunk.seq,
+                        "char_offset": chunk.char_offset,
+                        "text": chunk.text,
+                    }
+                    await self._rows.insert(conn, row, vector)
+
+            await self._d.write(_do)
         except Exception:
             logger.warning("artifacts: indexing %s failed", artifact_id, exc_info=True)
 
-    async def recall(self, thread_id: str, query: str, k: int = 5) -> list[RecallHit]:
-        """Semantic top-k over this thread's offloaded artifacts.
+    async def _index_the_rest(self, thread_id: str) -> None:
+        """Index this thread's bodies that are not indexed: still being written,
+        saved before there was an index, or by a process that ended too soon."""
+        if self._index_tasks:
+            await asyncio.wait(set(self._index_tasks), timeout=_INDEXING_WAIT_SEC)
+        async with self._d.reading() as conn:
+            cur = await conn.execute(
+                f"SELECT artifact_id, content FROM artifacts a "
+                f"WHERE thread_id = {self._d.ph()} {_UNINDEXED}",
+                (thread_id,),
+            )
+            missing = [(r["artifact_id"], r["content"]) for r in await cur.fetchall()]
+        for artifact_id, content in missing:
+            await self._index_artifact(artifact_id, thread_id, content)
 
-        Returns ``[]`` when recall is unavailable rather than raising, so a
+    async def recall(self, thread_id: str, query: str, k: int = 5) -> list[RecallHit]:
+        """Top-k passages of this thread's offloaded results for *query*.
+
+        Returns ``[]`` when recall is switched off rather than raising, so a
         caller that skipped the ``supports_recall`` check degrades instead of
         breaking. Hits resolve via
         ``ctx_fetch_artifact(artifact_id, offset=char_offset)``.
         """
-        if self._search is None:
+        if not self._recall_enabled:
             return []
-        where = "AND thread_id = %s"
-        qvec = await query_vector(self._embedder, query, what="artifacts: recall", log=logger)
-        if qvec is None:
-            async with self._pool.connection() as conn:
-                hits = await self._search.keyword_search(
-                    conn, query, k, where=where, params=[thread_id]
-                )
-            return [_to_recall_hit(h) for h in hits]
-        async with self._pool.connection() as conn:
-            hits = await self._search.vector_search(conn, qvec, k, where=where, params=[thread_id])
+        await self._index_the_rest(thread_id)
+        hits = await self._rows.search(
+            query, k, where=f"AND thread_id = {self._d.ph()}", params=[thread_id]
+        )
         return [_to_recall_hit(h) for h in hits]
 
     async def get(
@@ -219,8 +241,6 @@ class UnifiedArtifactStore(ArtifactStore):
             row = await cur.fetchone()
         if row is None:
             return None
-        # By name: the Postgres twin used row[0], which cannot survive the
-        # dialect's dict_row read connection (findings AF/AG/AH).
         body, total = _slice(row["content"], offset, length)
         return ArtifactSlice(
             artifact_id=artifact_id, content=body, offset=offset, total_chars=total
@@ -249,8 +269,14 @@ def _to_recall_hit(hit: Any) -> RecallHit:
     )
 
 
-def sqlite_artifact_store(db_path: Path | None = None) -> UnifiedArtifactStore:
-    return UnifiedArtifactStore(SqliteDialect(ArtifactSchema(db_path or state_db_path())))
+def sqlite_artifact_store(
+    db_path: Path | None = None, *, semantic_recall: bool = False, chunk_chars: int = 1_200
+) -> UnifiedArtifactStore:
+    return UnifiedArtifactStore(
+        SqliteDialect(ArtifactSchema(db_path or state_db_path())),
+        semantic_recall=semantic_recall,
+        chunk_chars=chunk_chars,
+    )
 
 
 def pg_artifact_store(

@@ -29,14 +29,22 @@ def make_notes_tools(ctx: BoardContext) -> list[BaseTool]:
         body: str,
         objective_id: str | None = None,
         phase: str | None = None,
+        search_words: str = "",
     ) -> str:
         """Append a note to a TODO card — an idea, finding, decision, or next
         step worth keeping on the card. Pass ``objective_id`` to attach the
         note to the objective it serves (and optionally ``phase`` for the
         think-flow context it was written in); omit both for a card-level
-        general note."""
+        general note. ``search_words``: about 15 other words someone might look
+        for this with that are not in ``body``: everyday synonyms, the broader
+        category, what it is for. Same language as ``body``."""
         note = await ex.add_note(
-            card_id, body, author=author, objective_id=objective_id, phase=phase
+            card_id,
+            body,
+            author=author,
+            objective_id=objective_id,
+            phase=phase,
+            search_words=search_words,
         )
         return f"added note {note.note_id} to {card_id}"
 
