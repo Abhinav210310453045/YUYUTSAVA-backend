@@ -6,6 +6,7 @@ description: |
   (not a discussion) and the shape of it is already agreed.
 requires_tools:
   - vis_chart
+search_words: make write build draft report spreadsheet graph image export file
 ---
 
 ## When to use

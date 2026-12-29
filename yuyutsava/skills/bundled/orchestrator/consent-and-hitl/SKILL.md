@@ -4,6 +4,7 @@ description: |
   When to ask the user versus proceed — approvals, confirmations,
   clarifying questions, destructive actions, ambiguous instructions.
   Use when unsure whether ask_user is warranted or how to phrase it.
+search_words: permission allow confirm approve risky delete send question check first
 ---
 
 ## Pattern

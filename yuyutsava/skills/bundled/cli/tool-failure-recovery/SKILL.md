@@ -5,6 +5,7 @@ description: |
   denials, zone blocks, error statuses, timeouts, missing capabilities.
   Use when a tr_*/ws_*/vis_* result comes back status=denied or
   status=error, or a command keeps failing.
+search_words: error broken stuck not working permission retry refused crash fix problem
 ---
 
 ## Pattern

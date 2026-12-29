@@ -4,6 +4,7 @@ description: |
   Classification hints for fs.changed events. Use when the event topic
   is fs.changed to decide between drop, log, and propose — and to pick
   the right subagent and instruction.
+search_words: file created modified deleted moved folder watch event
 ---
 
 ## Classification rules

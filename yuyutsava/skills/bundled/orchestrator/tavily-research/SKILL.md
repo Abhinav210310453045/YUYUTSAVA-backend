@@ -6,6 +6,7 @@ description: |
   Best for broad questions, recent events, documentation lookups.
 requires_tools:
   - ws_tavily_search
+search_words: internet search google look up find out news latest price compare online
 ---
 
 ## When to use

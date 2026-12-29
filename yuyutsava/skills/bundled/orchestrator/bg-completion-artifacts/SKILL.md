@@ -5,6 +5,7 @@ description: |
   surfacing produced artifacts, reacting to failures. Use when the
   in-flight tasks block shows a finished background task or a
   subagent_completed wake arrives.
+search_words: done finished job result output ready delivered files report
 ---
 
 ## Pattern

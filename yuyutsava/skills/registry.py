@@ -40,6 +40,7 @@ class SkillMeta:
     agent: str | None = None  # which agent this skill belongs to (bundled only)
     requires_tools: tuple[str, ...] = ()  # e.g. ("ws_*",) — picked up by BaseSubAgent
     platforms: tuple[str, ...] = ()  # OS families this skill applies to; empty = all
+    search_words: str = ""  # other words someone might ask for this skill with
 
 
 class SkillRegistry:
@@ -83,7 +84,13 @@ class SkillRegistry:
         return None
 
     def write_skill(
-        self, name: str, description: str, body: str, *, agent: str | None = None
+        self,
+        name: str,
+        description: str,
+        body: str,
+        *,
+        agent: str | None = None,
+        search_words: str = "",
     ) -> str:
         """Write a new skill to the personal scope (~/.yuyutsava/skills/).
 
@@ -97,8 +104,10 @@ class SkillRegistry:
         skill_dir.mkdir(parents=True, exist_ok=True)
         desc_clean = description.strip()[:_MAX_DESC_CHARS]
         agent_line = f"agent: {agent}\n" if agent else ""
+        words = " ".join(search_words.split())[:_MAX_DESC_CHARS]
+        words_line = f"search_words: |\n  {words}\n" if words else ""
         content = (
-            f"---\nname: {slug}\ndescription: |\n  {desc_clean}\n{agent_line}---\n\n"
+            f"---\nname: {slug}\ndescription: |\n  {desc_clean}\n{words_line}{agent_line}---\n\n"
             f"{body.strip()}\n"
         )
         (skill_dir / "SKILL.md").write_text(content, encoding="utf-8")
@@ -128,6 +137,16 @@ class SkillRegistry:
             total += len(entry)
         lines.append("</available_skills>")
         return "".join(lines)
+
+    def names_block(self, agent: str | None = None) -> str:
+        """The names alone, for a prompt whose matching skills are found by words.
+
+        Words can miss a skill that a reader would pick from its name, and the
+        names cost a fraction of what :meth:`index_block` does.
+        """
+        block = "Skills you can read with sk_read_skill(name): "
+        names = ", ".join(s.name for s in self.scan(agent=agent))
+        return f"{block}{names}"[:_MAX_INDEX_CHARS] if names else ""
 
     # ------------------------------------------------------------------
     # Internal
@@ -232,6 +251,11 @@ def _parse_frontmatter(path: Path, *, scope: str, agent: str | None) -> SkillMet
         raw_plat = [raw_plat]
     platforms: tuple[str, ...] = tuple(str(p).strip().lower() for p in raw_plat if str(p).strip())
 
+    # ``search_words`` — a string or a list; how someone else might ask for it.
+    raw_words = fm.get("search_words") or ""
+    if isinstance(raw_words, list):
+        raw_words = " ".join(str(w) for w in raw_words)
+
     return SkillMeta(
         name=_slugify(name),
         description=description,
@@ -240,6 +264,7 @@ def _parse_frontmatter(path: Path, *, scope: str, agent: str | None) -> SkillMet
         agent=agent,
         requires_tools=requires_tools,
         platforms=platforms,
+        search_words=" ".join(str(raw_words).split())[:_MAX_DESC_CHARS],
     )
 
 

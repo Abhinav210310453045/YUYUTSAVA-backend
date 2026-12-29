@@ -5,6 +5,7 @@ description: |
   or email address. Use whenever the user says "in my <email> profile", "my
   work/personal profile", or asks to open something as a specific account.
 platforms: [macos]
+search_words: browser account gmail login signed in user switch person window work home personal
 ---
 
 ## Pattern

@@ -4,6 +4,7 @@ description: |
   Curating your per-agent user-behavior memory (um_note/um_read) — when to
   save, update, consolidate, or delete learned behaviors, and keeping the
   AGENT MEMORY index healthy. Applies to any master agent with um_ tools.
+search_words: habits preferences remember learned notes clean up tidy forget
 ---
 
 ## When to save (um_note)

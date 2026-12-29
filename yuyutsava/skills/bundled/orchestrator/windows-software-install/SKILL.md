@@ -2,6 +2,7 @@
 name: windows-software-install
 description: Install, update, or remove software on Windows via winget or an MSI/EXE installer. Use when the user asks to install or update an app on their Windows machine.
 platforms: [windows]
+search_words: setup program application download get upgrade uninstall pc
 ---
 # Windows software install
 

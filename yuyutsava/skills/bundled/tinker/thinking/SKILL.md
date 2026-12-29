@@ -4,6 +4,7 @@ description: |
   First-principles decomposition of a vague or tangled idea. Use when the
   user's input is rough, ambiguous, or too big to act on — before any
   designing, building, or researching happens.
+search_words: brainstorm idea clarify understand unclear problem break down explore why
 ---
 
 ## When to use

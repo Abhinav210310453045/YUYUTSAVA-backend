@@ -6,6 +6,7 @@ description: |
   top chats", "what did X say", "unread messages", or any request for
   WhatsApp content on this Mac.
 platforms: [macos]
+search_words: texts message chat conversation group contact replied sent read friend family
 ---
 
 ## Pattern

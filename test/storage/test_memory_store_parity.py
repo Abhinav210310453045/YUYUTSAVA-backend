@@ -52,12 +52,12 @@ class _MemoryContract:
     async def test_added_memory_is_findable(self) -> None:
         text = self.txt("aardvarks enjoy termites")
         await self.store.add(kind="fact", text=text)
-        hits = await self.store._keyword_search("aardvarks termites", 5, None)
+        hits = await self.words.search("aardvarks termites", 5)
         self.assertIn(text, [h.text for h in hits])
 
     async def test_kind_is_preserved(self) -> None:
         await self.store.add(kind="preference", text=self.txt("prefers dark mode"))
-        hits = await self.store._keyword_search("dark mode", 5, None)
+        hits = await self.words.search("dark mode", 5)
         self.assertEqual(
             [h.kind for h in hits if h.text == self.txt("prefers dark mode")],
             ["preference"],
@@ -66,14 +66,14 @@ class _MemoryContract:
     async def test_unknown_kind_falls_back_to_fact(self) -> None:
         """Invalid kinds are coerced, not rejected — recall must never lose data."""
         await self.store.add(kind="not_a_kind", text=self.txt("coerced kind"))
-        hits = await self.store._keyword_search("coerced kind", 5, None)
+        hits = await self.words.search("coerced kind", 5)
         self.assertEqual([h.kind for h in hits], ["fact"])
 
     async def test_kind_filter_excludes_other_kinds(self) -> None:
         """``kinds`` is how purge keeps facts and drops ephemera — it must bind."""
         await self.store.add(kind="fact", text=self.txt("durable zebra knowledge"))
         await self.store.add(kind="summary", text=self.txt("ephemeral zebra summary"))
-        hits = await self.store._keyword_search("zebra", 10, ("fact",))
+        hits = await self.words.search("zebra", 10, ("fact",))
         kinds = {h.kind for h in hits}
         self.assertIn("fact", kinds)
         self.assertNotIn(
@@ -86,13 +86,13 @@ class _MemoryContract:
     async def test_multiple_kinds_filter(self) -> None:
         for kind in ("fact", "summary", "task_outcome"):
             await self.store.add(kind=kind, text=self.txt(f"quokka {kind}"))
-        hits = await self.store._keyword_search("quokka", 10, ("fact", "summary"))
+        hits = await self.words.search("quokka", 10, ("fact", "summary"))
         self.assertEqual({h.kind for h in hits}, {"fact", "summary"})
 
     async def test_no_kind_filter_returns_all(self) -> None:
         for kind in ("fact", "summary"):
             await self.store.add(kind=kind, text=self.txt(f"lemur {kind}"))
-        hits = await self.store._keyword_search("lemur", 10, None)
+        hits = await self.words.search("lemur", 10)
         self.assertEqual({h.kind for h in hits}, {"fact", "summary"})
 
     async def test_metadata_is_optional(self) -> None:
@@ -110,7 +110,7 @@ class _MemoryContract:
     async def test_keyword_ranks_more_matches_higher(self) -> None:
         await self.store.add(kind="fact", text=self.txt("compress video files nicely"))
         await self.store.add(kind="fact", text=self.txt("compress things"))
-        hits = await self.store._keyword_search("compress video", 5, None)
+        hits = await self.words.search("compress video", 5)
         texts = [h.text for h in hits]
         self.assertLess(
             texts.index(self.txt("compress video files nicely")),
@@ -120,19 +120,17 @@ class _MemoryContract:
     async def test_keyword_score_is_zero(self) -> None:
         """``score`` means cosine similarity; a keyword hit must not invent one."""
         await self.store.add(kind="fact", text=self.txt("compress video"))
-        hits = await self.store._keyword_search("compress", 5, None)
+        hits = await self.words.search("compress", 5)
         self.assertEqual([h.score for h in hits], [0.0] * len(hits))
 
     async def test_keyword_limit_is_honoured(self) -> None:
         for i in range(4):
             await self.store.add(kind="fact", text=self.txt(f"wombat {i}"))
-        self.assertLessEqual(len(await self.store._keyword_search("wombat", 2, None)), 2)
+        self.assertLessEqual(len(await self.words.search("wombat", 2)), 2)
 
     async def test_no_match_returns_empty(self) -> None:
         await self.store.add(kind="fact", text=self.txt("compress video"))
-        self.assertEqual(
-            await self.store._keyword_search("quantum chromodynamics zzz", 5, None), []
-        )
+        self.assertEqual(await self.words.search("quantum chromodynamics zzz", 5), [])
 
     async def test_backfill_is_always_callable(self) -> None:
         """The whole reason this domain unblocks the ``getattr`` probe removal."""
@@ -166,7 +164,7 @@ class SqliteUnifiedMemory(_MemoryContract, unittest.IsolatedAsyncioTestCase):
 
         self._tmp = tempfile.TemporaryDirectory()
         self.db = Path(self._tmp.name) / "state.db"
-        self.store = sqlite_memory_store(self.db)
+        self.store = self.words = sqlite_memory_store(self.db)
 
     async def asyncTearDown(self) -> None:
         self._tmp.cleanup()
@@ -190,7 +188,7 @@ class SqliteUnifiedMemory(_MemoryContract, unittest.IsolatedAsyncioTestCase):
         """Declared difference: dedup needs cosine similarity, so SQLite has none."""
         for _ in range(3):
             await self.store.add(kind="summary", text="the same summary twice over")
-        hits = await self.store._keyword_search("same summary", 10, None)
+        hits = await self.words.search("same summary", 10)
         self.assertEqual(
             len(hits),
             3,
@@ -220,6 +218,7 @@ class PostgresUnifiedMemory(_MemoryContract, unittest.IsolatedAsyncioTestCase):
         self.store = pg_memory_store(
             self.pool, Embedder(MemorySettings.from_env(default_enabled=True))
         )
+        self.words = pg_memory_store(self.pool, None)
 
     async def asyncTearDown(self) -> None:
         async with self.pool.connection() as conn:

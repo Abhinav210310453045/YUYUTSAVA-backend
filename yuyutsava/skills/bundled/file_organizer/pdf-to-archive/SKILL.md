@@ -4,6 +4,7 @@ description: |
   Move a newly downloaded PDF into ~/Archive/<year>/<month>/.
   Use when fs.changed event has ext=pdf and kind=created.
 compatibility: Requires ~/Archive directory (created if missing)
+search_words: document file store organize folder sort paper invoice receipt
 ---
 
 ## What to do

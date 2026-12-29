@@ -1,38 +1,12 @@
-"""One ``skills`` implementation, both backends — with the asymmetry declared.
+"""One ``skills`` implementation, both backends (ADR-002, ADR-006).
 
-ADR-002. The backends do **not** run the same algorithm in two dialects, so it
-is worth being explicit about what one store does and does not mean here.
+The ``SKILL.md`` files are the source of truth; this is the index that finds the
+ones a task needs. Finding is :class:`~yuyutsava.retrieval.search.RowSearch`'s
+job: by meaning on Postgres with an embedder, by words everywhere else. Which of
+the two it is, is a declared capability (``supports_semantic_search``), and
+``backfill_embeddings`` exists on every backend, so no caller probes for either.
 
-Shared, written once:
-
-* ``upsert`` — the same nine columns, the same ON CONFLICT update list;
-* ``all_names`` — identical.
-
-**Not shared, deliberately:** ``search``. Postgres runs pgvector cosine
-similarity over an embedding column; SQLite counts ``LIKE`` matches on the
-description. Those are different retrieval algorithms with different result
-orderings, not one query in two dialects. Collapsing them behind a single SQL
-string would mean either dropping semantic search on Postgres or pretending
-SQLite has it. So retrieval stays two strategies, chosen by a **declared
-capability** — and that is the part this module actually fixes.
-
-Before: ``backfill_embeddings`` existed only on the Postgres twin and was
-discovered at three call sites with::
-
-    backfill = getattr(store, "backfill_embeddings", None)
-    if backfill is not None:
-        ...
-
-Duck typing, so a fourth call site that forgot the guard raises
-``AttributeError`` — on SQLite only, in production only.
-``test/storage/test_twin_conformance.py`` names this pattern as the bad one and
-points at ``ArtifactStore.supports_recall`` as the good one.
-
-After: the method **always exists**. On a backend without vectors it is an
-honest no-op returning 0, and ``supports_semantic_search`` says so for callers
-that want to log or report. Nothing has to probe.
-
-Parity verified on both live backends by
+Parity is verified on both live backends by
 ``test/storage/test_skill_store_parity.py``.
 """
 
@@ -44,13 +18,14 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
+import aiosqlite
+
 from yuyutsava.retrieval.hit import Hit
-from yuyutsava.retrieval.keyword import keyword_tokens
-from yuyutsava.retrieval.pg import PgVectorSearch
-from yuyutsava.retrieval.query import document_vectors, query_vector
+from yuyutsava.retrieval.search import RowSearch
 from yuyutsava.retrieval.table import SearchTable
+from yuyutsava.retrieval.text import SqliteTextSearch
 from yuyutsava.skills.store import SkillStore
-from yuyutsava.storage.base import BaseSqliteStore
+from yuyutsava.storage.base import BaseSqliteStore, add_missing_column
 from yuyutsava.storage.dialect import Dialect, PostgresDialect, SqliteDialect
 from yuyutsava.storage.paths import state_db_path
 
@@ -67,13 +42,14 @@ _SKILLS_TABLE = SearchTable(
     text_col="description",
     extra_cols=("scope", "agent", "name"),
     created_col="updated_ts",
+    also_searched=("name",),
 )
 
 
 class SkillSchema(BaseSqliteStore):
-    """SQLite DDL owner. Byte-identical to the retired twin's ``_SCHEMA_SQL``."""
+    """SQLite DDL owner, word index included."""
 
-    _SCHEMA_VERSION: ClassVar[int] = 1
+    _SCHEMA_VERSION: ClassVar[int] = 2
     _META_TABLE: ClassVar[str] = "skills_meta"
     _SCHEMA_SQL: ClassVar[str] = """
         CREATE TABLE IF NOT EXISTS skills_meta (
@@ -89,10 +65,17 @@ class SkillSchema(BaseSqliteStore):
             requires_tools TEXT NOT NULL DEFAULT '[]',
             source_path    TEXT NOT NULL,
             created_ts     REAL NOT NULL,
-            updated_ts     REAL NOT NULL
+            updated_ts     REAL NOT NULL,
+            search_words   TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS skills_agent_idx ON skills (agent);
     """
+
+    async def _migrate(self, conn: aiosqlite.Connection) -> None:
+        # v1 -> v2: other words a skill can be found by.
+        await add_missing_column(conn, "skills", "search_words", "TEXT NOT NULL DEFAULT ''")
+        await super()._migrate(conn)
+        await SqliteTextSearch(_SKILLS_TABLE).install(conn)
 
 
 def _agent_filter(agent: str | None, ph: str) -> tuple[str, list]:
@@ -100,8 +83,7 @@ def _agent_filter(agent: str | None, ph: str) -> tuple[str, list]:
 
     A skill with ``agent = NULL`` is shared; one with an agent name belongs to
     that agent alone. Scoping is a security-adjacent behaviour (an agent must
-    not read another agent's skills), so the same clause is used by both the
-    vector and the keyword path rather than being written twice.
+    not read another agent's skills), so it is written once.
     """
     if agent:
         return f"AND (agent IS NULL OR agent = {ph})", [agent]
@@ -109,7 +91,7 @@ def _agent_filter(agent: str | None, ph: str) -> tuple[str, list]:
 
 
 class UnifiedSkillStore(SkillStore):
-    """``skills`` index. Semantic search where the backend supports it."""
+    """``skills`` index: by meaning where the backend supports it, else by words."""
 
     def __init__(
         self,
@@ -120,41 +102,29 @@ class UnifiedSkillStore(SkillStore):
         min_score: float = 0.0,
     ) -> None:
         self._d = dialect
-        # An embedder is only usable when the backend can store vectors. Pinning
-        # that here means the rest of the class never re-checks both conditions,
-        # and a caller who passes an embedder to a SQLite store gets keyword
-        # search rather than a crash at query time.
-        self._embedder = embedder if dialect.supports_vectors else None
-        # The pool is passed rather than read off the dialect: `Dialect` is a
-        # Protocol with no pool on it, and reaching for `dialect._pool` would
-        # make every future dialect implementation carry that private name.
-        self._pool = pool
-        self._search = (
-            PgVectorSearch(pool, _SKILLS_TABLE, min_score=min_score)
-            if (self._embedder is not None and pool is not None)
-            else None
+        self._rows = RowSearch(
+            dialect,
+            _SKILLS_TABLE,
+            what="skills",
+            log=logger,
+            embedder=embedder,
+            pool=pool,
+            min_score=min_score,
         )
 
     @property
     def supports_semantic_search(self) -> bool:
-        """Whether :meth:`search` ranks by meaning rather than word overlap.
-
-        Declared rather than probed — see the module docstring.
-        """
-        return self._search is not None
+        """Whether :meth:`search` ranks by meaning rather than word overlap."""
+        return self._rows.by_meaning
 
     # -- writes -------------------------------------------------------------
 
     async def upsert(self, meta: "SkillMeta", body: str) -> None:
         d = self._d
         now = time.time()
-        embedding: str | None = None
-        if self._embedder is not None:
-            # Without a vector the row is degraded, not broken: still found by
-            # keyword, and backfill_embeddings repairs it.
-            (embedding,) = await document_vectors(
-                self._embedder, [meta.description], what=f"skills {meta.name!r}", log=logger
-            )
+        # Without a vector the row is degraded, not broken: still found by words,
+        # and backfill_embeddings repairs it.
+        (embedding,) = await self._rows.vectors([meta.description], of=repr(meta.name))
 
         cols = ["name", "scope", "agent", "description", "body"]
         vals = [f"{d.ph(5)}"]
@@ -163,9 +133,15 @@ class UnifiedSkillStore(SkillStore):
             cols.append("embedding")
             vals.append(f"{d.ph()}::vector")
             params.append(embedding)
-        cols += ["requires_tools", "source_path", "created_ts", "updated_ts"]
-        vals.append(f"{d.json_param()}, {d.ph()}, {d.ts_param()}, {d.ts_param()}")
-        params += [json.dumps(list(meta.requires_tools)), str(meta.path), now, now]
+        cols += ["requires_tools", "source_path", "search_words", "created_ts", "updated_ts"]
+        vals.append(f"{d.json_param()}, {d.ph(2)}, {d.ts_param()}, {d.ts_param()}")
+        params += [
+            json.dumps(list(meta.requires_tools)),
+            str(meta.path),
+            meta.search_words,
+            now,
+            now,
+        ]
 
         updates = ", ".join(
             f"{c} = EXCLUDED.{c}"
@@ -185,85 +161,24 @@ class UnifiedSkillStore(SkillStore):
 
     # -- reads --------------------------------------------------------------
 
-    async def all_names(self) -> set[str]:
-        d = self._d
-        async with d.reading() as conn:
-            cur = await conn.execute("SELECT name FROM skills")
+    async def indexed(self) -> dict[str, tuple[str, str]]:
+        async with self._d.reading() as conn:
+            cur = await conn.execute("SELECT name, description, search_words FROM skills")
             rows = await cur.fetchall()
-        return {r["name"] for r in rows}
+        return {r["name"]: (r["description"], r["search_words"]) for r in rows}
 
     async def search(self, query: str, k: int = 5, agent: str | None = None) -> list[Hit]:
-        """Semantic search where available, keyword matching otherwise.
+        """Top-k skills for *query*, best first.
 
-        Both paths apply the same agent scope filter, so a degraded backend
-        returns worse-ranked results — never another agent's skills.
+        The agent scope holds however the ranking is done, so a store without
+        embeddings never returns another agent's skills.
         """
-        if self._search is None:
-            return await self._keyword_search(query, k, agent)
-        qvec = await query_vector(self._embedder, query, what="skills", log=logger)
-        if qvec is None:
-            return await self._keyword_search(query, k, agent)
         where, params = _agent_filter(agent, self._d.ph())
-        # The pool's own connection, NOT d.reading(): PgVectorSearch builds its
-        # Hits by positional index (row[0], row[1], ...), and the dialect's read
-        # connection uses dict_row so those lookups would raise. The vector path
-        # is Postgres-only anyway, so there is nothing to abstract here.
-        async with self._pool.connection() as conn:
-            return await self._search.vector_search(conn, qvec, k, where=where, params=params)
-
-    async def _keyword_search(self, query: str, k: int, agent: str | None) -> list[Hit]:
-        """Rank by how many query words appear in the description.
-
-        Runs on both backends: it is the SQLite implementation *and* the
-        Postgres fallback when embedding fails, so it cannot live on one twin.
-        """
-        d = self._d
-        words = keyword_tokens(query)
-        # CASE WHEN, not "(... LIKE ?)" summed directly: SQLite treats a
-        # boolean as 0/1 and adds it happily, Postgres has a real boolean type
-        # and refuses ("operator does not exist: boolean + boolean"). The twins
-        # papered over this with a Postgres-only "::int" cast; CASE WHEN is
-        # standard SQL and needs no dialect hook.
-        clauses = " + ".join(
-            f"(CASE WHEN LOWER(description) LIKE {d.ph()} THEN 1 ELSE 0 END)" for _ in words
-        )
-        like = [f"%{w}%" for w in words]
-        params: list[Any] = [*like, *like]
-        where, agent_params = _agent_filter(agent, d.ph())
-        params += agent_params
-        params.append(k)
-        async with d.reading() as conn:
-            cur = await conn.execute(
-                f"SELECT name, scope, agent, description, ({clauses}) AS hits "
-                f"FROM skills WHERE ({clauses}) > 0 {where} "
-                f"ORDER BY hits DESC, updated_ts DESC LIMIT {d.ph()}",
-                params,
-            )
-            rows = await cur.fetchall()
-        return [
-            Hit(
-                id=r["name"],
-                text=r["description"],
-                # 0.0, not a normalised hit count: the score field means cosine
-                # similarity, and inventing a number here would let a caller
-                # compare keyword and vector results on one scale.
-                score=0.0,
-                payload={"scope": r["scope"], "agent": r["agent"], "name": r["name"]},
-            )
-            for r in rows
-        ]
+        return await self._rows.search(query, k, where=where, params=params)
 
     async def backfill_embeddings(self, *, batch_size: int = 64, max_rows: int = 2000) -> int:
-        """Embed rows indexed without a vector. Returns rows repaired.
-
-        **Always present**, unlike the twin it replaces. On a backend without
-        vectors there is nothing to repair, so it returns 0 — which is the true
-        answer, and lets the three call sites that used to
-        ``getattr(store, "backfill_embeddings", None)`` just call it.
-        """
-        if self._search is None:
-            return 0
-        return await self._search.backfill(self._embedder, batch_size=batch_size, max_rows=max_rows)
+        """Embed rows indexed without a vector. Returns rows repaired, 0 without vectors."""
+        return await self._rows.backfill(batch_size=batch_size, max_rows=max_rows)
 
 
 def sqlite_skill_store(db_path: Path | None = None) -> UnifiedSkillStore:

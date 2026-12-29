@@ -7,6 +7,7 @@ description: |
 requires_tools:
   - ws_exa_search
   - ws_exa_get_contents
+search_words: internet web read website paper study source investigate look up in depth
 ---
 
 ## When to use

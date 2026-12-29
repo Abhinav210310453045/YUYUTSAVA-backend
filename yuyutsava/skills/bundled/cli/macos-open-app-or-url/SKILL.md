@@ -6,6 +6,7 @@ description: |
   "play this video", "open WhatsApp/Kaggle/any app", or any request to put
   something on the user's screen.
 platforms: [macos]
+search_words: launch start run show browser website page link tab watch music go to mac
 ---
 
 ## Pattern

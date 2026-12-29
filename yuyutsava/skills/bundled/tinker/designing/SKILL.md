@@ -6,6 +6,7 @@ description: |
   Use after thinking-mode has produced a clear problem statement.
 requires_tools:
   - vis_diagram
+search_words: architecture plan approach compare choose layout sketch blueprint system
 ---
 
 ## When to use

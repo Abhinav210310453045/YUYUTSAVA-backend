@@ -1075,6 +1075,32 @@ MIGRATIONS: list[tuple[int, str]] = [
             ADD COLUMN IF NOT EXISTS pinned BOOLEAN NOT NULL DEFAULT FALSE;
         """,
     ),
+    (
+        25,
+        """
+        -- Other words each row can be found by, and full-text search over them,
+        -- for a database used without an embedder (ADR-006). Each index repeats
+        -- the expression in retrieval/text.py exactly: Postgres only uses an
+        -- expression index for the expression it was built on. Mirrors
+        -- MemorySchema v2, SkillSchema v2 and the SQLite chunk tables.
+        ALTER TABLE memories ADD COLUMN IF NOT EXISTS search_words TEXT NOT NULL DEFAULT '';
+        ALTER TABLE skills ADD COLUMN IF NOT EXISTS search_words TEXT NOT NULL DEFAULT '';
+        ALTER TABLE transcript_chunks ADD COLUMN IF NOT EXISTS search_words TEXT NOT NULL DEFAULT '';
+        ALTER TABLE artifact_chunks ADD COLUMN IF NOT EXISTS search_words TEXT NOT NULL DEFAULT '';
+        ALTER TABLE todo_note_chunks ADD COLUMN IF NOT EXISTS search_words TEXT NOT NULL DEFAULT '';
+
+        CREATE INDEX IF NOT EXISTS memories_words_idx ON memories
+            USING gin (to_tsvector('english', text || ' ' || search_words));
+        CREATE INDEX IF NOT EXISTS skills_words_idx ON skills
+            USING gin (to_tsvector('english', name || ' ' || description || ' ' || search_words));
+        CREATE INDEX IF NOT EXISTS transcript_chunks_words_idx ON transcript_chunks
+            USING gin (to_tsvector('english', text || ' ' || search_words));
+        CREATE INDEX IF NOT EXISTS artifact_chunks_words_idx ON artifact_chunks
+            USING gin (to_tsvector('english', text || ' ' || search_words));
+        CREATE INDEX IF NOT EXISTS todo_note_chunks_words_idx ON todo_note_chunks
+            USING gin (to_tsvector('english', text || ' ' || search_words));
+        """,
+    ),
 ]
 
 

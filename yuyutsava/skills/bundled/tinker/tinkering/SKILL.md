@@ -4,6 +4,7 @@ description: |
   Iterate on small objectives: pick the next smallest checkable step, do it,
   show the result, adjust. Use when the card already has a direction and the
   work is "make progress", not "decide" or "produce a deliverable".
+search_words: continue next step progress work on try experiment improve
 ---
 
 ## When to use

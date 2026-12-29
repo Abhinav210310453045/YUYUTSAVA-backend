@@ -1,37 +1,21 @@
-"""One ``memories`` implementation, both backends.
+"""One ``memories`` implementation, both backends (ADR-002, ADR-006).
 
-One store over :mod:`yuyutsava.storage.dialect` (ADR-002), on the pattern of
-skills (finding AF): the *storage* is shared, the *retrieval* is not, and the
-difference is a **declared capability** rather than something callers probe for.
+One store over :mod:`yuyutsava.storage.dialect`. Finding a memory is
+:class:`~yuyutsava.retrieval.search.RowSearch`'s job: by meaning on Postgres
+with an embedder, by words everywhere else.
 
-**This is the migration that removes the last ``getattr`` probes.**
-``backfill_embeddings`` lived only on the Postgres twin and was discovered with
-``getattr(store, "backfill_embeddings", None)`` at three call sites. Skills
-stopped needing that in step 9; ``SqliteMemoryStore`` was the last store without
-the method, so with this store declaring it unconditionally the probes are gone
-and the call sites just call.
+``created_ts`` is written by the application on both backends, never by the
+database's own clock: it is the tiebreaker between equally good matches.
 
-Three divergences resolved:
+**No memory is dropped for looking like another one.** Two texts that share most
+of their words are as likely to be a fact and its update ("the dog is called
+Rex", then "Max") as the same fact twice, and neither word overlap nor cosine
+similarity can tell which: on ``test/retrieval/data/similar_facts.json`` a cosine
+threshold of 0.97 throws away 42 of 60 updates. So :meth:`UnifiedMemoryStore.similar`
+finds them and ``mem_save`` lets the agent decide. Only identical text is skipped
+silently, and near-copies of the kinds code writes on its own.
 
-**``created_ts`` came from two clocks.** SQLite passed ``time.time()``; Postgres
-omitted the column and let ``DEFAULT now()`` fire — the database server's clock.
-The third domain in a row with this shape (transcripts, feedback, memory). It
-bites harder here than it looks: ``created_ts DESC`` is the **tiebreaker** in
-keyword ranking, so two memories written moments apart could order differently
-depending on backend. Written explicitly on both now.
-
-**The kind filter used two different constructs.** Postgres built
-``AND kind = ANY(%s)`` with a list parameter; SQLite built
-``AND kind IN (?,?,?)``. Only one form is portable, so ``IN`` with expanded
-placeholders is what both use. This filter is not cosmetic — it is how session
-purge keeps ``fact``/``preference`` memories and drops the ephemeral kinds.
-
-**Near-duplicate suppression is inherently Postgres-only.** It compares cosine
-similarity, which SQLite cannot do. Left as a declared difference: pretending
-otherwise would mean a text-equality shortcut on SQLite that behaves unlike the
-real thing.
-
-Parity verified on both live backends by
+Parity is verified on both live backends by
 ``test/storage/test_memory_store_parity.py``.
 """
 
@@ -43,17 +27,21 @@ import time
 from pathlib import Path
 from typing import Any, ClassVar
 
+import aiosqlite
+
 from yuyutsava.memory.store import (
+    TOLD_KINDS,
     VALID_KINDS,
     MemoryHit,
     MemoryStore,
     mint_memory_id,
 )
-from yuyutsava.retrieval.keyword import keyword_tokens as _keyword_tokens
-from yuyutsava.retrieval.pg import PgVectorSearch, by_name_or_position
-from yuyutsava.retrieval.query import document_vectors, query_vector
+from yuyutsava.retrieval.pg import by_name_or_position
+from yuyutsava.retrieval.search import RowSearch
 from yuyutsava.retrieval.table import SearchTable
-from yuyutsava.storage.base import BaseSqliteStore
+from yuyutsava.retrieval.text import SqliteTextSearch
+from yuyutsava.retrieval.words import overlap
+from yuyutsava.storage.base import BaseSqliteStore, add_missing_column
 from yuyutsava.storage.dialect import Dialect, PostgresDialect, SqliteDialect
 from yuyutsava.storage.paths import state_db_path
 
@@ -66,11 +54,17 @@ _MEMORIES_TABLE = SearchTable(
     extra_cols=("kind",),
 )
 
+#: Two memories sharing this much are worth asking the agent about. On the set
+#: above it catches 55 of 60 reworded copies and every update, and none of the
+#: 3,540 pairs of unrelated facts.
+SIMILAR_OVERLAP = 0.3
+_SIMILAR_CANDIDATES = 10
+
 
 class MemorySchema(BaseSqliteStore):
-    """SQLite DDL owner. Byte-identical to the retired twin's ``_SCHEMA_SQL``."""
+    """SQLite DDL owner, word index included."""
 
-    _SCHEMA_VERSION: ClassVar[int] = 1
+    _SCHEMA_VERSION: ClassVar[int] = 2
     _META_TABLE: ClassVar[str] = "memories_meta"
     _SCHEMA_SQL: ClassVar[str] = """
         CREATE TABLE IF NOT EXISTS memories_meta (
@@ -83,10 +77,17 @@ class MemorySchema(BaseSqliteStore):
             text             TEXT NOT NULL,
             source_thread_id TEXT,
             metadata         TEXT NOT NULL DEFAULT '{}',
-            created_ts       REAL NOT NULL
+            created_ts       REAL NOT NULL,
+            search_words     TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS memories_kind_idx ON memories (kind);
     """
+
+    async def _migrate(self, conn: aiosqlite.Connection) -> None:
+        # v1 -> v2: other words a memory can be found by.
+        await add_missing_column(conn, "memories", "search_words", "TEXT NOT NULL DEFAULT ''")
+        await super()._migrate(conn)
+        await SqliteTextSearch(_MEMORIES_TABLE).install(conn)
 
 
 def _kind_filter(kinds: tuple[str, ...] | None, d: Dialect) -> tuple[str, list]:
@@ -102,7 +103,7 @@ def _kind_filter(kinds: tuple[str, ...] | None, d: Dialect) -> tuple[str, list]:
 
 
 class UnifiedMemoryStore(MemoryStore):
-    """``memories`` — semantic recall where the backend supports it."""
+    """``memories`` — recall by meaning where the backend supports it, else by words."""
 
     def __init__(
         self,
@@ -114,26 +115,22 @@ class UnifiedMemoryStore(MemoryStore):
         dedup_threshold: float = 1.1,
     ) -> None:
         self._d = dialect
-        # An embedder is only usable where vectors can be stored, so a caller
-        # who passes one to a SQLite store gets keyword search rather than a
-        # crash at query time.
-        self._embedder = embedder if dialect.supports_vectors else None
-        # Passed rather than read off the dialect: `Dialect` is a Protocol with
-        # no pool on it, and PgVectorSearch builds Hits by positional index so
-        # it cannot use the dialect's dict_row read connection either.
-        self._pool = pool
         # > 1.0 disables dedup (the default when constructed bare, e.g. in tests).
         self._dedup_threshold = dedup_threshold
-        self._search = (
-            PgVectorSearch(pool, _MEMORIES_TABLE, min_score=min_score)
-            if (self._embedder is not None and pool is not None)
-            else None
+        self._rows = RowSearch(
+            dialect,
+            _MEMORIES_TABLE,
+            what="memory",
+            log=logger,
+            embedder=embedder,
+            pool=pool,
+            min_score=min_score,
         )
 
     @property
     def supports_semantic_search(self) -> bool:
         """Whether recall ranks by meaning rather than word overlap."""
-        return self._search is not None
+        return self._rows.by_meaning
 
     async def add(
         self,
@@ -142,6 +139,8 @@ class UnifiedMemoryStore(MemoryStore):
         text: str,
         source_thread_id: str | None = None,
         metadata: dict[str, Any] | None = None,
+        search_words: str = "",
+        replaces: str | None = None,
     ) -> str:
         if kind not in VALID_KINDS:
             # Coerced, not rejected: a bad kind must never cost the user a memory.
@@ -150,13 +149,9 @@ class UnifiedMemoryStore(MemoryStore):
         memory_id = mint_memory_id()
         now = time.time()
 
-        embedding: str | None = None
-        if self._embedder is not None:
-            # Without a vector the row is degraded, not broken: still found by
-            # keyword, and backfill_embeddings repairs it.
-            (embedding,) = await document_vectors(
-                self._embedder, [text], what=f"memory {memory_id}", log=logger
-            )
+        # Without a vector the row is degraded, not broken: still found by words,
+        # and backfill_embeddings repairs it.
+        (embedding,) = await self._rows.vectors([text], of=memory_id)
 
         cols = ["memory_id", "kind", "text"]
         vals = [f"{d.ph(3)}"]
@@ -165,42 +160,19 @@ class UnifiedMemoryStore(MemoryStore):
             cols.append("embedding")
             vals.append(f"{d.ph()}::vector")
             params.append(embedding)
-        cols += ["source_thread_id", "metadata", "created_ts"]
-        vals.append(f"{d.ph()}, {d.json_param()}, {d.ts_param()}")
-        params += [source_thread_id, json.dumps(metadata or {}), now]
+        cols += ["search_words", "source_thread_id", "metadata", "created_ts"]
+        vals.append(f"{d.ph(2)}, {d.json_param()}, {d.ts_param()}")
+        params += [search_words, source_thread_id, json.dumps(metadata or {}), now]
 
         async def _do(conn):
             # Dedup probe, parent upsert and insert commit together, so a crash
             # cannot leave a thread row without its memory or vice versa.
-            if self._dedup_threshold <= 1.0:
-                # Identical text first: it needs no embedder, so it holds on
-                # SQLite, with the embedder down, and against an earlier copy
-                # stored without a vector — none of which the vector probe sees.
-                cur = await conn.execute(
-                    f"SELECT memory_id FROM memories WHERE kind = {d.ph()} AND text = {d.ph()} "
-                    "LIMIT 1",
-                    [kind, text],
-                )
-                row = await cur.fetchone()
-                if row is not None:
-                    (same,) = by_name_or_position(row, ("memory_id",))
-                    logger.debug("memory: identical to %s (kind=%s) — skipping insert", same, kind)
-                    return same
-            if self._search is not None and self._dedup_threshold <= 1.0 and embedding:
-                dup = await self._search.find_duplicate(
-                    conn,
-                    embedding,
-                    self._dedup_threshold,
-                    where=f"AND kind = {d.ph()}",
-                    params=[kind],
-                )
-                if dup is not None:
-                    logger.debug(
-                        "memory: near-duplicate of %s (kind=%s) — skipping insert",
-                        dup,
-                        kind,
-                    )
-                    return dup
+            if replaces:
+                await conn.execute(f"DELETE FROM memories WHERE memory_id = {d.ph()}", (replaces,))
+            same = await self._already_there(conn, kind, text, embedding)
+            if same is not None:
+                logger.debug("memory: already kept as %s (kind=%s), skipping insert", same, kind)
+                return same
             # source_thread_id FKs to threads (ON DELETE SET NULL) on Postgres;
             # no-op on a falsy id and on SQLite entirely.
             await d.ensure_parent(conn, source_thread_id)
@@ -212,70 +184,54 @@ class UnifiedMemoryStore(MemoryStore):
 
         return await d.write(_do)
 
+    async def _already_there(
+        self, conn: Any, kind: str, text: str, embedding: str | None
+    ) -> str | None:
+        """The id of a memory that makes storing this one pointless."""
+        if self._dedup_threshold > 1.0:
+            return None
+        d = self._d
+        # Identical text needs no embedder, so it holds on SQLite, with the
+        # embedder down, and against a copy stored without a vector.
+        cur = await conn.execute(
+            f"SELECT memory_id FROM memories WHERE kind = {d.ph()} AND text = {d.ph()} LIMIT 1",
+            [kind, text],
+        )
+        row = await cur.fetchone()
+        if row is not None:
+            return by_name_or_position(row, ("memory_id",))[0]
+        if kind in TOLD_KINDS:
+            return None
+        where, params = _kind_filter((kind,), d)
+        return await self._rows.nearest(
+            conn, embedding, self._dedup_threshold, where=where, params=params
+        )
+
+    async def similar(self, text: str, kind: str, limit: int = 3) -> list[MemoryHit]:
+        """Memories about the same thing as *text*: a copy of it, or what it updates."""
+        if self._dedup_threshold > 1.0:
+            return []
+        kinds = TOLD_KINDS if kind in TOLD_KINDS else (kind,)
+        hits = await self.search(text, _SIMILAR_CANDIDATES, kinds)
+        close = [
+            h
+            for h in hits
+            if h.score >= self._dedup_threshold or overlap(text, h.text) >= SIMILAR_OVERLAP
+        ]
+        return close[:limit]
+
     async def search(
         self, query: str, k: int = 5, kinds: tuple[str, ...] | None = None
     ) -> list[MemoryHit]:
-        """Semantic recall where available, keyword matching otherwise.
+        """Top-k memories for *query*, best first.
 
-        Both paths apply the same ``kinds`` filter, so a degraded backend
-        returns worse-ranked results — never a kind the caller excluded.
+        The ``kinds`` filter holds however the ranking is done, so a store
+        without embeddings never returns a kind the caller excluded.
         """
-        if self._search is None:
-            return await self._keyword_search(query, k, kinds)
-        qvec = await query_vector(self._embedder, query, what="memory", log=logger)
-        if qvec is None:
-            return await self._keyword_search(query, k, kinds)
         where, params = _kind_filter(kinds, self._d)
-        # The pool's own connection, not d.reading(): PgVectorSearch reads rows
-        # positionally and the dialect's read connection uses dict_row.
-        async with self._pool.connection() as conn:
-            hits = await self._search.vector_search(conn, qvec, k, where=where, params=params)
         return [
             MemoryHit(memory_id=h.id, kind=h.payload["kind"], text=h.text, score=h.score)
-            for h in hits
-        ]
-
-    async def _keyword_search(
-        self, query: str, k: int, kinds: tuple[str, ...] | None
-    ) -> list[MemoryHit]:
-        """Rank by how many query words appear in the text, then by recency.
-
-        Runs on both backends: it is SQLite's only ranking *and* Postgres's
-        fallback when embedding fails, so it cannot live on one twin.
-        """
-        d = self._d
-        words = _keyword_tokens(query)
-        # CASE WHEN rather than summing booleans directly: SQLite treats a
-        # boolean as 0/1, Postgres refuses to add them (finding AF).
-        clauses = " + ".join(
-            f"(CASE WHEN LOWER(text) LIKE {d.ph()} THEN 1 ELSE 0 END)" for _ in words
-        )
-        like = [f"%{w}%" for w in words]
-        # The hit-count expression appears in SELECT and WHERE (SQLite forbids
-        # aliases in WHERE), so the LIKE params bind twice.
-        params: list[Any] = [*like, *like]
-        where, kind_params = _kind_filter(kinds, d)
-        params += kind_params
-        params.append(k)
-        async with d.reading() as conn:
-            cur = await conn.execute(
-                f"SELECT memory_id, kind, text, ({clauses}) AS hits FROM memories "
-                f"WHERE ({clauses}) > 0 {where} "
-                f"ORDER BY hits DESC, created_ts DESC LIMIT {d.ph()}",
-                params,
-            )
-            rows = await cur.fetchall()
-        return [
-            MemoryHit(
-                memory_id=r["memory_id"],
-                kind=r["kind"],
-                text=r["text"],
-                # 0.0, not a normalised hit count: `score` means cosine
-                # similarity, and inventing one would let a caller compare
-                # keyword and vector results on the same scale.
-                score=0.0,
-            )
-            for r in rows
+            for h in await self._rows.search(query, k, where=where, params=params)
         ]
 
     async def backfill_embeddings(self, *, batch_size: int = 64, max_rows: int = 2000) -> int:
@@ -285,9 +241,7 @@ class UnifiedMemoryStore(MemoryStore):
         repair, so 0 is the true answer — and that is what lets the three
         ``getattr(store, "backfill_embeddings", None)`` call sites simply call.
         """
-        if self._search is None:
-            return 0
-        return await self._search.backfill(self._embedder, batch_size=batch_size, max_rows=max_rows)
+        return await self._rows.backfill(batch_size=batch_size, max_rows=max_rows)
 
 
 def sqlite_memory_store(

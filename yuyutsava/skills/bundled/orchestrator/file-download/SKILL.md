@@ -5,6 +5,7 @@ description: |
   subagent based on file type. Use when fs.changed event has kind=created
   and the path is inside ~/Downloads.
 compatibility: Requires ~/Downloads directory to exist
+search_words: new file arrived incoming saved sort organize folder
 ---
 
 ## Pattern

@@ -1,15 +1,12 @@
-"""Skill store: pgvector semantic search over SKILL.md, SQLite keyword twin.
+"""The skill index: its contract, and catching it up with the files on disk.
 
 The on-disk ``SKILL.md`` files (see :class:`~yuyutsava.skills.registry.SkillRegistry`)
-remain the source of truth — portable, git-committable, human-editable. This
-store is the *search index*: it embeds a skill's description on write so the
-agent can retrieve only the skills relevant to the task at hand instead of
-having every skill dumped into the system prompt.
+remain the source of truth — portable, git-committable, human-editable. A store
+is the *search index*: it lets the agent retrieve only the skills relevant to the
+task at hand instead of having every skill dumped into the system prompt.
 
-Built on the shared :mod:`yuyutsava.retrieval` engine — the exact same pgvector
-cosine/keyword/backfill machinery as memory. Write contract matches memory:
-``upsert`` stores a skill even if embedding fails (still keyword-findable; a
-backfill re-embeds on recovery), and the disk file is authoritative regardless.
+``upsert`` stores a skill even if embedding fails: it is still found by its words,
+a backfill re-embeds it, and the disk file is authoritative regardless.
 """
 
 from __future__ import annotations
@@ -18,23 +15,18 @@ import logging
 from abc import ABC, abstractmethod
 
 from yuyutsava.retrieval.hit import Hit
-from yuyutsava.retrieval.table import SearchTable
 from yuyutsava.skills.registry import SkillMeta
 
 logger = logging.getLogger("yuyutsava.skills.store")
 
-# Column map for the shared pgvector engine. scope/agent/name ride in payload.
-_SKILLS_TABLE = SearchTable(
-    table="skills",
-    id_col="name",
-    text_col="description",
-    extra_cols=("scope", "agent", "name"),
-    created_col="updated_ts",
-)
-
 
 class SkillStore(ABC):
-    """Index + semantic retrieval for skills. Disk stays the source of truth."""
+    """Finds skills by what they are for. Disk stays the source of truth."""
+
+    @property
+    @abstractmethod
+    def supports_semantic_search(self) -> bool:
+        """Whether :meth:`search` ranks by meaning rather than word overlap."""
 
     @abstractmethod
     async def upsert(self, meta: SkillMeta, body: str) -> None:
@@ -45,47 +37,29 @@ class SkillStore(ABC):
         """Top-k skills relevant to ``query``, scoped to ``agent`` (None = all)."""
 
     @abstractmethod
-    async def all_names(self) -> set[str]:
-        """Names already indexed (used by the boot-time sync to find new ones)."""
-
-
-def _agent_filter(agent: str | None) -> tuple[str, list]:
-    """``agent IS NULL OR agent = %s`` — mirrors SkillRegistry.scan(agent)."""
-    if agent:
-        return "AND (agent IS NULL OR agent = %s)", [agent]
-    return "", []
-
-
-# NOTE: PgSkillStore was replaced on 2026-08-08 by UnifiedSkillStore in
-# skills/store_unified.py (ADR-002 step 2.5b). The pgvector asymmetry is now a
-# DECLARED capability (supports_semantic_search) rather than a getattr probe.
-# Parity verified on both live backends in test/storage/test_skill_store_parity.py.
-
-
-# NOTE: SqliteSkillStore was replaced on 2026-08-08 by UnifiedSkillStore in
-# skills/store_unified.py (ADR-002 step 2.5b). The pgvector asymmetry is now a
-# DECLARED capability (supports_semantic_search) rather than a getattr probe.
-# Parity verified on both live backends in test/storage/test_skill_store_parity.py.
+    async def indexed(self) -> dict[str, tuple[str, str]]:
+        """What is indexed: each skill's name to its description and search words."""
 
 
 class SkillIndexer:
     """Indexes on-disk skills into a :class:`SkillStore` at boot.
 
     Disk is the source of truth; this catches the store up to it (skills written
-    by a previous process, bundled skills, workspace skills committed to git).
+    by a previous process, bundled skills, workspace skills committed to git, and
+    any whose description or search words were edited since).
     Idempotent and best-effort — a store outage must not break startup.
     """
 
     @staticmethod
     async def sync(registry, store: SkillStore) -> int:
         try:
-            existing = await store.all_names()
+            existing = await store.indexed()
         except Exception:
             logger.warning("skills: index sync skipped — store unavailable", exc_info=True)
             return 0
         count = 0
         for meta in registry.scan():
-            if meta.name in existing:
+            if existing.get(meta.name) == (meta.description, meta.search_words):
                 continue
             try:
                 await store.upsert(meta, registry.get_body(meta.name))

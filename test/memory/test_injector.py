@@ -24,6 +24,9 @@ class _FakeStore(MemoryStore):
     async def search(self, query, k=5, kinds=None):
         return self._hits[:k]
 
+    async def similar(self, text, kind, limit=3):  # pragma: no cover - unused
+        return []
+
 
 class MemoryInjectorTests(unittest.IsolatedAsyncioTestCase):
     async def test_empty_when_no_hits(self) -> None:

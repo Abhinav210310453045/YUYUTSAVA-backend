@@ -58,7 +58,7 @@ class SqliteSkillStoreTests(unittest.IsolatedAsyncioTestCase):
     async def test_upsert_is_idempotent(self) -> None:
         await self.store.upsert(_meta("s", "first description about apples"), body="b1")
         await self.store.upsert(_meta("s", "second description about apples"), body="b2")
-        self.assertEqual(await self.store.all_names(), {"s"})
+        self.assertEqual(set(await self.store.indexed()), {"s"})
         hits = await self.store.search("apples")
         self.assertEqual(hits[0].text, "second description about apples")
 
@@ -77,6 +77,27 @@ class SqliteSkillStoreTests(unittest.IsolatedAsyncioTestCase):
         await self.store.upsert(_meta("s", "something"), body="b")
         self.assertEqual(await self.store.search("zzz unfindable"), [])
 
+    async def test_found_by_its_name_and_its_search_words(self) -> None:
+        meta = _meta("tidy-downloads", "Sorts files by type")
+        meta.search_words = "declutter cleanup"
+        await self.store.upsert(meta, body="b")
+        for query in ("tidy my computer", "can you declutter this"):
+            with self.subTest(query=query):
+                self.assertEqual([h.id for h in await self.store.search(query)], ["tidy-downloads"])
+
+    async def test_a_skill_edited_on_disk_is_indexed_again(self) -> None:
+        class _Edited:
+            def scan(self, agent=None):
+                return [_meta("a", "handles zebras")]
+
+            def get_body(self, name):
+                return "body"
+
+        await self.store.upsert(_meta("a", "handles aardvarks"), body="body")
+        self.assertEqual(await SkillIndexer.sync(_Edited(), self.store), 1)
+        self.assertEqual([h.id for h in await self.store.search("zebras")], ["a"])
+        self.assertEqual(await SkillIndexer.sync(_Edited(), self.store), 0)
+
     async def test_indexer_syncs_only_missing(self) -> None:
         class _FakeRegistry:
             def scan(self, agent=None):
@@ -88,7 +109,7 @@ class SqliteSkillStoreTests(unittest.IsolatedAsyncioTestCase):
         await self.store.upsert(_meta("a", "alpha skill"), body="body of a")
         added = await SkillIndexer.sync(_FakeRegistry(), self.store)
         self.assertEqual(added, 1)  # only 'b' was missing
-        self.assertEqual(await self.store.all_names(), {"a", "b"})
+        self.assertEqual(set(await self.store.indexed()), {"a", "b"})
 
 
 if __name__ == "__main__":

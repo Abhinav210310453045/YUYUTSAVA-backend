@@ -2,6 +2,7 @@
 name: macos-system-triage
 description: Diagnose and repair common macOS problems — services (launchd), disk health, unified logs, and background daemons. Use when the user asks to fix or check their Mac.
 platforms: [macos]
+search_words: slow computer laptop crash freeze battery storage full memory cpu fan hot broken apple
 ---
 # macOS system triage
 

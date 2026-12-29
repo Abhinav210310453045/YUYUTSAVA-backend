@@ -234,23 +234,27 @@ class StoreFactory:
     # -- semantic ----------------------------------------------------------
 
     def memory(self, settings: Any) -> Any | None:
-        """``None`` when memory is disabled; SQLite keyword fallback without pgvector."""
+        """``None`` when memory is disabled."""
 
         if not settings.enabled:
             return None
-        if self.is_postgres and self._embedder is not None:
-            logger.info("  memory    : pgvector (embed=%s)", settings.embed_model)
-            return pg_memory_store(
+        if self.is_postgres:
+            store = pg_memory_store(
                 self._pg,
                 self._embedder,
                 min_score=settings.min_score,
                 dedup_threshold=settings.dedup_threshold,
             )
-        logger.info("  memory    : sqlite keyword fallback (no embeddings)")
-        return sqlite_memory_store(self._db(), dedup_threshold=settings.dedup_threshold)
+        else:
+            store = sqlite_memory_store(self._db(), dedup_threshold=settings.dedup_threshold)
+        how = (
+            f"by meaning ({settings.embed_model})" if store.supports_semantic_search else "by words"
+        )
+        logger.info("  memory    : %s, found %s", "postgres" if self.is_postgres else "local", how)
+        return store
 
     def skills(self, settings: Any) -> Any:
-        if self.is_postgres and self._embedder is not None:
+        if self.is_postgres:
             return pg_skill_store(self._pg, self._embedder, min_score=settings.min_score)
         return sqlite_skill_store(self._db())
 

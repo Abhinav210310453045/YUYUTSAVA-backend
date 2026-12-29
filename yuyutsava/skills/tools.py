@@ -38,7 +38,7 @@ def make_skill_tools(
     """Return skill tools bound to registry (+ optional store).
 
     Always: ``sk_read_skill`` (Tier-2 full body) and ``sk_write_skill``.
-    When a ``store`` is supplied, also ``sk_search_skill`` — a semantic search
+    When a ``store`` is supplied, also ``sk_search_skill`` — a search
     over the skill index built from the same shared discovery factory as
     ``tool_search``, so the agent can actively find a skill beyond the
     per-turn relevant-skills injection.
@@ -60,7 +60,9 @@ def make_skill_tools(
         return registry.get_body(name)
 
     @tool
-    async def sk_write_skill(name: str, description: str, body: str, scope: str = "global") -> str:
+    async def sk_write_skill(
+        name: str, description: str, body: str, scope: str = "global", search_words: str = ""
+    ) -> str:
         """Save a reusable task pattern as a personal skill.
 
         Call this after completing a task whose pattern is NOT already in the
@@ -74,10 +76,19 @@ def make_skill_tools(
             scope:       "global" (default) — reusable by ANY agent;
                          "own" — specific to your kind of task, visible only
                          to you and to masters. Use "own" when unsure.
+            search_words: About 15 other words someone might ask for this with
+                         that are not in the description: everyday synonyms,
+                         the broader category, what it is for.
         """
         agent = agent_name if scope == "own" and agent_name else None
         try:
-            slug = registry.write_skill(name=name, description=description, body=body, agent=agent)
+            slug = registry.write_skill(
+                name=name,
+                description=description,
+                body=body,
+                agent=agent,
+                search_words=search_words,
+            )
         except Exception as exc:  # noqa: BLE001 — a tool reports its failure to the model
             return f"error saving skill {name!r}: {exc}"
         # Index into the semantic store so it's retrievable later. Best-effort:

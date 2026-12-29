@@ -5,6 +5,7 @@ description: |
   note authorship, phase discipline, journey preconditions. Use when a
   card looks empty/stale, writes conflict, or before generating the
   journey document.
+search_words: clean up tidy todo organize messy old duplicate
 ---
 
 ## Pattern

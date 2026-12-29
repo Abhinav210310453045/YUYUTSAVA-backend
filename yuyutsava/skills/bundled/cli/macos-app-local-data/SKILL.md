@@ -6,6 +6,7 @@ description: |
   Spotify and friends. Use when the user asks for content that lives inside
   an installed app rather than on the web.
 platforms: [macos]
+search_words: imessage sms texts emails notes bookmarks history playlist conversations database read apple mac
 ---
 
 ## Pattern

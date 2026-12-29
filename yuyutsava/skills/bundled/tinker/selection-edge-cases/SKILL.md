@@ -5,6 +5,7 @@ description: |
   user checkbox-selected on the board before a message. Use when a turn
   opens with <selection-context>, especially large, stale, or mixed
   selections.
+search_words: highlighted chosen picked ticked marked items
 ---
 
 ## Pattern

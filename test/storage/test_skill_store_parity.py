@@ -4,7 +4,7 @@ Phase 2 step 2.5b, playbook order 9. The first domain where the two backends do
 not run the same algorithm, so the contract is split in two on purpose:
 
 * ``_SkillContract`` — what **must** hold on both: storage, upsert semantics,
-  agent scoping, ``all_names``, and that ``backfill_embeddings`` is always
+  agent scoping, ``indexed``, and that ``backfill_embeddings`` is always
   callable.
 * ``_KeywordSearchContract`` — the SQLite ranking, which is also the Postgres
   *fallback* path, so it is mounted on both.
@@ -51,15 +51,15 @@ def _meta(name: str, description: str, *, agent: str | None = None, scope: str =
 class _SkillContract:
     """Behaviour both backends must agree on, regardless of search algorithm."""
 
-    async def test_upsert_then_all_names(self) -> None:
+    async def test_upsert_then_indexed(self) -> None:
         await self.store.upsert(_meta(self.sid("a"), "read a file"), "body")
-        self.assertIn(self.sid("a"), await self.store.all_names())
+        self.assertIn(self.sid("a"), await self.store.indexed())
 
     async def test_upsert_replaces_not_duplicates(self) -> None:
         name = self.sid("dup")
         await self.store.upsert(_meta(name, "first description"), "b1")
         await self.store.upsert(_meta(name, "second description"), "b2")
-        names = [n for n in await self.store.all_names() if n == name]
+        names = [n for n in await self.store.indexed() if n == name]
         self.assertEqual(
             len(names),
             1,
@@ -72,9 +72,9 @@ class _SkillContract:
         name = self.sid("edit")
         await self.store.upsert(_meta(name, "aardvark handling"), "b")
         await self.store.upsert(_meta(name, "zebra handling"), "b")
-        hits = await self.store._keyword_search("zebra", 5, None)
+        hits = await self.words.search("zebra", 5)
         self.assertIn(name, [h.id for h in hits])
-        stale = await self.store._keyword_search("aardvark", 5, None)
+        stale = await self.words.search("aardvark", 5)
         self.assertNotIn(name, [h.id for h in stale])
 
     async def test_backfill_is_always_callable(self) -> None:
@@ -92,12 +92,15 @@ class _SkillContract:
 
 
 class _KeywordSearchContract:
-    """The LIKE-counting path. SQLite's only ranking, Postgres's fallback."""
+    """Search by words: SQLite's only ranking, and Postgres's without an embedder.
+
+    ``self.words`` is the store without one; on SQLite that is the store itself.
+    """
 
     async def test_matches_on_description_words(self) -> None:
         await self.store.upsert(_meta(self.sid("k1"), "compress video files"), "b")
         await self.store.upsert(_meta(self.sid("k2"), "send an email"), "b")
-        hits = await self.store._keyword_search("compress video", 5, None)
+        hits = await self.words.search("compress video", 5)
         ids = [h.id for h in hits]
         self.assertIn(self.sid("k1"), ids)
         self.assertNotIn(self.sid("k2"), ids)
@@ -105,7 +108,7 @@ class _KeywordSearchContract:
     async def test_ranks_more_matches_higher(self) -> None:
         await self.store.upsert(_meta(self.sid("r1"), "compress video files nicely"), "b")
         await self.store.upsert(_meta(self.sid("r2"), "compress things"), "b")
-        hits = await self.store._keyword_search("compress video", 5, None)
+        hits = await self.words.search("compress video", 5)
         ids = [h.id for h in hits]
         self.assertLess(
             ids.index(self.sid("r1")),
@@ -116,7 +119,7 @@ class _KeywordSearchContract:
     async def test_score_is_zero_not_an_invented_number(self) -> None:
         """``Hit.score`` means cosine similarity; keyword hits must not fake one."""
         await self.store.upsert(_meta(self.sid("s1"), "compress video"), "b")
-        hits = await self.store._keyword_search("compress", 5, None)
+        hits = await self.words.search("compress", 5)
         self.assertEqual(
             [h.score for h in hits],
             [0.0] * len(hits),
@@ -133,7 +136,7 @@ class _KeywordSearchContract:
         await self.store.upsert(_meta(mine, "compress video", agent="tinker"), "b")
         await self.store.upsert(_meta(theirs, "compress video", agent="orchestrator"), "b")
 
-        ids = [h.id for h in await self.store._keyword_search("compress", 10, "tinker")]
+        ids = [h.id for h in await self.words.search("compress", 10, "tinker")]
         self.assertIn(shared, ids, "an unscoped skill was hidden from an agent")
         self.assertIn(mine, ids)
         self.assertNotIn(
@@ -145,17 +148,17 @@ class _KeywordSearchContract:
 
     async def test_no_agent_filter_returns_everything(self) -> None:
         await self.store.upsert(_meta(self.sid("n1"), "compress video", agent="tinker"), "b")
-        ids = [h.id for h in await self.store._keyword_search("compress", 10, None)]
+        ids = [h.id for h in await self.words.search("compress", 10)]
         self.assertIn(self.sid("n1"), ids)
 
     async def test_limit_is_honoured(self) -> None:
         for i in range(4):
             await self.store.upsert(_meta(self.sid(f"L{i}"), "compress video"), "b")
-        self.assertLessEqual(len(await self.store._keyword_search("compress", 2, None)), 2)
+        self.assertLessEqual(len(await self.words.search("compress", 2)), 2)
 
     async def test_no_match_returns_empty(self) -> None:
         await self.store.upsert(_meta(self.sid("z1"), "compress video"), "b")
-        self.assertEqual(await self.store._keyword_search("quantum chromodynamics", 5, None), [])
+        self.assertEqual(await self.words.search("quantum chromodynamics", 5), [])
 
 
 # ---------------------------------------------------------------------------
@@ -168,7 +171,7 @@ class SqliteUnifiedSkills(_SkillContract, _KeywordSearchContract, unittest.Isola
         from yuyutsava.skills.store_unified import sqlite_skill_store
 
         self._tmp = tempfile.TemporaryDirectory()
-        self.store = sqlite_skill_store(Path(self._tmp.name) / "state.db")
+        self.store = self.words = sqlite_skill_store(Path(self._tmp.name) / "state.db")
 
     async def asyncTearDown(self) -> None:
         self._tmp.cleanup()
@@ -229,6 +232,7 @@ class PostgresUnifiedSkills(
         self.store = pg_skill_store(
             self.pool, Embedder(MemorySettings.from_env(default_enabled=True))
         )
+        self.words = pg_skill_store(self.pool, None)
 
     async def asyncTearDown(self) -> None:
         async with self.pool.connection() as conn:

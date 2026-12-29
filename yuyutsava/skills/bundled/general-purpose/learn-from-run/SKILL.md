@@ -5,6 +5,7 @@ description: |
   what qualifies as a reusable pattern, how to scope it global vs own,
   how to refine an existing skill. Use at the end of a run when deciding
   whether to sk_write_skill or mem_save.
+search_words: remember lesson reuse pattern improve save experience habit next time
 ---
 
 ## What qualifies as a skill

@@ -5,6 +5,7 @@ description: |
   from chat. Use whenever the user says remember this, track this, add a
   todo, plan this later, don't let me forget — or mentions future work
   worth keeping.
+search_words: note down jot reminder task list later follow up to-do save idea goal plan
 ---
 
 ## Pattern

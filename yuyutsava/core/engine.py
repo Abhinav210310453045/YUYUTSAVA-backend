@@ -1123,6 +1123,9 @@ def build_cli_deepagent(
         _prompt = local_system_prompt(layout, catalog, front=front)
     if agent_memory_block:
         _prompt = f"{_prompt}\n\n{agent_memory_block}"
+    if deps.skill_store is not None:
+        if names := _skills_index(skill_registry, deps.skill_store, agent=None):
+            _prompt = f"{_prompt}\n\n{names}"
     graph = _deep_agent(
         model=model,
         tools=startup_tools,
@@ -1146,6 +1149,21 @@ def build_cli_deepagent(
         subagent_names=_sync_names(subagent_specs),
         sandbox=sandbox,
     )
+
+
+def _skills_index(registry: SkillRegistry | None, store: Any | None, *, agent: str | None) -> str:
+    """What the fixed prompt says about skills; the matching ones are added per turn.
+
+    With a store that ranks by meaning, nothing: ``SkillInjector`` brings the
+    skills a task needs. One that ranks by words can miss a skill whose
+    description shares none, so the names are listed too. Without a store the
+    whole index is.
+    """
+    if registry is None:
+        return ""
+    if store is None:
+        return registry.index_block(agent=agent)
+    return "" if store.supports_semantic_search else registry.names_block(agent=agent)
 
 
 def _deep_agent(**kwargs: Any) -> CompiledStateGraph:
@@ -1372,15 +1390,7 @@ def build_orchestrator(
         remote_async_subagents=getattr(deps, "remote_async_subagents", None),
         disabled=disabled,
     )
-    # When a semantic skill store is wired, the SkillInjector adds only the
-    # task-relevant skills at runtime (via prefs_block), so suppress the static
-    # dump-everything catalogue to avoid context bloat. Fall back to index_block
-    # only when there's no store (keyword-less / no-pgvector deployments).
-    skills_index = (
-        ""
-        if skill_store is not None
-        else (skill_registry.index_block(agent="orchestrator") if skill_registry else "")
-    )
+    skills_index = _skills_index(skill_registry, skill_store, agent="orchestrator")
     system_prompt = render_system_prompt(
         capabilities, skills_index=skills_index, prefs_block=prefs_block
     )
@@ -1539,11 +1549,7 @@ def build_tinker_agent(
         cap_enforcer=deps.cap_enforcer,
     )
 
-    # Semantic store present → SkillInjector surfaces the relevant modes per
-    # turn; static index only as the keyword-less fallback (orchestrator rule).
-    skills_index = (
-        "" if deps.skill_store is not None else skill_registry.index_block(agent="tinker")
-    )
+    skills_index = _skills_index(skill_registry, deps.skill_store, agent="tinker")
     graph = _deep_agent(
         model=model,
         tools=startup_tools,

@@ -2,6 +2,7 @@
 name: windows-system-triage
 description: Diagnose and repair common Windows problems — services, disk health, event-log errors, and system-file corruption. Use when the user asks to fix or check their Windows machine.
 platforms: [windows]
+search_words: slow computer laptop crash freeze blue screen storage full broken pc
 ---
 # Windows system triage
 
