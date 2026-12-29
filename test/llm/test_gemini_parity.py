@@ -18,21 +18,21 @@ from langchain_google_genai._function_utils import convert_to_genai_function_dec
 
 from test.support.targets import gemini_targets
 from yuyutsava.llm.factory import chat_model
-from yuyutsava.llm.quirks.first_chunk_retry import first_chunk_retry
 from yuyutsava.llm.quirks.gemini_parts import parts_safe
 from yuyutsava.llm.quirks.gemini_tool_schema import bindable_tools, tool_schema_safe
 from yuyutsava.llm.quirks.loop_affinity import loop_pinned
+from yuyutsava.llm.quirks.retrying import retrying
 
 
 def layers() -> list[tuple[str, type]]:
     """Each fix's class, innermost first, as the builder composes them."""
     schema = tool_schema_safe(ChatGoogleGenerativeAI, convert_to_genai_function_declarations)
     parts = parts_safe(schema)
-    retry = first_chunk_retry(parts)
+    retry = retrying(parts)
     return [
         ("tool schema", schema),
         ("empty turns", parts),
-        ("first-chunk retry", retry),
+        ("retrying", retry),
         ("loop", loop_pinned(retry)),
     ]
 

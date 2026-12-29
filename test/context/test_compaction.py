@@ -17,8 +17,12 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 from unittest.mock import patch
 
+from google.api_core.exceptions import ResourceExhausted
+from langchain_core.exceptions import ContextOverflowError
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from langchain_core.messages import (
     AIMessage,
@@ -59,6 +63,17 @@ def _mw(
     )
 
 
+class _Refusing(FakeListChatModel):
+    """A model whose provider says no."""
+
+    async def _agenerate(self, *args, **kwargs):
+        raise ResourceExhausted("429 quota")
+
+    async def _astream(self, *args, **kwargs):
+        raise ResourceExhausted("429 quota")
+        yield
+
+
 def _turn(i: int, chars: int = 400) -> list:
     """One AI tool-call turn + its ToolMessage + a closing AI message."""
     return [
@@ -83,6 +98,45 @@ def _assert_tool_pairs_intact(testcase: unittest.TestCase, messages: list) -> No
                 ai_call_ids,
                 f"orphaned ToolMessage {m.tool_call_id} after compaction",
             )
+
+
+class ASummaryNoModelWouldWrite(unittest.IsolatedAsyncioTestCase):
+    """LangChain replaces the conversation with "Error generating summary: …" here."""
+
+    SMALL = ContextSettings(max_input_tokens=600, compact_fraction=0.5, keep_messages=4)
+
+    def _mw(self, own: object | None) -> YuyutsavaCompactionMiddleware:
+        active = None if own is None else SimpleNamespace(model=own, context_window=600)
+        return YuyutsavaCompactionMiddleware(
+            model=_Refusing(responses=[""]), settings=self.SMALL, active=lambda _thread: active
+        )
+
+    def _messages(self) -> list:
+        return [TASK, *(m for i in range(8) for m in _turn(i))]
+
+    async def test_is_written_by_the_model_the_turn_runs_on(self) -> None:
+        mw = self._mw(FakeListChatModel(responses=[FAKE_SUMMARY]))
+        update = await mw.abefore_model({"messages": self._messages()}, None)
+        self.assertIn("Moved 12 PDFs.", str(update["messages"]))
+
+    async def test_or_the_messages_stay(self) -> None:
+        for own in (None, _Refusing(responses=[""])):
+            with self.subTest(own=own):
+                state = {"messages": self._messages()}
+                self.assertIsNone(await self._mw(own).abefore_model(state, None))
+
+    async def test_an_empty_one_is_no_summary(self) -> None:
+        mw = YuyutsavaCompactionMiddleware(
+            model=FakeListChatModel(responses=["  "]), settings=self.SMALL
+        )
+        self.assertIsNone(await mw.abefore_model({"messages": self._messages()}, None))
+
+    async def test_a_prompt_too_long_then_stays_too_long(self) -> None:
+        handler = mock.AsyncMock(side_effect=ContextOverflowError("prompt is too long"))
+        request = SimpleNamespace(messages=self._messages())
+        with self.assertRaises(ContextOverflowError):
+            await self._mw(None).awrap_model_call(request, handler)
+        self.assertEqual(handler.await_count, 1)
 
 
 class CompactionTriggerTests(unittest.IsolatedAsyncioTestCase):

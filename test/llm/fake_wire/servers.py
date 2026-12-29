@@ -3,6 +3,9 @@
 Real SDKs connect to it and parse what it sends, which is the point: a fake model
 would prove nothing about how a provider's thinking comes back or goes out again.
 
+Scripted to fail first (:attr:`FakeWire.failures`), it answers with the provider's own
+error instead, or starts an answer and breaks off.
+
 Every model does the same two steps. With no tool result to read it thinks and calls
 ``ping``; with one it thinks again and answers. Each provider marks what it writes
 (``CLAUDE``, ``GEMINI``, ``ROUTER``), so a test can see if one reached another.
@@ -149,11 +152,28 @@ def _gemini(body: dict[str, Any]) -> Lines:
         yield _gemini_chunk([call], last=True)
 
 
+@dataclass(frozen=True)
+class Refusal:
+    """An error to answer with: its status, its body, and any headers."""
+
+    status: int
+    body: dict[str, Any]
+    headers: dict[str, str] = field(default_factory=dict)
+
+
+#: Start an answer, then drop the connection.
+BREAK_OFF = "break off"
+
+
 @dataclass
 class FakeWire:
-    """One server for every provider. *seen* is each request's path and body, in order."""
+    """One server for every provider. *seen* is each request's path and body, in order.
+
+    *failures* are used up one per request, for requests whose path holds the key.
+    """
 
     seen: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
+    failures: dict[str, list[Refusal | str]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         wire = self
@@ -162,12 +182,29 @@ class FakeWire:
             def do_POST(self) -> None:
                 body = json.loads(self.rfile.read(int(self.headers["content-length"])))
                 wire.seen.append((self.path, body))
+                failure = wire._failure(self.path)
+                if isinstance(failure, Refusal):
+                    self._refuse(failure)
+                    return
                 self.send_response(200)
                 self.send_header("content-type", "text/event-stream")
+                if failure is not None:  # more promised than will be sent
+                    self.send_header("content-length", "1000000")
                 self.end_headers()
-                for line in wire._reply(self.path, body):
+                lines = list(wire._reply(self.path, body))
+                for line in lines[: len(lines) // 2] if failure is not None else lines:
                     self.wfile.write(line.encode())
                     self.wfile.flush()
+
+            def _refuse(self, refusal: Refusal) -> None:
+                payload = json.dumps(refusal.body).encode()
+                self.send_response(refusal.status)
+                for name, value in refusal.headers.items():
+                    self.send_header(name, value)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
 
             def log_message(self, *_args: Any) -> None:
                 pass
@@ -186,6 +223,12 @@ class FakeWire:
     def close(self) -> None:
         self._server.shutdown()
         self._server.server_close()
+
+    def _failure(self, path: str) -> Refusal | str | None:
+        for part, script in self.failures.items():
+            if part in path and script:
+                return script.pop(0)
+        return None
 
     def _reply(self, path: str, body: dict[str, Any]) -> Lines:
         if path.endswith("/chat/completions"):

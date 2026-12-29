@@ -69,7 +69,7 @@ from yuyutsava.core.app_context import open_events_store
 from yuyutsava.core.deps import StackWiring
 from yuyutsava.llm.config.store import ConfigStore
 from yuyutsava.llm.failures import describe_model_failure
-from yuyutsava.llm.quirks.first_chunk_retry import add_retry_listener
+from yuyutsava.llm.quirks.retrying import add_wait_listener
 from yuyutsava.prefs.runtime import UNDISABLEABLE, RuntimeSettings
 from yuyutsava.skills.injector import add_recall_listener
 from yuyutsava.storage.paths import models_config_path, secrets_path, state_dir
@@ -127,7 +127,7 @@ def quieten_chat_loggers(*, debug_plumbing: bool, verbose: bool) -> None:
         ):
             logging.getLogger(_name).setLevel(logging.WARNING)
 
-        # Retry chatter is rendered on the spinner instead (note_retry above).
+        # Retry chatter is rendered on the spinner instead (note_waiting).
         # These two emit at WARNING, so the level filter above cannot reach
         # them — and between them a single 429 storm produced a dozen lines
         # through the Live region. --verbose keeps them.
@@ -1017,8 +1017,8 @@ class ReplLoop:
             print(f"{DIM}  {line}{RESET}", file=sys.stderr)
 
 
-def _install_retry_listener(renderer: Any, dashboard: Any) -> Callable[[], None]:
-    """Provider retries (429/503) speak through the renderer, not the log.
+def _install_wait_listener(renderer: Any, dashboard: Any) -> Callable[[], None]:
+    """A model being tried again speaks through the renderer, not the log.
 
     The SDK's own retry logger emits several structlog lines per attempt,
     which printed straight through the Live region and still left the user
@@ -1028,12 +1028,12 @@ def _install_retry_listener(renderer: Any, dashboard: Any) -> Callable[[], None]
     remover, which :func:`_close_chat` calls.
     """
 
-    def _on_retry(model, attempt, retries, delay, exc):
-        renderer.note_retry(model, attempt, retries, delay, exc)
+    def _on_wait(waiting):
+        renderer.note_waiting(waiting)
         if dashboard is not None:
-            dashboard.note_retry(model, attempt, retries, delay, exc)
+            dashboard.note_waiting(waiting)
 
-    return add_retry_listener(_on_retry)
+    return add_wait_listener(_on_wait)
 
 
 def _install_recall_listener(renderer: Any) -> Callable[[], None]:
@@ -1161,7 +1161,7 @@ async def run_chat_repl(
         workspace, history_path=history_path, verbose=opts.verbose, classic=classic
     )
     console, dashboard, renderer = surface.console, surface.dashboard, surface.renderer
-    stop_retry_notices = _install_retry_listener(renderer, dashboard)
+    stop_retry_notices = _install_wait_listener(renderer, dashboard)
     stop_skill_notices = _install_recall_listener(renderer)
     quieten_chat_loggers(debug_plumbing=debug_plumbing, verbose=opts.verbose)
 

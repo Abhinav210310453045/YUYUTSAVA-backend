@@ -16,6 +16,10 @@ What this subclass adds:
 - **Resume injection** — ``abefore_agent`` re-injects the latest persisted
   summary when a thread resumes with an empty history (checkpoints swept or
   daemon crashed between sweep and resume).
+- **No summary, no eviction** — LangChain's summarizer turns a failed call into the
+  text "Error generating summary: …" and puts that in place of the conversation.
+  Here a summary the Summaries model can't write is written by the model the turn
+  runs on, and when neither can, the messages stay and the next call tries again.
 - **Structured summary prompt** — five fixed sections so a third compaction
   cycle still carries intent, decisions, and the next step.
 - **Overflow fallback** — a call the provider refuses as too long for the
@@ -45,6 +49,7 @@ from langchain_core.messages import (
     HumanMessage,
     RemoveMessage,
     SystemMessage,
+    get_buffer_string,
 )
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 
@@ -52,7 +57,9 @@ from yuyutsava.context.config import ContextSettings
 from yuyutsava.context.meter import note_compaction
 from yuyutsava.context.summary_store import ThreadSummaryStore
 from yuyutsava.context.tokens import without_thinking
+from yuyutsava.llm.failures import readable_failure
 from yuyutsava.llm.overflow import is_context_overflow
+from yuyutsava.llm.quirks.retrying import QUICK, patience
 from yuyutsava.run_context import thread_id_from_runtime
 from yuyutsava.text import thinking_count
 
@@ -252,7 +259,9 @@ class YuyutsavaCompactionMiddleware(SummarizationMiddleware):
 
         # Pinned messages are included in the summarizer's *input* (so the
         # summary is anchored to the real task) but stay verbatim in state.
-        summary = await self._acreate_summary([*pinned, *to_summarize])
+        summary = await self._summary_of([*pinned, *to_summarize], thread_id)
+        if summary is None:
+            return None
         new_messages = self._build_new_messages(self._with_readback(summary))
         # Compaction is the one moment the prompt prefix is rewritten anyway,
         # so it is also the only cheap moment to drop bulky already-persisted
@@ -303,6 +312,8 @@ class YuyutsavaCompactionMiddleware(SummarizationMiddleware):
         if not to_summarize:
             return None
         summary = self._create_summary([*pinned, *to_summarize])
+        if summary.startswith("Error generating summary"):
+            return None
         logger.debug("%s: sync compaction path — summary not persisted", self._role)
         return {
             "messages": [
@@ -334,10 +345,10 @@ class YuyutsavaCompactionMiddleware(SummarizationMiddleware):
             if not is_context_overflow(exc):
                 raise
             overflow = exc
-        retry = await self._summarized(list(request.messages))
+        thread_id = thread_id_from_runtime(default="")
+        retry = await self._summarized(list(request.messages), thread_id)
         if retry is None:
             raise overflow
-        thread_id = thread_id_from_runtime(default="")
         logger.warning(
             "%s: the provider refused the prompt as too long for the window (%s); "
             "retrying once with older messages summarized",
@@ -347,23 +358,54 @@ class YuyutsavaCompactionMiddleware(SummarizationMiddleware):
         request_compaction(thread_id)
         return await handler(request.override(messages=retry))
 
-    async def _summarized(self, messages: list[AnyMessage]) -> list[AnyMessage] | None:
+    async def _summarized(
+        self, messages: list[AnyMessage], thread_id: str
+    ) -> list[AnyMessage] | None:
         """*messages* with everything but the pinned head and recent tail summarized.
 
         ``None`` when nothing can be cut without splitting a tool call from its
-        result — the overflow then stands.
+        result, or no model would summarize it — the overflow then stands.
         """
         pinned = self._pinned_head(messages)
         rest = messages[len(pinned) :]
         cutoff = self._find_safe_cutoff(rest, int(self.keep[1]))
         if cutoff <= 0:
             return None
-        summary = await self._acreate_summary([*pinned, *rest[:cutoff]])
+        summary = await self._summary_of([*pinned, *rest[:cutoff]], thread_id)
+        if summary is None:
+            return None
         return [
             *pinned,
             *self._build_new_messages(self._with_readback(summary)),
             *self._stub_bulky_args(rest[cutoff:]),
         ]
+
+    async def _summary_of(self, messages: list[AnyMessage], thread_id: str) -> str | None:
+        """*messages* summarized, by the Summaries model or else the turn's own.
+
+        ``None`` when neither would: losing a summary costs room in the window,
+        and evicting without one costs the conversation.
+        """
+        trimmed = self._trim_messages_for_summary(messages)
+        if not trimmed:
+            return None
+        prompt = self.summary_prompt.format(messages=get_buffer_string(trimmed)).rstrip()
+        active = self._active(thread_id) if self._active is not None else None
+        for model in (self.model, getattr(active, "model", None)):
+            if model is None:
+                continue
+            try:
+                # The turn is waiting, and there is another model to ask.
+                with patience(QUICK):
+                    reply = await model.ainvoke(
+                        prompt, config={"metadata": {"lc_source": "summarization"}}
+                    )
+            except Exception as exc:  # noqa: BLE001 — the next model, then no compaction
+                logger.warning("%s: no summary: %s", self._role, readable_failure(exc))
+                continue
+            if summary := reply.text.strip():
+                return summary
+        return None
 
     # ------------------------------------------------------------------
     # Resume injection

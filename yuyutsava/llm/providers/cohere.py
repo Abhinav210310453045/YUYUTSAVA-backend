@@ -10,6 +10,7 @@ from pydantic import SecretStr
 from yuyutsava.llm.base import BuildOptions, Provider, require
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 from yuyutsava.llm.providers.listing import get_json
+from yuyutsava.llm.quirks.retrying import retrying
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
 
 MODELS_URL = "https://api.cohere.com/v1/models"
@@ -24,7 +25,7 @@ class CohereProvider(Provider):
 
     def build(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
         mod = require("langchain_cohere", provider="Cohere", install="'yuyutsava[cohere]'")
-        return mod.ChatCohere(
+        return retrying(mod.ChatCohere)(
             cohere_api_key=SecretStr(target.secret(target.connection.auth.key)),
             model=target.model,
             **self.settings_for(target, options),

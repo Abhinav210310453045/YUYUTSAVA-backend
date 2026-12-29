@@ -41,6 +41,7 @@ from yuyutsava.llm.handle import Capability
 from yuyutsava.llm.providers.gemini import OUTPUT_FIELD, build_gemini, gemini_output
 from yuyutsava.llm.providers.listing import LISTING_TIMEOUT_SECONDS, Listing, get_json
 from yuyutsava.llm.providers.openai_compat import build_chat_openai
+from yuyutsava.llm.quirks.retrying import retrying
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
 from yuyutsava.llm.thinking import NO_THINKING, Style, claude_style, gemini_style
 
@@ -212,8 +213,9 @@ class VertexProvider(Provider):
         garden = require(
             "langchain_google_vertexai.model_garden", provider="Claude on Vertex", install=_INSTALL
         )
-        return garden.ChatAnthropicVertex(
+        return retrying(garden.ChatAnthropicVertex)(
             model_name=target.model,
+            max_retries=0,  # ``retrying`` does it
             project=target.connection.project,
             location=location_of(target),
             credentials=google_credentials(target),

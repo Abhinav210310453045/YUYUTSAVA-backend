@@ -12,8 +12,7 @@ case, because the same failures can come back through it:
 * ``gemini_tool_schema`` — a JSON Schema type list stays expressible, nullability
   included, checked with genai's own converter;
 * ``gemini_parts`` — an assistant turn with nothing in it never reaches Gemini;
-* ``first_chunk_retry`` — owns the retry policy and the "provider busy" notices;
-  the SDK keeps a token retry so the two ladders do not multiply;
+* ``retrying`` — tries a busy model again, as every provider's models do;
 * ``loop_affinity`` — one instance per event loop.
 
 Nothing here caps a reply. Thinking, text and a tool call's arguments all count
@@ -30,15 +29,14 @@ from typing import Any
 from langchain_core.language_models import BaseChatModel
 
 from yuyutsava.llm.base import require
-from yuyutsava.llm.quirks.first_chunk_retry import first_chunk_retry
 from yuyutsava.llm.quirks.gemini_parts import parts_safe
 from yuyutsava.llm.quirks.gemini_tool_schema import tool_schema_safe
 from yuyutsava.llm.quirks.loop_affinity import loop_pinned
+from yuyutsava.llm.quirks.retrying import retrying
 from yuyutsava.llm.target import ModelTarget
 
-#: Attempts the SDK makes itself. ``first_chunk_retry`` owns the real ladder; at
-#: six each, the two nested into minutes of silence per call.
-SDK_RETRIES = 2
+#: Attempts the SDK makes itself, the first included: ``retrying`` makes the rest.
+SDK_ATTEMPTS = 1
 
 #: The field that bounds a reply on the Gemini class (and on Claude on Vertex).
 OUTPUT_FIELD = "max_output_tokens"
@@ -63,7 +61,7 @@ def build_gemini(target: ModelTarget, settings: dict[str, Any], **route: Any) ->
         "langchain_google_genai._function_utils", provider="Gemini", install=install
     )
     cls = loop_pinned(
-        first_chunk_retry(
+        retrying(
             parts_safe(
                 tool_schema_safe(
                     mod.ChatGoogleGenerativeAI, converter.convert_to_genai_function_declarations
@@ -71,7 +69,7 @@ def build_gemini(target: ModelTarget, settings: dict[str, Any], **route: Any) ->
             )
         )
     )
-    return cls(model=target.model, max_retries=SDK_RETRIES, **settings, **route)
+    return cls(model=target.model, max_retries=SDK_ATTEMPTS, **settings, **route)
 
 
-__all__ = ["OUTPUT_FIELD", "SDK_RETRIES", "build_gemini", "gemini_output"]
+__all__ = ["OUTPUT_FIELD", "SDK_ATTEMPTS", "build_gemini", "gemini_output"]

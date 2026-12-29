@@ -26,6 +26,7 @@ from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 from yuyutsava.llm.pricing import Price
 from yuyutsava.llm.providers.listing import get_json
 from yuyutsava.llm.quirks.openai_reasoning import reasoning_safe
+from yuyutsava.llm.quirks.retrying import retrying
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
 from yuyutsava.llm.thinking import (
     Style,
@@ -92,8 +93,9 @@ def build_chat_openai(
     ``stream_usage`` because it stays off by itself once a ``base_url`` is given,
     which leaves a streamed turn with no token counts at all.
     """
-    cls = reasoning_safe(ChatOpenAI, style.echo)
-    return cls(model=target.model, stream_usage=True, **settings, **route)
+    cls = retrying(reasoning_safe(ChatOpenAI, style.echo))
+    # max_retries=0: ``retrying`` does it.
+    return cls(model=target.model, stream_usage=True, max_retries=0, **settings, **route)
 
 
 class OpenAICompatibleProvider(Provider):

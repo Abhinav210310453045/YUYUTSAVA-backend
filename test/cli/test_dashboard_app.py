@@ -34,6 +34,8 @@ from yuyutsava.cli.render.ansi_wrap import visible_width
 from yuyutsava.cli.render.dashboard import ChatDashboard
 from yuyutsava.cli.render.input_broker import DEFAULT_PROMPT
 from yuyutsava.context.meter import ContextSnapshot, bus
+from yuyutsava.llm.quirks.retrying import Waiting
+from yuyutsava.llm.trouble import Kind, Trouble
 
 
 class _DashboardCase(unittest.IsolatedAsyncioTestCase):
@@ -476,8 +478,8 @@ class Notices(_DashboardCase):
         self.assertEqual(self.dash.notices(), [])
 
     async def test_a_retry_becomes_a_notice(self):
-        self.dash.note_retry("m", 2, 6, 4.0, RuntimeError("ResourceExhausted"))
-        self.assertTrue(any("provider busy" in n for n in self.dash.notices()))
+        self.dash.note_waiting(Waiting("m", 2, 4.0, Trouble(Kind.BUSY)))
+        self.assertTrue(any("m is busy" in n for n in self.dash.notices()))
 
 
 class AsksAreReadThroughTheApplication(_DashboardCase):

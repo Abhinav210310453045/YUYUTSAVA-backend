@@ -47,7 +47,7 @@ from yuyutsava.cli.render.prose_frame import ProseFrame
 from yuyutsava.cli.render.ring import PayloadRing
 from yuyutsava.cli.stream_smoother import TokenSmoother, configured_cps, smoothing_enabled
 from yuyutsava.core.streaming import StreamEvent
-from yuyutsava.llm.quirks.first_chunk_retry import classify_provider_busy
+from yuyutsava.llm.quirks.retrying import Waiting
 
 logger = logging.getLogger("yuyutsava.cli.render.renderer")
 
@@ -149,18 +149,9 @@ class RichChatRenderer:
     # Turn / Live lifecycle
     # ------------------------------------------------------------------
 
-    def note_retry(
-        self, model: str, attempt: int, retries: int, delay: float, exc: BaseException
-    ) -> None:
-        """Show a provider retry on the spinner rather than as log noise.
-
-        A 429 storm used to reach the user as a dozen structlog lines printed
-        straight through the Live region, none of which said the turn was
-        still alive. This keeps it to one line of spinner text that names the
-        wait, and it clears itself as soon as real output arrives.
-        """
-        code = classify_provider_busy(exc)
-        self._retry_note = f"provider busy ({code}) · retry {attempt}/{retries} · {delay:.0f}s"
+    def note_waiting(self, waiting: Waiting) -> None:
+        """Show it on the spinner: one line that names the wait, gone when output arrives."""
+        self._retry_note = waiting.line()
         self._refresh()
 
     def user_message(self, text: str, *, when: str = "") -> None:

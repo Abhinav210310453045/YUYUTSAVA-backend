@@ -20,6 +20,7 @@ from typing import Any, ContextManager, Protocol, runtime_checkable
 
 from yuyutsava.cli.render.ring import PayloadRing
 from yuyutsava.core.streaming import StreamEvent
+from yuyutsava.llm.quirks.retrying import Waiting
 
 
 @runtime_checkable
@@ -84,10 +85,8 @@ class ChatRendererProtocol(Protocol):
     def tool_in_flight(self) -> str:
         """The tool currently running, or ``""``."""
 
-    def note_retry(
-        self, model: str, attempt: int, retries: int, delay: float, exc: BaseException
-    ) -> None:
-        """Report a provider retry in this renderer's own voice."""
+    def note_waiting(self, waiting: Waiting) -> None:
+        """Say that a model is being tried again, in this renderer's own voice."""
 
     def pause(self) -> ContextManager[Any]:
         """Stop drawing for the block's duration, so a prompt can own the tty."""

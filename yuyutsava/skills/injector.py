@@ -56,7 +56,7 @@ _LINE = re.compile(r"^ {2}- ([^:]+):")
 
 #: Callbacks told which skills a turn recalled. A list rather than one slot,
 #: so a second registration cannot silently replace the first and each owner
-#: removes only its own — the arrangement ``add_retry_listener`` uses for the
+#: removes only its own — the arrangement ``add_wait_listener`` uses for the
 #: same reason.
 _listeners: list[RecallListener] = []
 

@@ -16,6 +16,7 @@ from yuyutsava.llm.base import BuildOptions, Provider, require
 from yuyutsava.llm.catalog import claude_output_limit, context_window
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 from yuyutsava.llm.providers.listing import get_json
+from yuyutsava.llm.quirks.retrying import retrying
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
 from yuyutsava.llm.thinking import Style, claude_style
 
@@ -28,9 +29,10 @@ class AnthropicProvider(Provider):
     def build(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
         # Not behind a yuyutsava extra — the install hint names the dist directly.
         mod = require("langchain_anthropic", provider="Anthropic", install="langchain-anthropic")
-        return mod.ChatAnthropic(
+        return retrying(mod.ChatAnthropic)(
             api_key=SecretStr(target.secret(target.connection.auth.key)),
             model_name=target.model,
+            max_retries=0,  # ``retrying`` does it
             **self.settings_for(target, options),
         )
 

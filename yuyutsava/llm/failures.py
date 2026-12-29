@@ -1,89 +1,122 @@
-"""What to tell a person when a model call fails for a reason they can act on.
+"""What to tell a person when a model doesn't answer.
 
-The CLI's failed-turn line and the app's error event say the same thing, from
-here (design rule 15):
-
-* **No quota for the model.** Vertex answers a model the project has no quota
-  for — every Claude model on a new project — with the same 429
-  ``RESOURCE_EXHAUSTED`` a busy minute gets, so the retry ladder treats it as
-  busy and the turn ends saying "provider busy". It is not busy, and resending
-  will never work: the quota needs raising. The per-base-model quota and its
-  "submit a quota increase request" wording are what separate it.
-* **Provider busy.** A capacity error the retry ladder gave up on; resending
-  later can work.
-* **Too long even summarized.** Compaction retried once and the prompt still
-  did not fit; this model's window is too small for the conversation.
-* **No such model here.** The provider does not serve the model where it was
-  asked for it — on Vertex, usually a model served at ``global`` but not in the
-  provider's own location.
-
-Anything else is ``None``: the caller shows the error itself.
+One wording for every surface: the prompt that offers another model, a failed turn's
+line in the terminal, the app's error, a background task that stopped. A title says
+what happened to which model; the text says what that means and what helps, in the
+provider's own words where only it knows why.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
 from dataclasses import dataclass
 
-from yuyutsava.llm.overflow import is_context_overflow
-from yuyutsava.llm.quirks.first_chunk_retry import classify_provider_busy, is_provider_busy
-
-#: Vertex's quota refusal: a per-base-model quota, or its request to raise one.
-_QUOTA = re.compile(r"per_base_model|submit a quota increase request", re.IGNORECASE)
-#: "... with base model: anthropic-claude-haiku-4-5." — the colon is required: the
-#: quota's own name ("..._per_base_model with ...") says "base_model" too.
-_BASE_MODEL = re.compile(r"base model:\s*([A-Za-z0-9._@\-]*[A-Za-z0-9])", re.IGNORECASE)
-_PROJECT = re.compile(r"projects/([a-z][a-z0-9\-]{4,61}[a-z0-9])")
-#: A provider saying it has no such model (Vertex/genai, OpenAI-compatible, Anthropic, Bedrock).
-_NOT_FOUND = re.compile(
-    r"NOT_FOUND|model_not_found|was not found|does not exist|not_found_error"
-    r"|ResourceNotFoundException|model .* not found",
-    re.IGNORECASE,
-)
-_MODEL_NAMED = re.compile(r"models?/([A-Za-z0-9._@:\-]+)|model '([^']+)'")
+from yuyutsava.llm.trouble import Kind, Trouble, provider_sentence, read_trouble
 
 
 @dataclass(frozen=True)
-class QuotaRefusal:
-    """A call refused because the project has no quota (left) for the model."""
+class Words:
+    """A failure as a person reads it."""
 
-    #: Vertex's name for the model, e.g. ``anthropic-claude-haiku-4-5``; ``""`` unknown.
-    base_model: str = ""
-    #: The Google Cloud project, when the error names it.
-    project: str = ""
+    title: str
+    text: str
 
-    @property
-    def link(self) -> str:
-        """Where the quota is raised."""
-        query = f"?project={self.project}" if self.project else ""
-        return f"https://console.cloud.google.com/iam-admin/quotas{query}"
-
-    def describe(self) -> str:
-        model = self.base_model or "this model"
-        return (
-            f"no quota for {model} on Vertex — request an increase "
-            f"(per-base-model online prediction quota) at {self.link}, or switch model; "
-            "resending will not help until it is raised"
-        )
+    def line(self) -> str:
+        """Both on one line, for a surface with room for one."""
+        return f"{self.title}. {self.text}".rstrip()
 
 
-def quota_refusal(exc: BaseException) -> QuotaRefusal | None:
-    """The quota refusal *exc* is, or ``None``."""
-    text = str(exc)
-    if not _QUOTA.search(text):
-        return None
-    base = _BASE_MODEL.search(text)
-    project = _PROJECT.search(text)
-    return QuotaRefusal(
-        base_model=base.group(1) if base else "",
-        project=project.group(1) if project else "",
+#: ``{model}`` and ``{provider}`` are names as the user knows them.
+_TITLES = {
+    Kind.BUSY: "{model} is busy",
+    Kind.DOWN: "{model} isn't working right now",
+    Kind.OFFLINE: "Can't reach {provider}",
+    Kind.LOGIN: "{provider} didn't accept your login",
+    Kind.REFUSED: "Your account can't use {model}",
+    Kind.NO_QUOTA: "You've reached your limit for {model}",
+    Kind.MISSING: "{provider} doesn't have {model}",
+    Kind.TOO_LONG: "This chat is too long for {model}",
+    Kind.REJECTED: "{model} couldn't take this message",
+}
+
+_TEXTS = {
+    Kind.BUSY: "{provider} is getting too many requests right now.",
+    Kind.DOWN: "{provider} had a problem on its side.",
+    Kind.OFFLINE: "Check your internet connection.",
+    Kind.LOGIN: (
+        "The key may be wrong or expired. Update it in Settings, under Models, or with "
+        "`yuyutsava models secrets set`."
+    ),
+    Kind.REFUSED: "Waiting won't fix this.",
+    Kind.NO_QUOTA: "Trying again won't help until there is more.",
+    Kind.MISSING: (
+        "It may have been renamed, or not be offered in your region. "
+        "`yuyutsava models discover` lists the ones you can use."
+    ),
+    Kind.TOO_LONG: (
+        "It doesn't fit, even with the older messages summarised. A model that can read more "
+        "can carry on, or start a new chat."
+    ),
+    Kind.REJECTED: "",
+}
+
+#: Where the provider's own sentence says more than ours does.
+_QUOTED = frozenset({Kind.REFUSED, Kind.NO_QUOTA, Kind.REJECTED})
+
+
+def in_words(
+    trouble: Trouble,
+    *,
+    model: str = "the model",
+    provider: str = "the provider",
+    local: bool = False,
+) -> Words:
+    """*trouble* for the user. *local* says the provider is a server on this computer."""
+    names = {"model": model, "provider": provider}
+    parts = []
+    if trouble.said and trouble.kind in _QUOTED:
+        parts.append(f'{provider} says: "{trouble.said}"')
+    if local and trouble.kind is Kind.OFFLINE:
+        parts.append(f"Is {provider} running on this computer?")
+    else:
+        parts.append(_TEXTS[trouble.kind].format(**names))
+    if trouble.link:
+        parts.append(f"You can ask for more at {trouble.link}")
+    return Words(
+        _capital(_TITLES[trouble.kind].format(**names)),
+        _capital(" ".join(part for part in parts if part)),
     )
 
 
-#: How a refusal of thinking settings reads, in the providers' own words.
-#: A provider saying who you are, or what you may use, is the problem.
-LOGIN_REFUSED = (401, 403)
+def describe_model_failure(exc: BaseException) -> str | None:
+    """One line saying why a model call failed and what helps, or ``None`` for anything else."""
+    if isinstance(exc, ModelGaveUp):
+        return exc.words.line()
+    trouble = read_trouble(exc)
+    if trouble is None or (trouble.kind is Kind.REJECTED and not trouble.said):
+        return None
+    if trouble.kind is Kind.REJECTED:
+        return trouble.said
+    return in_words(trouble).line()
+
+
+def readable_failure(exc: BaseException) -> str:
+    """*exc* as a person should read it on screen: never a dump of a provider's JSON."""
+    said = describe_model_failure(exc) or provider_sentence(exc) or str(exc)
+    return _capital(said) if said else type(exc).__name__
+
+
+def _capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+class ModelGaveUp(RuntimeError):
+    """A turn stopped because its model didn't answer, and the user has been told why."""
+
+    def __init__(self, words: Words) -> None:
+        super().__init__(words.line())
+        self.words = words
+
 
 _ABOUT_THINKING = re.compile(r"thinking|reasoning|thought|effort|budget_tokens", re.IGNORECASE)
 
@@ -94,69 +127,19 @@ def refuses_thinking(exc: BaseException) -> bool:
     A 400 alone would also be a bad image or a broken history, and retrying those
     without thinking would turn thinking off for nothing.
     """
-    return _status(exc) == 400 and _ABOUT_THINKING.search(str(exc)) is not None
-
-
-def _status(exc: BaseException) -> object:
-    """The HTTP status a provider answered with: the SDKs name it differently."""
-    return getattr(exc, "status_code", None) or getattr(exc, "code", None)
-
-
-def _provider_sentence(exc: BaseException) -> str | None:
-    """The provider's own words, which the SDKs otherwise print inside a dump of its JSON."""
-    body = getattr(exc, "body", None)
-    if isinstance(body, Mapping):
-        inner = body.get("error")
-        said = inner.get("message") if isinstance(inner, Mapping) else body.get("message")
-    else:
-        said = getattr(exc, "message", None)
-    return said if isinstance(said, str) and said and "{" not in said else None
-
-
-def readable_failure(exc: BaseException) -> str:
-    """*exc* as a person should read it on screen: never a dump of a provider's JSON."""
-    said = describe_model_failure(exc) or _provider_sentence(exc) or str(exc)
-    return said[0].upper() + said[1:] if said else type(exc).__name__
-
-
-def describe_model_failure(exc: BaseException) -> str | None:
-    """One line saying why a model call failed and what to do, or ``None`` for anything else."""
-    if (quota := quota_refusal(exc)) is not None:
-        return quota.describe()
-    if _status(exc) in LOGIN_REFUSED:
-        return (
-            "the provider did not accept this login. Its key may have expired, or may not be "
-            "allowed to use this model: update it in Settings, or with "
-            "`yuyutsava models secrets set`"
-        )
-    if is_provider_busy(exc):
-        return (
-            f"provider busy ({classify_provider_busy(exc)}) — retries gave up; resend to try "
-            "again (VERTEX_RETRY_BUDGET_SEC, default 90, and VERTEX_MAX_RETRIES control how "
-            "long it keeps trying)"
-        )
-    text = str(exc)
-    if _NOT_FOUND.search(text) and "model" in text.lower() and not is_provider_busy(exc):
-        named = _MODEL_NAMED.search(text)
-        model = next((g for g in named.groups() if g), "") if named else ""
-        return (
-            f"the provider does not serve {model or 'this model'} where it was asked for — "
-            "`yuyutsava models discover` shows what is served and where; on Vertex, give it an "
-            "alias with the location that serves it: "
-            "`yuyutsava models alias <name> <provider>/<model> --location global`"
-        )
-    if is_context_overflow(exc):
-        return (
-            "the conversation does not fit this model's window even summarized — start a new "
-            "chat, or switch to a model with a larger window"
-        )
-    return None
+    trouble = read_trouble(exc)
+    return (
+        trouble is not None
+        and trouble.status == 400
+        and _ABOUT_THINKING.search(str(exc)) is not None
+    )
 
 
 __all__ = [
-    "QuotaRefusal",
+    "ModelGaveUp",
+    "Words",
     "describe_model_failure",
-    "quota_refusal",
+    "in_words",
     "readable_failure",
     "refuses_thinking",
 ]

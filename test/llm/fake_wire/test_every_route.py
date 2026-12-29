@@ -133,7 +133,7 @@ class _Chooser:
         return ThinkingLevel.MEDIUM
 
 
-class _Wired(unittest.TestCase):
+class Wired(unittest.TestCase):
     def setUp(self) -> None:
         self.wire = FakeWire()
         self.addCleanup(self.wire.close)
@@ -156,7 +156,7 @@ class _Wired(unittest.TestCase):
         return asyncio.run(run())
 
 
-class EveryRoute(_Wired):
+class EveryRoute(Wired):
     def _one_turn(self, route: str) -> list[Any]:
         model = chat_model(self.target_of(ROUTES[route]), thinking=ThinkingLevel.MEDIUM)
         agent = create_agent(model, [ping], checkpointer=InMemorySaver())
@@ -220,7 +220,7 @@ class EveryRoute(_Wired):
         self.assertFalse({"reasoning", "reasoning_details", "reasoning_content"} & set(turn))
 
 
-class AChatThatMoves(_Wired):
+class AChatThatMoves(Wired):
     """Vertex, OpenRouter, Claude and back, in one thread."""
 
     PATH = ("vertex", "openrouter", "anthropic", "vertex")

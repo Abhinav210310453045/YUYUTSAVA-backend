@@ -283,7 +283,7 @@ class InterruptKeepsTheSessionOpen(unittest.TestCase):
         from yuyutsava.cli.commands import chat_repl
 
         class ResourceExhausted(Exception):
-            pass
+            code = 429
 
         out = io.StringIO()
         with contextlib.redirect_stderr(out):
@@ -297,7 +297,7 @@ class InterruptKeepsTheSessionOpen(unittest.TestCase):
                 )
             )
         self.assertFalse(completed)
-        self.assertIn("provider busy (429)", out.getvalue())
+        self.assertIn("The model is busy.", out.getvalue())
         self.assertNotIn("Traceback", out.getvalue())
 
     def test_a_good_turn_reports_done(self):

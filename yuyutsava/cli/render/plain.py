@@ -25,6 +25,7 @@ from yuyutsava.cli.render.notices import action_hint, notice_mark
 from yuyutsava.cli.render.ring import PayloadRing
 from yuyutsava.cli.stream_smoother import TokenSmoother, configured_cps, smoothing_enabled
 from yuyutsava.core.streaming import StreamEvent
+from yuyutsava.llm.quirks.retrying import Waiting
 
 #: Cells the skills row may use for names. This renderer writes to a stream it
 #: cannot measure — piped output has no width — so it assumes the conventional
@@ -116,22 +117,9 @@ class ChatRenderer:
     def tool_in_flight(self) -> str:
         return ""
 
-    def note_retry(
-        self, model: str, attempt: int, retries: int, delay: float, exc: BaseException
-    ) -> None:
-        """Report a provider retry (429/503) in the renderer's own voice.
-
-        Registered with ``llm.quirks.first_chunk_retry.add_retry_listener``.
-        The provider's own retry logger writes several structlog lines per
-        attempt, which in the rich renderer tore straight through the Live
-        region and told the user nothing they could act on; here it is one
-        line that names the wait.
-        """
-        print(
-            f"  provider busy ({type(exc).__name__}) — retry {attempt}/{retries} in {delay:.0f}s",
-            file=sys.stderr,
-            flush=True,
-        )
+    def note_waiting(self, waiting: Waiting) -> None:
+        """One line that names the wait (from ``llm.quirks.retrying.add_wait_listener``)."""
+        print(f"  {waiting.line()}", file=sys.stderr, flush=True)
 
     @contextlib.contextmanager
     def pause(self):

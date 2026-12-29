@@ -4,9 +4,9 @@ Gemini on Vertex is built with ``ChatGoogleGenerativeAI(vertexai=True)`` because
 ``ChatVertexAI`` is deprecated and does not do the following three things
 (docs/architecture/decisions/ADR-005-models-config.md; design §2 rule 14):
 
-- **Retry on stream open.** A 429 or 503 that arrives when a stream opens is
-  retried, up to ``max_retries`` attempts. Over gRPC, ``ChatVertexAI`` saw that
-  status only on the first read, outside every retry layer.
+- **Retry on stream open.** ``max_retries`` counts the attempts a busy stream open
+  gets, the first included. ``llm/quirks/retrying`` makes the attempts for every
+  provider, so models are built with 1, which must mean no retry of the SDK's own.
 - **Gemini 3 thought signatures.** A function call in the active loop that has
   no thought signature (portable history, or a turn from before an upgrade)
   gets the SDK's placeholder. Gemini 3 rejects the request without one.
@@ -94,7 +94,7 @@ def test_a_stream_that_opens_busy_is_retried_on_vertex() -> None:
         attempts, outcome = stream_attempts(fail_first=1, status=status, max_retries=3)
         assert (attempts, outcome) == (2, "hello"), (
             f"a {status} on stream open was not retried on Vertex: {attempts} request(s), "
-            f"outcome {outcome!r}. llm/quirks/first_chunk_retry must cover this path again."
+            f"outcome {outcome!r}. llm/quirks/retrying covers this path either way."
         )
 
 

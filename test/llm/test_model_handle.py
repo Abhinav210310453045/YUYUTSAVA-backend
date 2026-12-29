@@ -158,7 +158,8 @@ class Capabilities(unittest.TestCase):
         """Its clients are built here now, so it no longer needs live AWS credentials."""
         provider = provider_for(TARGETS["bedrock"])
         self.assertEqual(provider.capabilities, frozenset())
-        self.assertEqual(type(chat_model(TARGETS["bedrock"])).__name__, "ChatBedrockConverse")
+        bases = [cls.__name__ for cls in type(chat_model(TARGETS["bedrock"])).__mro__]
+        self.assertIn("ChatBedrockConverse", bases)
 
 
 class UnknownModels(unittest.TestCase):

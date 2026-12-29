@@ -26,6 +26,8 @@ from yuyutsava.cli.render.protocol import ChatRendererProtocol
 from yuyutsava.cli.render.renderer import RichChatRenderer
 from yuyutsava.cli.render.ring import PayloadRing
 from yuyutsava.core.streaming import StreamEvent
+from yuyutsava.llm.quirks.retrying import Waiting
+from yuyutsava.llm.trouble import Kind, Trouble
 
 
 def _renderers(console_file: io.StringIO | None = None) -> dict[str, object]:
@@ -75,7 +77,7 @@ class BothAreRenderers(unittest.TestCase):
             def status_text(self) -> str:
                 return ""
 
-            # no render / end_of_turn / tool_in_flight / note_retry / pause / aclose
+            # no render / end_of_turn / tool_in_flight / note_waiting / pause / aclose
 
         self.assertNotIsInstance(Halfway(), ChatRendererProtocol)
 
@@ -206,7 +208,7 @@ class TheWholeLifecycleRuns(unittest.IsolatedAsyncioTestCase):
                     renderer.begin_turn()
                     self.assertIsInstance(renderer.status_text(), str)
                     self.assertIsInstance(renderer.tool_in_flight(), str)
-                    renderer.note_retry("m", 1, 3, 2.0, RuntimeError("busy"))
+                    renderer.note_waiting(Waiting("m", 1, 2.0, Trouble(Kind.BUSY)))
                     with renderer.pause():
                         pass
                     await renderer.end_of_turn()

@@ -104,7 +104,7 @@ from yuyutsava.cli.render.stdio_capture import (
 )
 from yuyutsava.config.env import env_flag
 from yuyutsava.context.meter import bus
-from yuyutsava.llm.quirks.first_chunk_retry import classify_provider_busy
+from yuyutsava.llm.quirks.retrying import Waiting
 
 logger = logging.getLogger("yuyutsava.cli.dashboard")
 
@@ -677,15 +677,9 @@ class ChatDashboard:
             )
         self._invalidate()
 
-    def note_retry(
-        self, model: str, attempt: int, retries: int, delay: float, exc: BaseException
-    ) -> None:
-        """Provider-busy retries as a panel notice as well as a status line."""
-        code = classify_provider_busy(exc)
-        self.notice(
-            f"provider busy ({code}) — retry {attempt}/{retries} in {delay:.0f}s",
-            ttl=max(5.0, delay + 5.0),
-        )
+    def note_waiting(self, waiting: Waiting) -> None:
+        """The same line as the status, kept up in the panel for the length of the wait."""
+        self.notice(waiting.line(), ttl=max(5.0, waiting.delay + 5.0))
 
     async def read_input(self) -> str | None:
         """Next submitted line, or ``None`` when the user asked to quit."""

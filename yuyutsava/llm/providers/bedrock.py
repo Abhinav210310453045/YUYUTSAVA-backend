@@ -31,6 +31,7 @@ from yuyutsava.llm.base import BuildOptions, Provider, require
 from yuyutsava.llm.catalog import claude_output_limit, context_window
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 from yuyutsava.llm.handle import Capability
+from yuyutsava.llm.quirks.retrying import retrying
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
 from yuyutsava.llm.thinking import NO_THINKING, Style, claude_style
 
@@ -86,7 +87,10 @@ def aws_clients(target: ProviderAccess) -> tuple[Any, Any]:
     botocore_config = require("botocore.config", provider="Bedrock", install=_INSTALL)
     auth = target.connection.auth
     region = region_of(target)
-    config = botocore_config.Config(read_timeout=_READ_TIMEOUT_SEC)
+    config = botocore_config.Config(
+        read_timeout=_READ_TIMEOUT_SEC,
+        retries={"total_max_attempts": 1},  # ``retrying`` does it
+    )
     if auth.method == "aws_default_chain":
         session = boto3.Session(region_name=region)
     elif auth.method == "aws_profile":
@@ -143,7 +147,7 @@ class BedrockProvider(Provider):
         mod = require("langchain_aws", provider="Bedrock", install=_INSTALL)
         runtime, control = aws_clients(target)
         base_model = target.entry.base_model if target.entry is not None else None
-        return mod.ChatBedrockConverse(
+        return retrying(mod.ChatBedrockConverse)(
             model=target.model,
             region_name=region_of(target),
             client=runtime,

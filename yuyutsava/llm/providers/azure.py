@@ -20,6 +20,7 @@ from pydantic import SecretStr
 
 from yuyutsava.llm.base import BuildOptions, Provider
 from yuyutsava.llm.discovery import Discovery
+from yuyutsava.llm.quirks.retrying import retrying
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
 from yuyutsava.llm.thinking import Style, azure_style
 
@@ -29,12 +30,13 @@ class AzureOpenAIProvider(Provider):
 
     def build(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
         connection = target.connection
-        return AzureChatOpenAI(
+        return retrying(AzureChatOpenAI)(
             api_key=SecretStr(target.secret(connection.auth.key)),
             azure_endpoint=connection.endpoint,
             azure_deployment=target.model,
             api_version=connection.api_version,
             stream_usage=True,
+            max_retries=0,  # ``retrying`` does it
             **self.settings_for(target, options),
         )
 
