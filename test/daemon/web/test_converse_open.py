@@ -36,7 +36,7 @@ class _WS:
         self.query_params = params
         self.app = SimpleNamespace(state=SimpleNamespace(conversation_manager=manager))
         self.sent: list[dict] = []
-        self.closed = False
+        self.closed: int | None = None
 
     async def accept(self) -> None:
         pass
@@ -44,8 +44,8 @@ class _WS:
     async def send_text(self, text: str) -> None:
         self.sent.append(json.loads(text))
 
-    async def close(self) -> None:
-        self.closed = True
+    async def close(self, code: int = 1000) -> None:
+        self.closed = code
 
 
 class _FailingManager:
@@ -58,12 +58,9 @@ class Refusals(unittest.TestCase):
         asyncio.run(asyncio.wait_for(router.converse(ws), 10))
         return ws
 
-    def test_no_manager(self) -> None:
+    def test_waiting_to_be_set_up_is_try_again_later_not_an_error_in_the_chat(self) -> None:
         ws = self._run(_WS({}, None))
-        self.assertEqual(
-            ws.sent, [{"type": "error", "message": "conversation manager not initialized"}]
-        )
-        self.assertTrue(ws.closed)
+        self.assertEqual((ws.sent, ws.closed), ([], 1013))
 
     def test_a_conversation_that_cannot_open_says_why(self) -> None:
         ws = self._run(_WS({"agent": "tinker"}, _FailingManager()))

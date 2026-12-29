@@ -228,7 +228,9 @@ async def converse(ws: WebSocket) -> None:
         await _dictate(ws)
         return
     if manager is None:
-        await _refuse(ws, "conversation manager not initialized")
+        # Waiting to be set up. The client connects again by itself, so this is not
+        # an error to put in its chat. 1013 is "try again later".
+        await ws.close(code=1013)
         return
 
     q = ws.query_params
