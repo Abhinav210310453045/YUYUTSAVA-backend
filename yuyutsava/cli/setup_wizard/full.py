@@ -1,9 +1,9 @@
-"""The whole first-run setup: models, and everything else YUYUTSAVA needs.
+"""The whole first-run setup: a model, then web search, and it is done.
 
-``yuyutsava models setup`` has always connected a model and stopped there, so a
-first run could finish, say ``Saved``, and still leave a chat that cannot start
-— no storage, no web search, no diagram renderer. This runs the same model
-wizard and then the rest, in sections a person can take or leave.
+Everything else works without being set up: chats, memory and TODOs are kept in
+files on this computer. What a server deployment adds — Postgres, tracing, a
+diagram server — is never asked about in a first run. Each is a section of its
+own, run by name (:data:`SERVER_SECTIONS`).
 
 Three rules hold everywhere here, because they are what makes a setup
 trustworthy rather than merely thorough:
@@ -41,16 +41,20 @@ from yuyutsava.config.source import (
     env_source,
     settings_source,
 )
+from yuyutsava.storage.paths import state_dir
 
-#: The sections this offers, in order, by catalog group slug. Models come first
+#: What a first run asks, in order, by catalog group slug. Models come first
 #: because nothing else matters without one.
-SECTIONS: tuple[str, ...] = ("models", "search", "diagrams", "storage", "observability")
+SECTIONS: tuple[str, ...] = ("models", "search")
+
+#: What only a server deployment needs, asked when named with ``--section``.
+SERVER_SECTIONS: tuple[str, ...] = ("storage", "diagrams", "observability")
 
 #: How each section reads in the menu: what it is for, in a person's terms.
 HEADINGS: dict[str, tuple[str, str]] = {
     "models": ("Models", "which AI model answers you"),
     "search": ("Web search", "lets the model search the web and read pages"),
-    "diagrams": ("Diagrams", "renders Mermaid, PlantUML and D2 pictures"),
+    "diagrams": ("Diagram server", "draws PlantUML and D2 pictures"),
     "storage": ("Storage", "where your history and memory are kept"),
     "observability": ("Tracing", "records model calls so a run can be read back"),
 }
@@ -122,7 +126,7 @@ class FullSetup:
     # --- the whole run -----------------------------------------------------
 
     def run(self, sections: Sequence[str] = ()) -> bool:
-        """Every section, or just the ones named; whether anything was written."""
+        """A first run, or just the sections named; whether anything was written."""
         wanted = tuple(sections) or SECTIONS
         if not sections:
             self.ui.say(
@@ -137,7 +141,22 @@ class FullSetup:
             else:
                 self.section(name)
         self._summary()
+        if not sections:
+            self._what_needs_no_setup()
         return bool(self._written or self._models_written)
+
+    def _what_needs_no_setup(self) -> None:
+        """Say where everything is kept, and where a server is set up instead."""
+        self.ui.say(
+            f"Your chats, memory and TODOs are kept on this computer, in {state_dir()}. "
+            "Nothing else needs to be installed.",
+            tone="dim",
+        )
+        self.ui.say(
+            "Running YUYUTSAVA on a server? Set up its database with "
+            "`yuyutsava setup --section storage`.",
+            tone="dim",
+        )
 
     # --- section 0: which file holds the settings --------------------------
 

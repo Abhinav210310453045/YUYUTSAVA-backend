@@ -130,18 +130,20 @@ def _run_setup(argv: list[str]) -> int:
     # checks and the provider SDKs, which every other command would otherwise
     # pay for at start-up.
     from yuyutsava.cli.setup_wizard import run_full_setup  # noqa: PLC0415
-    from yuyutsava.cli.setup_wizard.full import SECTIONS  # noqa: PLC0415
+    from yuyutsava.cli.setup_wizard.full import SECTIONS, SERVER_SECTIONS  # noqa: PLC0415
 
     parser = argparse.ArgumentParser(
         prog="yuyutsava setup",
-        description="Set YUYUTSAVA up: a model, then the keys and services the rest needs.",
+        description="Set YUYUTSAVA up: a model, then web search. That is all it needs.",
     )
     parser.add_argument(
         "--section",
         action="append",
         default=[],
-        choices=SECTIONS,
-        help="run only this part again (repeatable)",
+        choices=(*SECTIONS, *SERVER_SECTIONS),
+        metavar="NAME",
+        help=f"run only this part: {', '.join(SECTIONS)}; "
+        f"or, for a server: {', '.join(SERVER_SECTIONS)} (repeatable)",
     )
     args = parser.parse_args(argv)
     return run_full_setup(args.section)
@@ -159,7 +161,7 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
     Subcommand("attach", "answer a running daemon's approvals from this terminal", run_attach),
     Subcommand("prefs", "read or write stored preferences", run_prefs),
     Subcommand("models", "see, check and change which models are used (models.toml)", run_models),
-    Subcommand("setup", "set YUYUTSAVA up: models, keys, storage and the rest", _run_setup),
+    Subcommand("setup", "set YUYUTSAVA up: a model, then web search", _run_setup),
     Subcommand("config", "see and change everything that is not a model", run_config),
 )
 

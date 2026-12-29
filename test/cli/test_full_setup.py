@@ -1,11 +1,9 @@
-"""``yuyutsava setup`` is the whole first run, not just the models half.
-
-The failure it exists for: a first run that finished, said ``Saved``, and left a
-chat that could not start because nothing had asked about storage and nothing
-could start a container.
+"""``yuyutsava setup``: a first run is a model and web search, and it works.
 
 What must hold:
 
+* a first run asks nothing a server needs: no database, container or tracing;
+  each of those is a section of its own, run by name;
 * a section's questions come from the catalog, so adding a setting is one entry
   there and no change here;
 * nothing on the machine is touched without a yes, and a no is answered with
@@ -25,7 +23,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from unittest.mock import patch
 
-from yuyutsava.cli.setup_wizard.full import SECTIONS, FullSetup, Services
+from yuyutsava.cli.setup_wizard.full import SECTIONS, SERVER_SECTIONS, FullSetup, Services
 from yuyutsava.cli.setup_wizard.prompter import Option
 from yuyutsava.config.checks import Check
 from yuyutsava.config.source import settings_source
@@ -182,7 +180,7 @@ class TheSectionsComeFromTheCatalog(_Setup):
     def test_every_section_it_offers_is_a_real_one(self) -> None:
         from yuyutsava.config.catalog import group
 
-        for name in SECTIONS:
+        for name in (*SECTIONS, *SERVER_SECTIONS):
             if name == "models":
                 continue
             with self.subTest(section=name):
@@ -263,13 +261,29 @@ class ANoIsAnsweredWithTheCommand(_Setup):
 
 class TheWholeRun(_Setup):
     def test_it_asks_where_settings_go_before_anything_is_written(self) -> None:
-        ui = Script(FIRST, False, False, "sqlite", False)
+        ui = Script(FIRST, False)
         self.wizard(ui).run()
         self.assertIn(
             "Where should YUYUTSAVA keep these settings?",
             ui.questions,
             "a person chooses the file before anything is put in one",
         )
+
+    def test_a_first_run_is_a_model_and_web_search_and_nothing_else(self) -> None:
+        ui, containers = Script(FIRST, True, "tvly-key", False, ""), Containers(engine_ok=False)
+        self.assertTrue(self.wizard(ui, containers=containers, fails=("postgres", "kroki")).run())
+        self.assertEqual(ui.answers, [], "it asked less than a first run should")
+        self.assertEqual(self.models_ran, 1)
+        self.assertEqual(self.written(), {"TAVILY_API_KEY": "tvly-key"})
+        said = " ".join(ui.questions + ui.said).lower()
+        for piece in ("docker", "postgres", "container", "kroki", "langfuse", "ollama"):
+            with self.subTest(piece=piece):
+                self.assertNotIn(piece, said)
+
+    def test_it_ends_by_saying_where_everything_is_kept(self) -> None:
+        ui = Script(FIRST, False)
+        self.wizard(ui).run()
+        self.assertTrue(any("TODOs" in line and str(self.home) in line for line in ui.said))
 
     def test_one_section_can_be_run_again_on_its_own(self) -> None:
         ui = Script(True, "tvly-key", False, "", False)
@@ -295,9 +309,10 @@ class EveryQuestionNamesWhatItIsAbout(_Setup):
     VAGUE = ("that file", "this file", "those files", "that one")
 
     def test_no_question_points_at_something_unnamed(self) -> None:
-        ui = Script(FIRST, False, True, "", "sqlite", False)
+        ui = Script(FIRST, False, "sqlite", True, "", False)
         setup = self.wizard(ui)
         setup.run()
+        setup.run(SERVER_SECTIONS)
         for line in setup.ui.questions + setup.ui.said:
             for vague in self.VAGUE:
                 with self.subTest(line=line[:60]):

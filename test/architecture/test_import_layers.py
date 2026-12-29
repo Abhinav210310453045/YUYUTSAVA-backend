@@ -30,7 +30,6 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 PACKAGE = "yuyutsava"
-STORAGE_FOUNDATIONS = frozenset({"paths", "ids", "dialect"})
 
 #: Lowest layer first. Keep in step with the table in 01-standards.md §3.
 LAYERS: dict[str, int] = {
@@ -50,6 +49,10 @@ LAYERS: dict[str, int] = {
     "storage.dialect": 1,
     "llm": 1,
     "run_context": 1,
+    # The settings files; the state directory says where they are.
+    "config.env_file": 1,
+    "config.settings_file": 1,
+    "config.source": 1,
     # L2 — domains and stores
     "storage": 2,
     "retrieval": 2,
@@ -65,6 +68,10 @@ LAYERS: dict[str, int] = {
     "websearch": 2,
     # Imports nothing else from the package; skills builds on it.
     "discovery": 2,
+    # Probes whether a setting works, the database included.
+    "config.checks": 2,
+    # Starts the containers those probes look for.
+    "setup": 2,
     # L3 — agent capabilities
     "policy": 3,
     "context": 3,
@@ -104,9 +111,8 @@ def unit_of(dotted: str) -> str | None:
         return None
     if len(parts) == 1:
         return "(root)"
-    if parts[1] == "storage" and len(parts) > 2 and parts[2] in STORAGE_FOUNDATIONS:
-        return f"storage.{parts[2]}"
-    return parts[1]
+    module = ".".join(parts[1:3])
+    return module if module in LAYERS else parts[1]
 
 
 def _import_targets(node: ast.Import | ast.ImportFrom, module: str, is_package: bool) -> list[str]:

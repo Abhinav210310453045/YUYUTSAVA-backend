@@ -26,6 +26,9 @@ EMBEDDING_DIM = 768
 @dataclass(frozen=True)
 class MemorySettings:
     enabled: bool = False
+    #: Whether a Postgres deployment runs an embedder. Off, it recalls by words,
+    #: as SQLite always does, and nothing else has to be running.
+    embeddings: bool = True
     embed_base_url: str = f"{OLLAMA_BASE_URL}/v1"
     embed_api_key: str = "ollama"
     embed_model: str = "nomic-embed-text"
@@ -79,6 +82,9 @@ class MemorySettings:
 
         return cls(
             enabled=enabled,
+            embeddings=env_flag(
+                "YUYUTSAVA_EMBEDDINGS", default=True, false=("0", "false", "no", "off")
+            ),
             embed_base_url=base,
             embed_api_key=key,
             embed_model=model,

@@ -93,8 +93,8 @@ root injects the implementation.
 | Layer | Packages |
 |---|---|
 | **L0** — leaves | `ports`, `models`, `aio`, `platform`, `config` (environment helpers and dependency-free settings), `text`, `wav` (text helpers), `ansi` (the terminal palette) |
-| **L1** — foundations | `storage.paths`, `storage.ids`, `storage.dialect`, `llm`, `run_context` (the active run's thread and agent path) |
-| **L2** — domains and stores | `storage`, `retrieval`, `memory`, `skills`, `prefs`, `visuals`, `artifacts`, `events`, `voice` (backends plus the pipeline built on them), `websearch` (the `ws_*` tools), `discovery` (imports nothing else from the package; `skills` builds on it) |
+| **L1** — foundations | `storage.paths`, `storage.ids`, `storage.dialect`, `llm`, `run_context` (the active run's thread and agent path), `config.env_file`, `config.settings_file`, `config.source` (the settings files, which live in the state directory) |
+| **L2** — domains and stores | `storage`, `retrieval`, `memory`, `skills`, `prefs`, `visuals`, `artifacts`, `events`, `voice` (backends plus the pipeline built on them), `websearch` (the `ws_*` tools), `discovery` (imports nothing else from the package; `skills` builds on it), `config.checks` (whether a setting works, the database included), `setup` (starting the containers a server uses) |
 | **L3** — agent capabilities | `policy`, `context`, `mcp`, `consent`, `docker_sandbox` |
 | **L4** — agent assembly | `core`, `agents`, `conversation`, `todoboard`, `async_subagents` |
 | **L5** — composition roots | `cli`, `daemon`, `channels` |

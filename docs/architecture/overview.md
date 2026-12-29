@@ -28,7 +28,7 @@
 14. [Channels & Communication Surfaces](#14-channels--communication-surfaces)
 15. [Web API Layer (FastAPI + SSE + WebSocket)](#15-web-api-layer-fastapi--sse--websocket)
 16. [The Context Controller](#16-the-context-controller)
-17. [Memory, Skills & Retrieval (pgvector)](#17-memory-skills--retrieval-pgvector)
+17. [Memory, Skills & Retrieval](#17-memory-skills--retrieval)
 18. [The Model Layer (Providers, Roles, Routing, Cost)](#18-the-model-layer-providers-roles-routing-cost)
 19. [Tool System & Progressive Discovery](#19-tool-system--progressive-discovery)
 20. [Storage Architecture](#20-storage-architecture)
@@ -60,7 +60,8 @@ task with file + shell tools, and has grown into a full **always-on assistant** 
   acts destructively without permission;
 - a **context controller** (tool-result offload, compaction, transcript recall) that
   keeps token cost bounded regardless of uptime;
-- **long-term memory + skills** with semantic (pgvector) recall;
+- **long-term memory + skills**, recalled by words on SQLite and by meaning on
+  Postgres with an embedding model;
 - **twelve LLM providers** with per-role model selection and complexity-based routing;
 - a local **FastAPI** server driving an **Electron desktop app** (and a TypeScript
   mobile client over the same `/v1` API);
@@ -147,7 +148,7 @@ flowchart TB
 
     subgraph Data["Storage & Intelligence"]
         SQLite[("SQLite<br/>sessions·state·checkpoints·interrupts")]
-        PG[("Postgres + pgvector<br/>(optional durable mode)")]
+        PG[("Postgres + pgvector<br/>(optional, for servers)")]
         Blobs[("blobs/<br/>webcam·audio")]
         Ctx["Context controller<br/>artifacts·summaries·transcript"]
         Mem["Memory · Skills<br/>(semantic recall)"]
@@ -178,7 +179,7 @@ flowchart TB
 Orchestrator; user surfaces talk to the daemon through the Web API and the
 ChannelRouter; the Orchestrator delegates to subagents, which reach the filesystem
 only through the TaskRunner gateway; everything persists through the storage layer,
-which is SQLite by default and Postgres+pgvector when durable mode is on.
+which is SQLite by default and Postgres on a server.
 
 ---
 
@@ -247,9 +248,9 @@ yuyutsava/
 ├── conversation/        ConversationService (I/O-agnostic multi-turn loop) +
 │                        sessions.py, the resumable row both fronts bookkeep
 ├── context/             offload · compaction · transcript · artifacts · injectors
-├── memory/              MemoryStore (pgvector / sqlite), embedder, mem_* tools
-├── skills/              SkillRegistry (disk) + SkillStore (semantic index) + tools
-├── retrieval/           reusable pgvector engine (shared by memory + skills + ctx)
+├── memory/              MemoryStore, embedder, mem_* tools
+├── skills/              SkillRegistry (disk) + SkillStore (search index) + tools
+├── retrieval/           RowSearch: by meaning (pgvector) or by words (FTS5)
 ├── consent/             ConsentRegistry allowlist (once/session/project/persistent)
 ├── events/              EventBus, SourceRegistry, sources/*, ev_recall tool
 ├── storage/             SQLite + Postgres behind ONE implementation per domain
@@ -328,8 +329,8 @@ flowchart TD
     A --> C["SkillRegistry(workspace)"]
     A --> D["build_retrieval_stores()"]
     D --> D1{"Postgres backend?"}
-    D1 -- yes --> D2["PgPool + Embedder<br/>PgMemoryStore · PgSkillStore<br/>Pg artifact/summary/transcript stores<br/>PgTranscriptIndex"]
-    D1 -- no --> D3["SQLite twins<br/>(keyword fallback)"]
+    D1 -- yes --> D2["PgPool + Embedder<br/>every store on Postgres"]
+    D1 -- no --> D3["every store in state.db"]
     A --> E["ConsentRegistry (session-scoped)"]
     A --> F["TaskRunnerAgent(workspace, sandbox)"]
     A --> G["GeneralPurposeAgent(task_runner, skills, memory)"]
@@ -1258,66 +1259,69 @@ flowchart TD
     Sum --> MemSink[("MemoryStore<br/>(summary embedded)")]
     Comp --> Rec["TranscriptRecorderPolicy"]
     Rec --> TStore[("TranscriptStore<br/>transcript_messages")]
-    Rec -.-> TIdx[("TranscriptIndex<br/>transcript_chunks (pgvector)")]
+    Rec -.-> TIdx[("TranscriptIndex<br/>transcript_chunks")]
 ```
 
 - **Offload** (`offload_policy.py` + `artifacts.py`): a tool result larger than
   `offload_threshold_chars` is written to the `ArtifactStore` and replaced in state by
   a short digest referencing an `artifact_id`. The agent reads slices back via the
-  always-visible `ctx_fetch_artifact` / `ctx_grep_artifact` tools. On Postgres the
-  artifact body is also chunked + embedded so `ctx_recall` can semantically search past
-  offloaded results.
+  always-visible `ctx_fetch_artifact` / `ctx_grep_artifact` tools. The body
+  is also cut into passages and indexed, so `ctx_recall` can search past offloaded
+  results.
 - **Compaction** (`compaction.py`): when the running prompt exceeds
   `compact_trigger_tokens`, old turns are summarized by a cheap **compaction-role**
   model (`COMPACTION_LLM_PROVIDER=ollama …`), keeping the last `keep_messages`. The
-  summary persists to the `ThreadSummaryStore` and is embedded into memory.
+  summary persists to the `ThreadSummaryStore` and is saved to memory. The turns that
+  left the prompt are given search words (16.1 below).
 - **Transcript** (`transcript_store.py` + `transcript_index.py`): the full verbatim
   conversation is persisted to `transcript_messages` (durable beyond checkpoint sweeps).
-  On Postgres each turn is chunked into `transcript_chunks` so a resumed session can
-  **recall its own earlier turns** even after the checkpoint is swept (the
-  `ConversationInjector`).
+  Each turn is also cut into `transcript_chunks`, so a session can **recall its own
+  earlier turns** even after the checkpoint is swept (the `ConversationInjector`). Turns
+  the model can still see are left out.
 
 Artifacts and transcript are *scratch/durable* respectively: artifacts are swept on a
 7-day TTL by the `UnifiedSweeper`; transcript rows are user history.
 
 ---
 
-## 17. Memory, Skills & Retrieval (pgvector)
+## 17. Memory, Skills & Retrieval
 
 ### 16.1 Shared retrieval engine
 
-`retrieval/` is a reusable pgvector engine (chunking, vector literal encoding,
-`PgVectorSearch`/`PgVectorTable`, keyword fallback) shared by **memory**, **skills**,
-**artifacts (`ctx_recall`)**, and the **transcript index**. One `Embedder` per process
-(default `nomic-embed-text`, `vector(768)`) is shared across all of them.
+`RowSearch` (`retrieval/search.py`) is the one search behind **memory**, **skills**,
+saved results (**`ctx_recall`**), **earlier turns** and **TODO notes**
+([ADR-006](decisions/ADR-006-local-first-storage.md)). It uses the best the backend
+offers:
 
 ```mermaid
 flowchart LR
-    Emb["Embedder<br/>(nomic-embed-text, 768d)"] --> Mem["MemoryStore"]
-    Emb --> Sk["SkillStore"]
-    Emb --> ArtIdx["Artifact index (ctx_recall)"]
-    Emb --> TIdx["TranscriptIndex"]
-    Mem & Sk & ArtIdx & TIdx --> PGV[("Postgres + pgvector")]
-    Mem -. no pool .-> KW["SQLite keyword twin"]
-    Sk -. no pool .-> KW
+    Stores["memory · skills · saved results<br/>earlier turns · TODO notes"] --> RS["RowSearch"]
+    RS -->|"Postgres, embedder answers"| V["by meaning<br/>pgvector"]
+    RS -->|"Postgres, no embedder"| T["by words<br/>Postgres full-text search"]
+    RS -->|SQLite| F["by words<br/>FTS5, BM25"]
 ```
+
+A search by words only finds *"gym"* from *"fitness centre"* because each row has a
+`search_words` column of synonyms. The model that saves a memory, skill or TODO writes
+them. Rows no model wrote (typed notes, old turns) get theirs from the Summaries model, in
+batches: when turns are compacted away, and from `daemon/search_words_loop.py` otherwise.
+With embeddings none of that runs. One `Embedder` per process (default `nomic-embed-text`,
+`vector(768)`) is shared by every store.
 
 ### 16.2 Memory
 
-`memory/store.py` — durable facts, preferences, and **task outcomes**. Default-on when
-Postgres is live (`PgMemoryStore` with dedup + min-score); falls back to a SQLite
-keyword store otherwise. Tools: `mem_search`, `mem_save`, `mem_pct`. The orchestrator
+`memory/store.py` — durable facts, preferences, and **task outcomes**. On unless
+`YUYUTSAVA_MEMORY_ENABLED=0`. `mem_save` answers with memories that look alike, so the agent
+updates one instead of saving a near-copy. Tools: `mem_search`, `mem_save`, `mem_pct`. The orchestrator
 loop writes a `task_outcome` memory after each successful task, and the
-`MemoryInjector` surfaces relevant memories into the master prompt by similarity to the
-task text.
+`MemoryInjector` puts the memories that match the task text into the master prompt.
 
 ### 16.3 Skills
 
 `skills/` — reusable "how-to" procedures on disk (bundled + personal +
-workspace-scoped), scanned by `SkillRegistry`, and mirrored into a semantic
+workspace-scoped), scanned by `SkillRegistry`, and mirrored into a searchable
 `SkillStore` (`SkillIndexer.sync`). The `SkillInjector` injects only the
-task-*relevant* skills into the prompt (semantic recall), replacing the old
-dump-everything catalogue. A subagent only sees the `ws_*` tools its *visible skills*
+task-*relevant* skills into the prompt, and lists the other names. A subagent only sees the `ws_*` tools its *visible skills*
 declare via `requires_tools` frontmatter — a data-driven, minimal toolset.
 
 ### 16.4 Per-turn injection
@@ -1451,9 +1455,9 @@ execution the whole time. `discovery/` provides the keyword + vector search behi
 
 ## 20. Storage Architecture
 
-Two backends, **one implementation per domain**. SQLite is the zero-config
-default; Postgres + pgvector is the durable/semantic mode
-(`YUYUTSAVA_STORAGE_BACKEND=postgres`).
+Two backends, **one implementation per domain**. SQLite is the default
+and has every feature; Postgres + pgvector is for servers
+(`YUYUTSAVA_STORAGE_BACKEND=postgres`, [guide](../guides/deploy.md)).
 
 ### 19.0 The dialect adapter (ADR-002)
 
@@ -1490,7 +1494,8 @@ CLI, tinker and daemon stacks (it was written out by hand in all three), and
 ├── sessions.db        CLI session index
 ├── state.db           events · proposals · decisions · consent rules/grants ·
 │                       quotas · prefs · artifacts · summaries · transcript ·
-│                       memories/skills (keyword twins) · usage · tasks · visuals …
+│                       memories · skills · TODOs · the search indexes · usage ·
+│                       tasks · visuals …
 ├── checkpoints.db     LangGraph AsyncSqliteSaver (graph state across interrupts)
 ├── interrupts.db      HITL interrupt audit log
 ├── blobs/             webcam JPEGs, audio clips (swept on TTL)
@@ -1499,7 +1504,7 @@ CLI, tinker and daemon stacks (it was written out by hand in all three), and
 └── skills/            personal skills
 ```
 
-### 19.2 Postgres schema (migrations v1–v20)
+### 19.2 Postgres schema (migrations v1–v25)
 
 `storage/pg/migrations.py` — forward-only, numbered, applied under a `pg_advisory_lock`,
 version-anchored in `schema_meta`.
@@ -1838,7 +1843,7 @@ yuyutsava "summarise report.pdf"
 | Storage twins | One implementation per domain over a `Dialect` adapter (section 20) — 19 twin pairs collapsed, and six silent cross-backend divergences surfaced in the process. |
 | Model identity | `ModelHandle` carries name + capabilities from the **provider**, not probed off the SDK object (which returned `""` for every Azure model). |
 | HITL delivery | `ports.AskUser` — domain code asks; a `LangGraphAskUser` adapter is the only thing that calls `interrupt()`. |
-| Durability | SQLite zero-config default; Postgres+pgvector durable mode; `RoutedStore` spillover so a PG blip never loses REST-path writes. |
+| Durability | SQLite by default; Postgres+pgvector on a server; `RoutedStore` spillover so a PG blip never loses REST-path writes. |
 | Background work | In-process LangGraph host (first-come-wins), watcher wakes the launching conversation on completion. |
 | Long-run resume | Task registry + persisted `thread_id` → interrupted tasks resume from their last checkpoint after a restart. |
 | OS invariance | All OS-specific code confined to `platform/`; everything else portable. |

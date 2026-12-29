@@ -69,7 +69,6 @@ def build_async_host(
     subagents: Any,
     *,
     model: BaseChatModel,
-    compaction_model: BaseChatModel,
     checkpointer: Any,
     allow_blocking: bool,
     stores: BackgroundStores,
@@ -83,8 +82,10 @@ def build_async_host(
 
     *models* and *target* are for the switch that gives each task its chat's
     thinking level: *model* is built from *target*, and the switch is why it stays
-    only the graph's default.
+    only the graph's default. The compaction model is the host's own instance,
+    because its graphs run on another loop.
     """
+    compaction_model = models.build("compaction", temperature=0.0, thinking=ThinkingLevel.OFF)
 
     def switch(sa: Any) -> ModelSwitchMiddleware:
         return ModelSwitchMiddleware(
@@ -184,10 +185,6 @@ async def start_background(
         return build_async_host(
             subagents,
             model=model,
-            # The host's own instance: its graphs run on another loop.
-            compaction_model=models.build(
-                "compaction", temperature=0.0, thinking=ThinkingLevel.OFF
-            ),
             checkpointer=checkpointer,
             allow_blocking=allow_blocking,
             stores=stores,

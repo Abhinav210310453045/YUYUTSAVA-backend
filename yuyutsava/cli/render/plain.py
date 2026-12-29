@@ -194,12 +194,7 @@ class ChatRenderer:
                 if text := data.get("text", ""):
                     _err(f"  {WARN}{text}{RESET}")
             case "notice":
-                if text := data.get("text", ""):
-                    level = data.get("level", "info")
-                    colour = {"error": ERR, "warning": WARN}.get(level, CHROME)
-                    _err(f"  {colour}{notice_mark(level)} {text}{RESET}")
-                    if hint := action_hint(data):
-                        _err(f"    {CHROME}{hint}{RESET}")
+                self._on_notice(data)
             case "final":
                 # The token stream above already covered the prose. Just newline.
                 print(flush=True)
@@ -213,6 +208,16 @@ class ChatRenderer:
             self._smoother.feed(text)
         else:
             print(text, end="", flush=True)
+
+    def _on_notice(self, data: dict) -> None:
+        text = data.get("text", "")
+        if not text:
+            return
+        level = data.get("level", "info")
+        colour = {"error": ERR, "warning": WARN}.get(level, CHROME)
+        _err(f"  {colour}{notice_mark(level)} {text}{RESET}")
+        if hint := action_hint(data):
+            _err(f"    {CHROME}{hint}{RESET}")
 
     def _on_tool_call(self, data: dict) -> None:
         name = data.get("name", "?")

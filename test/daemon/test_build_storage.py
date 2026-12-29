@@ -25,6 +25,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from test.support.pg import PG_UP, pg_dsn, requires_pg
 
@@ -162,6 +163,21 @@ class BuildStorageOnPostgres(unittest.IsolatedAsyncioTestCase):
         st = await build_storage(_opts())
         try:
             self.assertIsNotNone(st.embedder)
+        finally:
+            await st.events.stop()
+            if st.pg_pool is not None:
+                await st.pg_pool.close()
+
+    async def test_without_embeddings_nothing_else_is_missing(self) -> None:
+        from yuyutsava.daemon.bootstrap import build_storage
+
+        with mock.patch.dict(os.environ, {"YUYUTSAVA_EMBEDDINGS": "off"}):
+            st = await build_storage(_opts())
+        try:
+            self.assertEqual(st.settings.backend, "postgres")
+            self.assertIsNone(st.embedder)
+            self.assertTrue(st.artifact_store.supports_recall)
+            self.assertIsNotNone(st.memory_store)
         finally:
             await st.events.stop()
             if st.pg_pool is not None:

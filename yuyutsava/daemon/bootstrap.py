@@ -396,9 +396,7 @@ async def _open_backend() -> tuple[StorageSettings, PgPool | None, str | None]:
     """
     storage = StorageSettings.from_env()
     if not storage.is_postgres():
-        logger.info(
-            "  storage   : sqlite (set YUYUTSAVA_STORAGE_BACKEND=postgres for durable mode)"
-        )
+        logger.info("  storage   : sqlite (files in the state folder; nothing else is needed)")
         return storage, None, None
     pg_pool: PgPool | None = None
     try:
@@ -429,9 +427,12 @@ async def build_storage(opts: DaemonOptions) -> StorageSubsystem:
     storage, pg_pool, storage_fallback_reason = await _open_backend()
 
     # ── embedder (shared by every recall store) -----------------------------
-    # Only Postgres stores vectors. Without one, recall ranks by words.
+    # Only Postgres stores vectors, and only if asked to. Otherwise recall ranks
+    # by words.
     mem_settings = MemorySettings.from_env(default_enabled=True)
-    embedder: Embedder | None = Embedder(mem_settings) if pg_pool is not None else None
+    embedder: Embedder | None = (
+        Embedder(mem_settings) if pg_pool is not None and mem_settings.embeddings else None
+    )
     _semantic_recall = ContextSettings.from_env().semantic_recall
 
     # ── stores -------------------------------------------------------------
@@ -1139,9 +1140,6 @@ async def build_async_subagents(
         return build_async_host(
             bg_subagent_list,
             model=models.build("subagent", temperature=0.1),
-            compaction_model=models.build(
-                "compaction", temperature=0.0, thinking=ThinkingLevel.OFF
-            ),
             checkpointer=checkpointer,
             allow_blocking=allow_blocking,
             stores=stores,

@@ -40,10 +40,10 @@ New package **`yuyutsava/todoboard/`**: `models.py` (exchange schemas), `exchang
   - `todo_cards` (`card_id` `tdo_`+ULID, `title`, `status` CHECK (`inbox/active/done/archived`), `pinned`, `tags jsonb`, `workspace_path`, `created_ts/updated_ts`) — **no thread FK**: global board survives session purge (the `message_feedback` v15 precedent). Do NOT add to `purge_session` table lists.
   - `todo_notes` (`note_id`, `card_id` FK CASCADE, `body`, `author` ∈ user/tinker/master, `created_ts/updated_ts`).
   - `todo_attachments` (`attachment_id`, `card_id` FK CASCADE, `kind` ∈ file/image/video/link/diagram/artifact, `path`/`url`, `mime`, `title`, `meta jsonb`, `created_ts`).
-  - `todo_note_chunks` (pgvector, HNSW — copy `transcript_chunks` block) for semantic recall over notes.
+  - `todo_note_chunks` for recall over notes: by meaning on Postgres with an embedder, by words otherwise ([ADR-006](../architecture/decisions/ADR-006-local-first-storage.md)).
 - **Stores** (`yuyutsava/todoboard/store.py`): `TodoStore` ABC + `PgTodoStore`/`SqliteTodoStore` twins, mirroring `task_registry.py`/`feedback_store.py`. Wire `RoutedStore(primary=Pg, buffer=Sqlite, health)` + `set_default_todo_store(...)` in `daemon/bootstrap.py` (beside `set_default_feedback_store`) and CLI `agent_stack.py`. Register `TableSpec`s in `CONTENT_TABLE_SPECS` (`storage/routing/reconcile.py`) for spillover drain.
 - **Blobs**: attachments + agent artifacts under `blobs_dir()/todoboard/<card_id>/` (also the card's tr_* `workspace_root`). Deleting a card = delete rows (CASCADE) + unlink dir. **No TTL sweep** — durable user data; add only an orphan-dir sweep (dir with no card row) to `UnifiedSweeper`.
-- **Semantic recall**: `PgVectorTable` for `todo_note_chunks` + `PgVectorSearch` (copy `memory/store.py:42` pattern); embed notes on write, backfill on boot.
+- **Recall**: `TodoNoteIndex` (`todoboard/recall.py`) over `RowSearch`; notes are indexed on write and caught up on boot.
 
 ### 2. Exchange protocol (`yuyutsava/todoboard/exchange.py`)
 - Versioned Pydantic models: `TodoCardV1`, `TodoNoteV1`, `TodoAttachmentV1`, `TodoCardSummaryV1`, `BoardSnapshotV1` (each carries `schema_version`). This is the **only** contract producers/consumers see — REST schemas, tools, and TinkerAgent all serialize through it; adding V2 later never breaks writers.

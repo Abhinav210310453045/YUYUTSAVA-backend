@@ -35,6 +35,17 @@ _TASK_PREVIEW_MAX = 200
 _TITLE_MAX = 80
 
 
+#: Columns added since version 1: (the version that added it, name, declaration).
+_ADDED_COLUMNS = (
+    (2, "origin", "TEXT NOT NULL DEFAULT 'cli'"),
+    (3, "title", "TEXT NOT NULL DEFAULT ''"),
+    (4, "model_ref", "TEXT NOT NULL DEFAULT ''"),
+    (4, "subagent_models", "TEXT NOT NULL DEFAULT ''"),
+    (5, "thinking", "TEXT NOT NULL DEFAULT ''"),
+    (6, "pinned", "INTEGER NOT NULL DEFAULT 0"),
+)
+
+
 class SqliteSessionStore(BaseSqliteStore):
     """``SessionStore`` impl backed by a single sqlite file via aiosqlite."""
 
@@ -86,9 +97,9 @@ class SqliteSessionStore(BaseSqliteStore):
     async def _migrate(self, conn: aiosqlite.Connection) -> None:
         """Forward-only migrations for existing session DBs.
 
-        v1 -> v2 adds the `origin` column. ``CREATE TABLE IF NOT EXISTS`` in
-        ``_SCHEMA_SQL`` covers fresh DBs; this ALTER covers DBs created before
-        the column existed. We tolerate a duplicate-column error defensively.
+        ``CREATE TABLE IF NOT EXISTS`` in ``_SCHEMA_SQL`` covers fresh DBs; these
+        ALTERs cover DBs created before a column existed. We tolerate a
+        duplicate-column error defensively.
         The origin index is (re)created here, after the column is guaranteed to
         exist, for both fresh and migrated DBs.
         """
@@ -99,37 +110,11 @@ class SqliteSessionStore(BaseSqliteStore):
         row = await cur.fetchone()
         await cur.close()
         current = int(row[0]) if row else 0
-        if current < 2:
-            try:
-                await conn.execute(
-                    "ALTER TABLE sessions ADD COLUMN origin TEXT NOT NULL DEFAULT 'cli'"
-                )
-            except sqlite3.OperationalError as exc:
-                if "duplicate column" not in str(exc).lower():
-                    raise
-        if current < 3:
-            try:
-                await conn.execute("ALTER TABLE sessions ADD COLUMN title TEXT NOT NULL DEFAULT ''")
-            except sqlite3.OperationalError as exc:
-                if "duplicate column" not in str(exc).lower():
-                    raise
-        added = (("model_ref", "subagent_models"), ("thinking",))
-        for version, columns in zip((4, 5), added, strict=True):
+        for version, column, declared in _ADDED_COLUMNS:
             if current >= version:
                 continue
-            for column in columns:
-                try:
-                    await conn.execute(
-                        f"ALTER TABLE sessions ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"
-                    )
-                except sqlite3.OperationalError as exc:
-                    if "duplicate column" not in str(exc).lower():
-                        raise
-        if current < 6:
             try:
-                await conn.execute(
-                    "ALTER TABLE sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"
-                )
+                await conn.execute(f"ALTER TABLE sessions ADD COLUMN {column} {declared}")
             except sqlite3.OperationalError as exc:
                 if "duplicate column" not in str(exc).lower():
                     raise

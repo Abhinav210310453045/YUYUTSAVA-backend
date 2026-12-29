@@ -174,7 +174,7 @@ transcript/artifact chunks); resilience is NULL-row backfill + boot re-index.
 ### 3. Index pipeline — new `yuyutsava/documents/index.py :: PgDocumentIndex`
 
 Direct analogue of [transcript_index.py](../../yuyutsava/context/transcript_index.py)
-`PgTranscriptIndex` — copy its structure:
+`TranscriptIndex` — copy its structure:
 
 - `index_document(path, thread_id=None)` — **idempotent by sha256**: if a
   `documents` row with the same hash exists and file unchanged, skip. Else
@@ -184,14 +184,14 @@ Direct analogue of [transcript_index.py](../../yuyutsava/context/transcript_inde
   `documents` + `document_chunks`. On embed failure store **NULL-embedding rows**
   (keyword-findable, later re-embedded by `PgVectorSearch.backfill`). Never raises.
 - Fire-and-forget spawner (`_spawn` + `set[Task]`) exactly like
-  `PgTranscriptIndex.index_messages`.
+  `TranscriptIndex.index_messages`.
 - `search(query, k, filters)` implementing `VectorStore` (drives hybrid — §4).
 - `sync()` / boot re-index of `status='indexing'` stragglers, wired in bootstrap
   like `TodoNoteIndex.sync`.
 
 ### 4. Hybrid search — extend [pg.py](../../yuyutsava/retrieval/pg.py) `PgVectorSearch`
 
-Add an optional `text_search_col: str | None = None` to `PgVectorTable`, and a
+Add an optional `text_search_col: str | None = None` to `SearchTable`, and a
 new method (keeps the caller-owns-connection + `where`/`params` contract):
 
 ```python
@@ -206,8 +206,8 @@ async def hybrid_search(self, conn, qvec, query, k, *,
 
 RRF needs no score normalization — robust for exact terms/code identifiers AND
 semantics. `PgDocumentIndex.search` calls `hybrid_search` when the query embeds,
-falls back to `keyword_search` (existing) when the embedder is down — same
-try/except ladder as `PgTranscriptIndex.search`. This method is generic and could
+falls back to `RowSearch`'s search by words (existing) when the embedder is down — same
+try/except ladder as `TranscriptIndex.search`. This method is generic and could
 later upgrade memory/skills to hybrid too.
 
 ### 5. Agent surface — new `doc_*` tool family
@@ -255,7 +255,7 @@ thread_id)` fire-and-forget (best-effort, mirrors `TodoNoteIndex.schedule`).
 ### 7. Wiring
 
 - Construct `PgDocumentIndex(pg_pool, embedder=embedder)` where
-  `PgTranscriptIndex` is built — [core/agent_stack.py](../../yuyutsava/core/agent_stack.py)
+  `TranscriptIndex` is built — [core/agent_stack.py](../../yuyutsava/core/agent_stack.py)
   (CLI) and [daemon/bootstrap.py](../../yuyutsava/daemon/bootstrap.py) (daemon); `None`
   on the SQLite/no-PG fallback (docs simply not indexable then, like transcript recall).
 - Pass into `make_document_tools`; register per §5.

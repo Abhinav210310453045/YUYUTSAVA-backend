@@ -9,6 +9,16 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- **Nothing to install but YUYUTSAVA.** Long-term memory, recall of a chat's earlier
+  turns, `ctx_recall` over saved results and `todo_recall` now work without Docker,
+  Postgres or an embedding model. Things are found by their words, helped by synonyms
+  saved with each one. Notes you type and older messages get theirs from the Summaries
+  model, 20 at a time; `YUYUTSAVA_SEARCH_WORDS=off` turns that off. Older data is
+  indexed the first time it is needed. See
+  [ADR-006](docs/architecture/decisions/ADR-006-local-first-storage.md).
+- **`YUYUTSAVA_EMBEDDINGS=off`** runs Postgres without an embedding model, on its own
+  full-text search.
+- **[docs/guides/deploy.md](docs/guides/deploy.md)**: running YUYUTSAVA on a server.
 - **Thinking, on every provider, with one control.** Each chat chooses Off, Low,
   Medium, High or Max, in the app's Think tile or with `/think` and `Ctrl+T`. A level
   a model lacks goes to the nearest it has, and Max is always its highest. The level
@@ -137,6 +147,16 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   being written (`cli/render/prose_frame.py`).
 
 ### Changed
+- **Setup asks for a model and a web search key, and is done.** Storage, the diagram
+  server and tracing are for servers: `yuyutsava setup --section storage`, and "For
+  servers" in Settings. The app's setup now asks for the web search key too.
+- **`mem_save` shows similar memories** and lets the agent update one or save a new one.
+  It used to drop anything that looked like a copy, which lost changed facts: 42 of 60
+  in a test.
+- **Recalled turns no longer repeat what the model can already see**, and weak matches
+  are left out.
+- **`tr_glob` skips installed packages, caches and build output**, as `tr_grep` does, and
+  lists the newest files first. Name such a folder to look inside it.
 - Rendered charts, tables and timelines are black and white, matching the app.
 - **A new frame for the desktop app.** A sidebar holds navigation, recent chats and
   your name. A top bar holds where you are, Tasks and Voice. Events and logs move
@@ -226,6 +246,9 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   ignored, not rejected) and every keyword the watchers pass the SDK.
 
 ### Fixed
+- **A file search could list files outside the folder it was allowed**, with `..` in its
+  pattern. Such a pattern is refused.
+- **Settings showed "Remember across chats" as off** when it was on.
 - **A provider's refusal reads as a sentence.** An expired key says so and says where
   to change it, and anything else shows the provider's own words, in chats and in the
   Settings test, instead of the raw reply from its server.

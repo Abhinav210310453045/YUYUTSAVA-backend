@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { checkProvider, getCatalog, getDetected, saveSetup } from '../../api/models'
 import { aliasFor } from './aliasFor'
 import ManualProvider from './ManualProvider'
-import SetupStatus from '../settings/SetupStatus'
 import { Button, Muted, Problem } from './ui'
+import WebSearchStep from './WebSearchStep'
 import { ChooseDefault, Found, Review } from './wizardSteps'
 import { overlay, sheet } from './wizardStyles'
 
@@ -15,11 +15,14 @@ import { overlay, sheet } from './wizardStyles'
 //   review     each provider's login checked (free), fixed, kept or dropped
 //   manual     a provider by hand: its type, its settings, how it logs in
 //   default    the model YUYUTSAVA uses unless told otherwise
+//   search     a first run only: a web search key, or none
 //   starting   the daemon was waiting to be set up; it restarts on the file
 //
-// Nothing is written until the last step, in one request. Keys typed here go
-// to secrets.toml when their login is checked; the file only names them.
-// `mode="add"` skips what this machine has and the default, for Settings → Models.
+// Nothing is written until the last step. The models file goes last, because
+// writing it is what starts the daemon, with everything else already in place.
+// Provider keys go to secrets.toml when their login is checked; the file only
+// names them. `mode="add"` skips what this machine has and the default, for
+// Settings → Models.
 
 export default function SetupWizard({ status, mode = 'setup', onDone, onClose }) {
   const [step, setStep] = useState(mode === 'add' ? 'manual' : 'found')
@@ -27,6 +30,7 @@ export default function SetupWizard({ status, mode = 'setup', onDone, onClose })
   const [found, setFound] = useState(null)
   const [picked, setPicked] = useState([])
   const [providers, setProviders] = useState([]) // {name, connection, model, model_settings, check}
+  const [chosen, setChosen] = useState(null) // the default, kept while search is asked
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
 
@@ -80,13 +84,20 @@ export default function SetupWizard({ status, mode = 'setup', onDone, onClose })
     setStep('review')
   }
 
-  async function save(defaultRef) {
+  function pickDefault(ref) {
+    if (!status.setup_mode) return save(ref)
+    setChosen(ref)
+    return setStep('search')
+  }
+
+  async function save(defaultRef, searchKeys = {}) {
     setBusy(true)
     setProblem('')
     const aliases = providers
       .filter((p) => p.model && p.model_settings && Object.keys(p.model_settings).length)
       .map((p) => ({ name: aliasFor(p.model), provider: p.name, id: p.model, ...p.model_settings }))
     try {
+      if (Object.keys(searchKeys).length) await window.electronAPI?.saveSettings(searchKeys)
       await saveSetup({
         revision: status.revision,
         providers: providers.map((p) => ({ name: p.name, connection: p.connection })),
@@ -94,7 +105,7 @@ export default function SetupWizard({ status, mode = 'setup', onDone, onClose })
         default: defaultRef || null,
       })
       if (status.setup_mode) setStep('starting')
-      else setStep('rest')
+      else onDone?.()
     } catch (e) {
       setProblem(
         e.status === 409
@@ -173,11 +184,17 @@ export default function SetupWizard({ status, mode = 'setup', onDone, onClose })
             providers={providers}
             busy={busy}
             onBack={() => setStep('review')}
-            onSave={save}
+            onSave={pickDefault}
           />
         )}
-        {step === 'starting' && <Starting status={status} onDone={() => setStep('rest')} />}
-        {step === 'rest' && <TheRest onDone={onDone} />}
+        {step === 'search' && (
+          <WebSearchStep
+            busy={busy}
+            onBack={() => setStep('default')}
+            onNext={(keys) => save(chosen, keys)}
+          />
+        )}
+        {step === 'starting' && <Starting status={status} onDone={onDone} />}
       </div>
     </div>
   )
@@ -188,37 +205,4 @@ function Starting({ status, onDone }) {
     if (status && !status.setup_mode) onDone?.()
   }, [status, onDone])
   return <Muted>Saved. Starting YUYUTSAVA with your models…</Muted>
-}
-
-// A model is the first thing YUYUTSAVA needs, not the only one. Storage, web
-// search and the diagram renderer each need a key or a running container, and a
-// setup that stopped here left them unasked — which is how a first run finished
-// successfully and the next chat died on a Postgres that was never started.
-// Nothing here runs on its own; every check and every container is a button.
-function TheRest({ onDone }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <Muted>
-        Your models are set up. These are the rest of the things YUYUTSAVA can use — each one is
-        optional, and you can come back to them in Settings.
-      </Muted>
-      <SetupStatus />
-      <div>
-        <button
-          onClick={() => onDone?.()}
-          style={{
-            padding: '6px 14px',
-            fontSize: '0.87rem',
-            borderRadius: 'var(--radius-card)',
-            border: '1px solid var(--line-strong)',
-            background: 'var(--surface-2)',
-            color: 'var(--text-1)',
-            cursor: 'pointer',
-          }}
-        >
-          Done
-        </button>
-      </div>
-    </div>
-  )
 }

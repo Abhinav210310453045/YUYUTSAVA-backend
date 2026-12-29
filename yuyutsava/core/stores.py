@@ -321,8 +321,8 @@ async def build_retrieval_stores(skill_registry: SkillRegistry):
             pg_pool = PgPool(storage)
             await pg_pool.open()
             await pg_migrations.apply(pg_pool)
-            embedder = Embedder(mem_settings)
-            if not await embedder.healthcheck():
+            embedder = Embedder(mem_settings) if mem_settings.embeddings else None
+            if embedder is not None and not await embedder.healthcheck():
                 logger.warning("CLI: embedder unreachable — recall goes by words until it recovers")
             skill_store = pg_skill_store(pg_pool, embedder, min_score=mem_settings.min_score)
             if mem_settings.enabled:

@@ -10,16 +10,17 @@ import { Alert, Field, Setting, Tile } from '../ui'
 
 // Does this part of the setup actually work, and can it be made to?
 //
-// The Settings form above renders every setting from the daemon's catalog, but
-// a form cannot say whether what is in it works: a Postgres DSN looks the same
-// whether or not the container is running. That gap is how a first run used to
-// end — configured, saved, and a chat that died on "Postgres at
-// 127.0.0.1:5435/yuyutsava is unavailable".
+// These are for running YUYUTSAVA as a server, and nothing on this computer needs
+// them. The Settings form renders every setting from the daemon's catalog, but a
+// form cannot say whether what is in it works: a Postgres DSN looks the same
+// whether or not the container is running.
 //
 // Nothing here runs on its own. Checks and starts happen when asked for, the
 // exact command is shown before it runs, and a failure is a problem and a fix,
 // never a stack trace. It is the same catalog, the same probes and the same
 // compose commands `yuyutsava setup` uses in a terminal.
+
+const ABOUT = 'YUYUTSAVA works without these. They are for running it as a server.'
 
 const sentence = (text = '') => text.charAt(0).toUpperCase() + text.slice(1)
 
@@ -177,7 +178,7 @@ export default function SetupStatus() {
 
   if (error) {
     return (
-      <Setting title="Services" about="What YUYUTSAVA needs to work.">
+      <Setting title="For servers" about={ABOUT}>
         <Alert title="The background service did not answer.">
           Start it above, or run <code>yuyutsava config check</code> in a terminal.
         </Alert>
@@ -189,7 +190,7 @@ export default function SetupStatus() {
   return (
     <>
       <WhereSettingsLive source={state.source} onMoved={load} />
-      <Setting title="Services" about="What YUYUTSAVA needs to work. Nothing here runs by itself.">
+      <Setting title="For servers" about={ABOUT}>
         <Field label="Docker">
           <div className="settings__acts">
             {!state.engine.ok && state.engine_launch_command && (
@@ -200,7 +201,9 @@ export default function SetupStatus() {
             <Button onClick={load}>Check again</Button>
           </div>
         </Field>
-        <Result check={state.engine} />
+        {!state.engine.ok && (
+          <p className="settings__note">Docker isn’t running. Only the services below need it.</p>
+        )}
         {state.services.map((service) => (
           <Service key={service.name} service={service} onStarted={load} />
         ))}

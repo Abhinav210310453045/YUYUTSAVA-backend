@@ -1,7 +1,8 @@
 # YUYUTSAVA
 
 A local-first AI agent runtime. It runs on your machine, works on your files
-with your tools, and keeps its state in your own database.
+with your tools, and keeps everything it knows in files on your computer. Install
+it, connect a model, and it works: no Docker, no database, no second server.
 
 It has two operating modes that share the same agent stack:
 
@@ -33,9 +34,10 @@ layer between the model and your filesystem.
   detection) and no release under that ceiling ships a 3.13 wheel.
 - **[uv](https://docs.astral.sh/uv/)** (recommended) or pip
 - **Node 18+** — only for the desktop app
-- **Docker** — only for the sandboxed execution mode
-- **PostgreSQL 15+ with pgvector** — only for durable/semantic-memory mode
-  (SQLite is the zero-config default)
+
+That is all. Docker is only for running agents' commands
+[in a sandbox](#sandboxed-execution), and Postgres only for
+[running YUYUTSAVA on a server](docs/guides/deploy.md).
 
 ---
 
@@ -46,7 +48,7 @@ git clone https://github.com/Abhinav210310453045/YUYUTSAVA-backend.git
 cd YUYUTSAVA-backend
 python scripts/install.py     # the desktop app and the `yuyutsava` command
 
-yuyutsava setup               # a model, then the keys and services the rest needs
+yuyutsava setup               # connect a model; add a web search key if you have one
 ```
 
 Run a task:
@@ -60,24 +62,20 @@ own setup wizard and opens it whenever no model is set up.
 
 ### Setting up
 
-`yuyutsava setup` walks through everything a working YUYUTSAVA needs, a section
-at a time, and every section can be skipped and run again later:
+`yuyutsava setup` asks two things:
 
-| Section | What it is for | What it needs |
+| | What it is for | What it needs |
 |---|---|---|
-| Models | which AI model answers you | a provider login |
-| Web search | the `ws_*` tools; without a key they are not offered to the model at all | a Tavily or Exa key |
-| Diagrams | Mermaid, PlantUML and D2 through `vis_diagram` | the `kroki` container, or a Kroki you already run |
-| Storage | where history and memory are kept | SQLite needs nothing; Postgres needs the `yuyutsava-db` container |
-| Tracing | records model calls so a run can be read back | the Langfuse stack |
+| Models | which AI model answers you | a provider login, or a model on your computer |
+| Web search | lets agents search the web; optional | a Tavily or Exa key |
 
-It checks each answer rather than taking your word for it, and where something
-needs a container it offers to start it — asking first, every time, and showing
-the exact command. Say no and you get that command and the reason, and setup
-carries on. Nothing is left pointing at something that is not running: decline
-Postgres and it offers SQLite, so the next `yuyutsava chat` works.
+Everything else works from the start and is kept in `~/.yuyutsava`: your chats,
+long-term memory, TODOs, and finding any of them again later, even when you ask in
+different words. Run one part again with `yuyutsava setup --section search`.
 
-Run one part again with `yuyutsava setup --section storage`.
+Running it on a server is a different job, with its own sections (`storage`,
+`diagrams`, `observability`) and its own guide:
+[docs/guides/deploy.md](docs/guides/deploy.md).
 
 ### Where settings are kept
 
@@ -118,7 +116,7 @@ python scripts/install.py --doctor     # check this machine, install nothing
 ```
 
 Both come from `uv.lock`, with every feature by default — all the model
-providers, voice, the webcam source, semantic memory, charts. `--ui` sets up
+providers, voice, the webcam source, charts. `--ui` sets up
 the checkout's `.venv`, which the desktop app runs its daemon in, without ever
 removing anything already there. `--cli` installs the `yuyutsava` command on
 your PATH, editable, constrained to the lock. Don't install with `uv sync`

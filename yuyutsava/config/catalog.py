@@ -311,6 +311,7 @@ _GROUPS: list[ConfigGroup] = [
                 "YUYUTSAVA_MEMORY_ENABLED",
                 "Remember across chats",
                 "toggle",
+                default="1",
                 help="Facts and preferences you tell it, and how past tasks ended. "
                 "Kept on this computer.",
             ),
@@ -322,22 +323,48 @@ _GROUPS: list[ConfigGroup] = [
                 placeholder="5",
             ),
             ConfigVar(
+                "YUYUTSAVA_EMBEDDINGS",
+                "Search by meaning",
+                "toggle",
+                default="1",
+                help="Uses the embedding model below, which has to be running. Off, "
+                "Postgres finds things by their words, as storage on this computer does.",
+                depends_key="YUYUTSAVA_STORAGE_BACKEND",
+                depends_value="postgres",
+            ),
+            ConfigVar(
                 "YUYUTSAVA_EMBED_MODEL",
                 "Embedding model",
                 default="nomic-embed-text",
                 placeholder="nomic-embed-text",
                 help="Must output 768-dim vectors.",
+                depends_key="YUYUTSAVA_STORAGE_BACKEND",
+                depends_value="postgres",
             ),
             ConfigVar(
-                "EMBED_LLM_PROVIDER", "Embedder provider", default="ollama", placeholder="ollama"
+                "EMBED_LLM_PROVIDER",
+                "Embedder provider",
+                default="ollama",
+                placeholder="ollama",
+                depends_key="YUYUTSAVA_STORAGE_BACKEND",
+                depends_value="postgres",
             ),
             ConfigVar(
                 "EMBED_BASE_URL",
                 "Embedder base URL",
                 default="http://localhost:11434/v1",
                 placeholder="http://localhost:11434/v1",
+                depends_key="YUYUTSAVA_STORAGE_BACKEND",
+                depends_value="postgres",
             ),
-            ConfigVar("EMBED_API_KEY", "Embedder API key", "password", secret=True),
+            ConfigVar(
+                "EMBED_API_KEY",
+                "Embedder API key",
+                "password",
+                secret=True,
+                depends_key="YUYUTSAVA_STORAGE_BACKEND",
+                depends_value="postgres",
+            ),
         ],
     ),
     ConfigGroup(
@@ -361,10 +388,10 @@ _GROUPS: list[ConfigGroup] = [
                 default="sqlite",
                 options=["sqlite", "postgres"],
                 reload_class=RESTART_NO_RESUME,
-                help="SQLite needs nothing and works everywhere. Postgres runs in the "
-                "yuyutsava-db container on 127.0.0.1:5435 and adds durable mode and "
-                "semantic memory (pgvector). Switching backends moves the checkpoint "
-                "store; an in-progress task restarts from the beginning.",
+                help="SQLite keeps everything in files on this computer, needs nothing "
+                "else, and has every feature. Postgres is for running YUYUTSAVA as a "
+                "server; it runs in the yuyutsava-db container on 127.0.0.1:5435, or "
+                "anywhere you have one. Chats are not copied from one to the other.",
                 question="Where should YUYUTSAVA keep its history and memory?",
                 required=True,
                 check="postgres",
