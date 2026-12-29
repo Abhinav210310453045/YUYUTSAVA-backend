@@ -1,0 +1,128 @@
+/* Files on the message being written. */
+.attached {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+  max-height: 190px;
+  margin: 0;
+  padding: 0 0 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+.attached li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 6px;
+  border-radius: 11px;
+  background: var(--surface-2);
+}
+.attached li[data-problem='true'] {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+.attached__face {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--surface-3);
+  font-size: 1.3em;
+}
+.attached__face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.attached__words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 0.84em;
+  line-height: 1.35;
+}
+.attached__words b {
+  overflow: hidden;
+  color: var(--text-1);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attached li[data-problem='true'] .attached__words span {
+  color: var(--danger);
+  font-weight: 600;
+}
+.attached button {
+  display: inline-flex;
+  flex: none;
+  align-self: flex-start;
+  padding: 3px;
+  border-radius: 6px;
+  color: var(--text-3);
+}
+.attached button:hover {
+  background: var(--hover);
+  color: var(--text-1);
+}
+
+.drop-hint {
+  position: absolute;
+  z-index: 5;
+  inset: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--ink);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ground) 82%, transparent);
+  font-size: 1.14em;
+  font-weight: 650;
+  pointer-events: none;
+}
+
+/* Files a message was sent with. */
+.msg-user-turn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.sent-files {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 78%;
+}
+.sent-files video {
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 12px;
+}
+.sent-file__picture {
+  overflow: hidden;
+  border-radius: 12px;
+  cursor: zoom-in;
+}
+.sent-file__picture img {
+  display: block;
+  max-width: 240px;
+  max-height: 200px;
+  object-fit: cover;
+}
+.sent-file {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.9em;
+}

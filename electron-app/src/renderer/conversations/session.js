@@ -104,6 +104,7 @@ export class ConversationSession {
       send: this.send.bind(this),
       answerAsk: this.answerAsk.bind(this),
       answerTrouble: this.answerTrouble.bind(this),
+      holdFiles: this.holdFiles.bind(this),
       sendNow: this.sendNow.bind(this),
       retry: this.retry.bind(this),
       discardQueued: this.discardQueued.bind(this),
@@ -437,14 +438,16 @@ export class ConversationSession {
   // tool call is never killed by accident. `sendNow` is the explicit escape
   // hatch: interrupt, then send — safe because every turn repairs an
   // interrupted history before it starts.
-  send(text, { context } = {}) {
+  //
+  // `files` ([{ id, kind, name }]) are already uploaded. They can go without words.
+  send(text, { context, files = [] } = {}) {
     const t = (text || '').trim()
-    if (!t) return false
+    if (!t && !files.length) return false
     if (this.state.busy) {
-      this._set({ queued: { text: t, context: context || null } })
+      this._set({ queued: { text: t, context: context || null, files } })
       return true
     }
-    const ok = this.client?.sendText(t, context || null)
+    const ok = this.client?.sendText(t, context || null, files)
     if (!ok) {
       this._setMessages((cur) => [
         ...cur,
@@ -452,7 +455,7 @@ export class ConversationSession {
       ])
       return false
     }
-    this._setMessages((cur) => [...cur, userMessage(t)])
+    this._setMessages((cur) => [...cur, userMessage(t, files)])
     this._set({ busy: true, queued: null })
     return true
   }
@@ -462,14 +465,22 @@ export class ConversationSession {
   // tool call before it sends — so "continue where it got interrupted" is a
   // decision the agent makes with accurate history rather than a guess.
   sendNow(text = null, { context } = {}) {
-    const t = (text || this.state.queued?.text || '').trim()
-    if (!t) return false
-    this._set({ queued: { text: t, context: context || this.state.queued?.context || null } })
+    const held = this.state.queued
+    const t = (text || held?.text || '').trim()
+    const files = held?.files || []
+    if (!t && !files.length) return false
+    this._set({ queued: { text: t, context: context || held?.context || null, files } })
     if (this.state.busy) {
       this.interrupt()
       return true
     }
     return this._flushQueued()
+  }
+
+  // Files for the next thing said aloud. The daemon keeps them until then, for as long
+  // as this connection lasts.
+  holdFiles(files) {
+    this.client?.holdFiles(files)
   }
 
   // A notice's Retry: the model runs again on the conversation and nothing is
@@ -489,7 +500,7 @@ export class ConversationSession {
     const q = this.state.queued
     if (!q) return false
     this._set({ queued: null })
-    return this.send(q.text, { context: q.context })
+    return this.send(q.text, { context: q.context, files: q.files })
   }
 
   // Answer the inline ask. Goes back over the socket carrying the ask_id, so

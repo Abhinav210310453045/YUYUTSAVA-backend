@@ -153,8 +153,14 @@ export class ConverseClient {
 
   // `context` carries board-UI selection references (objective/note ids);
   // the server wraps it in a <selection-context> block ahead of the text.
-  sendText(text, context = null) {
-    return this._send({ type: 'user_text', text, ...(context ? { context } : {}) })
+  // `files` were uploaded before (api/attachments.js) and go by id.
+  sendText(text, context = null, files = []) {
+    const extra = { ...(context ? { context } : {}), ...(files.length ? { files } : {}) }
+    return this._send({ type: 'user_text', text, ...extra })
+  }
+  // The files that go with whatever is said next. Each call replaces the last.
+  holdFiles(files) {
+    return this._send({ type: 'files', files })
   }
   // `askId` identifies the durable ask record, so the daemon resolves it
   // through the same DecisionService path an Inbox/overlay answer takes.

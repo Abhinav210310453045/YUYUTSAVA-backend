@@ -30,8 +30,8 @@ vi.mock('../api/converse', () => ({
     setResumeId(id) {
       this.resume = id
     }
-    sendText(text, context) {
-      this.sent.push(['text', text, context])
+    sendText(text, context, files = []) {
+      this.sent.push(['text', text, context, ...(files.length ? [files] : [])])
       return h.connected
     }
     answerAsk(text, id) {
@@ -255,6 +255,29 @@ describe('the user side', () => {
     expect(msgs(s).map((m) => [m.role, m.text])).toEqual([['user', 'what next?']])
   })
 
+  it('files go with the words, or without any, and wait with them mid-turn', async () => {
+    const { s, client } = session()
+    const files = [{ id: 'f1', kind: 'image', name: 'a.png' }]
+    expect(s.send('', { files })).toBe(true)
+    frame(s, { type: 'turn_start', text: '', files })
+    expect(msgs(s).map((m) => [m.text, m.files])).toEqual([['', files]])
+    s.send('and this', { files })
+    frame(s, { type: 'turn_end' })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(client.sent).toEqual([
+      ['text', '', null, files],
+      ['text', 'and this', null, files],
+    ])
+  })
+
+  it('files that went with what was said show on it', () => {
+    const { s } = session()
+    const files = [{ id: 'f1', kind: 'image', name: 'a.png' }]
+    frame(s, { type: 'transcript', text: 'what is this' })
+    frame(s, { type: 'turn_start', text: 'what is this', files })
+    expect(msgs(s).map((m) => [m.text, m.files])).toEqual([['what is this', files]])
+  })
+
   it('a spoken utterance becomes the user turn', () => {
     const { s } = session()
     frame(s, { type: 'transcript', text: 'turn on the lights' })
@@ -266,7 +289,7 @@ describe('the user side', () => {
     const { s, client } = session()
     s.send('first')
     expect(s.send('second')).toBe(true)
-    expect(s.getSnapshot().queued).toEqual({ text: 'second', context: null })
+    expect(s.getSnapshot().queued).toEqual({ text: 'second', context: null, files: [] })
     frame(s, { type: 'turn_end' })
     vi.runOnlyPendingTimers()
     expect(client.sent.map((x) => x[1])).toEqual(['first', 'second'])

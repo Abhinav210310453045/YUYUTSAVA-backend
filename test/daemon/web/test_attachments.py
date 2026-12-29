@@ -9,6 +9,7 @@ import io
 import tempfile
 import time
 import unittest
+import wave
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -79,6 +80,16 @@ class Uploading(AttachmentCase):
         shown = self.client.get(f"/attachments/{file['id']}/file")
         self.assertEqual((shown.headers["content-type"], shown.content), ("image/png", png()))
 
+    def test_a_sound_can_be_heard_as_it_was_or_as_it_is_sent(self) -> None:
+        sound = io.BytesIO()
+        with wave.open(sound, "wb") as out:
+            out.setparams((2, 2, 48_000, 0, "NONE", ""))
+            out.writeframes(bytes(48_000 * 4 * 40))
+        url = f"/attachments/{self.upload('a.wav', sound.getvalue())['id']}/file"
+        types = [self.client.get(url + q).headers["content-type"] for q in ("", "?copy=true")]
+        self.assertIn("wav", types[0])
+        self.assertEqual(types[1], "audio/mpeg")
+
     def test_a_file_no_model_takes_says_why(self) -> None:
         file = self.upload("notes.txt", b"hello")
         self.assertEqual(file["state"], "failed")
@@ -109,7 +120,8 @@ class Sending(AttachmentCase):
         frames = self.turn({"text": "look", "files": [{"id": file["id"], "name": "mine.png"}]})
         started = next(f for f in frames if f["type"] == "turn_start")
         self.assertEqual(
-            started["files"], [{"id": file["id"], "kind": "image", "name": "mine.png"}]
+            started["files"],
+            [{"id": file["id"], "kind": "image", "name": "mine.png", "tokens": 1200}],
         )
         (given,) = self.manager.turn_files[0]
         self.assertEqual((given.name, given.kind), ("mine.png", "image"))

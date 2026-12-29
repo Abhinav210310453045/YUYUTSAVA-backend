@@ -3,7 +3,13 @@
 // Handlers receive the session and use its message and playback operations;
 // the list transformations themselves live in messages.js.
 
-import { alreadyShown, errorMessage, stripSelection, userMessage } from './messages'
+import {
+  alreadyShown,
+  errorMessage,
+  stripSelection,
+  userMessage,
+  withFilesOnLast,
+} from './messages'
 import { thoughtEnded, withThought } from './thoughts'
 import { isOver } from './modelTrouble'
 import { chatsChanged, sessionModelsChanged, setThreadVisible } from './presence'
@@ -69,9 +75,11 @@ const HANDLERS = {
     s._set({ busy: true })
     chatsChanged()
     const text = stripSelection(msg.text || '')
-    if (!text) return
-    if (alreadyShown(s.state.messages, text)) return
-    s._setMessages((cur) => [...cur, userMessage(text)])
+    const files = msg.files || []
+    if (!text && !files.length) return
+    s._setMessages((cur) =>
+      alreadyShown(cur, text) ? withFilesOnLast(cur, files) : [...cur, userMessage(text, files)],
+    )
   },
   token(s, msg) {
     s._ensureStreaming()

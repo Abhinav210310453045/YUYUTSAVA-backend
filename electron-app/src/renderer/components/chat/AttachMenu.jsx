@@ -1,13 +1,18 @@
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import { File, Plus } from '@phosphor-icons/react'
 import { Popover, Tile } from '../ui'
 
-// Adding to a message. The chat can only carry text so far, so attaching files
-// says so rather than offering something that would fail. When the backend can
-// take them, `onPick` is the seam and this item stops being disabled.
-export default function AttachMenu({ onPick = null }) {
+const KINDS = 'image/*,audio/*,video/*,application/pdf,.heic,.heif'
+
+// Adding files to a message. `onPick` gets the files chosen.
+export default function AttachMenu({ onPick }) {
   const [open, setOpen] = useState(false)
+  const picker = useRef(null)
   const close = useCallback(() => setOpen(false), [])
+  const picked = (e) => {
+    onPick([...e.target.files])
+    e.target.value = '' // so the same file can be chosen again
+  }
   return (
     <span className="ui-anchor">
       <Tile
@@ -19,12 +24,22 @@ export default function AttachMenu({ onPick = null }) {
       >
         <Plus aria-hidden />
       </Tile>
+      <input ref={picker} type="file" multiple hidden accept={KINDS} onChange={picked} />
       <Popover open={open} onClose={close}>
-        <button type="button" className="ui-opt" disabled={!onPick} onClick={onPick}>
+        <button
+          type="button"
+          className="ui-opt"
+          onClick={() => {
+            close()
+            picker.current.click()
+          }}
+        >
           <File aria-hidden />
-          Attach a file
-          <em>Coming soon</em>
+          Attach files
         </button>
+        <div className="ui-pop__hint">
+          Images, audio, video and PDFs. You can also paste them or drop them on the chat.
+        </div>
       </Popover>
     </span>
   )

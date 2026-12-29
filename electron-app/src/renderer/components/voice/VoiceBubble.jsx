@@ -1,6 +1,7 @@
 import React from 'react'
 import { Pause, Play } from '@phosphor-icons/react'
 import Markdown from '../chat/Markdown'
+import MessageFiles from '../chat/MessageFiles'
 import MessageImages from '../chat/MessageImages'
 import NoticeRow from '../chat/NoticeRow'
 import { Tile } from '../ui'
@@ -19,6 +20,7 @@ export default function VoiceBubble({ m, playing, onReplay, noticeActions, onNot
   return (
     <div className="voice-turn" data-user={isUser} data-error={!!m.error}>
       <div>
+        <MessageFiles files={m.files} />
         {hasAudio && (
           <span className="voice-turn__replay">
             <Tile

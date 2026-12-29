@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { liveActions, unanswered } from '../../conversations/noticeActions'
 import { groupTurns } from '../../conversations/turns'
+import { useAttachments } from '../../hooks/useAttachments'
 import { useConverse } from '../../hooks/useConverse'
 import ModelTroubleCard from '../asks/ModelTroubleCard'
 import { useWaitingAsks } from '../asks/useWaitingAsks'
 import AgentTurn from './AgentTurn'
+import { DropHint } from './AttachmentTiles'
 import { AskAgent } from './askAgent'
 import ChatComposer from './ChatComposer'
 import ChatHeader from './ChatHeader'
@@ -14,14 +16,13 @@ import ContextChips from './ContextChips'
 import NoticeRow from './NoticeRow'
 import { EmptyThread, JumpToLatest, ThreadRow } from './ThreadItems'
 import TaskChip from '../tasks/TaskChip'
+import { useChatTitle } from './useChatTitle'
 import { useComposerCommands } from './useComposerCommands'
 import { useFollowOutput } from './useFollowOutput'
 import { useGlide } from './useGlide'
 import { useStarters } from './useStarters'
 import Working from './Working'
 import './chat.css'
-
-const TITLE_LENGTH = 60
 
 export default function ChatPanel({
   resumeId = null,
@@ -105,10 +106,14 @@ export default function ChatPanel({
   const wasBusyRef = useRef(false)
   const asks = useWaitingAsks(pendingAsks, answerAsk)
 
-  const firstUserText = messages.find((m) => m.role === 'user')?.text
+  const sessionId = hello?.session_id || null
+  const files = useAttachments({ sessionId, usage, messages })
+
+  const first = messages.find((m) => m.role === 'user')
+  useChatTitle(first, active, onTitle)
   // Not `messages.length === 0`: that is also true of a resumed chat whose history
   // hasn't loaded yet, and that must not flash the greeting.
-  const isHome = home && !resumeId && !firstUserText
+  const isHome = home && !resumeId && !first
   const starters = useStarters(isHome && active)
   const { ref: boxRef, glide } = useGlide(isHome && active && connected)
   const { scrollRef, atBottom, onScroll, jumpToLatest } = useFollowOutput([
@@ -144,15 +149,9 @@ export default function ChatPanel({
   }, [hello?.session_id])
 
   useEffect(() => {
-    if (newChatSignal && firstUserText) newSession()
+    if (newChatSignal && first) newSession()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newChatSignal])
-
-  useEffect(() => {
-    if (!active) return
-    const line = (firstUserText || '').split('\n')[0]
-    onTitle?.(line.length > TITLE_LENGTH ? `${line.slice(0, TITLE_LENGTH).trimEnd()}…` : line)
-  }, [active, firstUserText, onTitle])
 
   // A notice's actions, and the same actions typed as the REPL's commands.
   const onNoticeAction = (id) => {
@@ -160,14 +159,15 @@ export default function ChatPanel({
     else if (id === 'new_chat') (onNewChat || newSession)()
   }
 
-  const sendText = (text) => {
+  const sendText = (text, attached = []) => {
     const hasChips = contextChips && contextChips.length > 0
     // Inside the glide: its callback runs on a later frame, so a result read
     // out here would always look like a failed send.
     glide(() => {
       const context = hasChips && buildContext ? buildContext() : undefined
-      if (!send(text, { context })) return // keep draft + chips: the frame never left
+      if (!send(text, { context, files: attached })) return // keep draft + chips: the frame never left
       setDraft('')
+      files.sent(attached)
       jumpToLatest()
       if (hasChips) onChipsConsumed?.()
     })
@@ -176,11 +176,11 @@ export default function ChatPanel({
   const commands = useComposerCommands({
     draft,
     setDraft,
-    sessionId: hello?.session_id || null,
+    sessionId,
     onNotice: onNoticeAction,
     onTasks: onOpenTasks && (() => onOpenTasks(hello?.thread_id)),
   })
-  const onSubmit = () => commands.submit(draft) || sendText(draft)
+  const onSubmit = () => files.blocked || commands.submit(draft) || sendText(draft, files.ready)
   const onKeyDown = (e) => {
     if (commands.onKeyDown(e)) return
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -189,12 +189,8 @@ export default function ChatPanel({
     }
   }
 
-  // Text of the user turn immediately preceding message index i (for feedback
-  // snapshot + regenerate).
-  const precedingUserText = (i) => {
-    for (let j = i - 1; j >= 0; j--) if (messages[j].role === 'user') return messages[j].text
-    return ''
-  }
+  // The user turn that message index i answers (for feedback snapshot + regenerate).
+  const asked = (i) => messages.slice(0, i).findLast((m) => m.role === 'user')
 
   const lastItem = items[items.length - 1]
   const waiting = pendingAsks.length
@@ -206,7 +202,8 @@ export default function ChatPanel({
   const showWorking = busy && lastItem?.kind !== 'turn'
 
   return (
-    <div className={`chat${isHome ? ' chat--home' : ''}`}>
+    <div className={`chat${isHome ? ' chat--home' : ''}`} {...files.dropProps}>
+      <DropHint show={files.dragging} />
       {!home && (
         <ChatHeader
           connected={connected}
@@ -228,10 +225,14 @@ export default function ChatPanel({
                   live={busy && item === lastItem}
                   waiting={waiting}
                   onOpenTasks={onOpenTasks && (() => onOpenTasks(hello?.thread_id))}
-                  userText={precedingUserText(item.first)}
-                  sessionId={hello?.session_id || null}
+                  userText={asked(item.first)?.text || ''}
+                  sessionId={sessionId}
                   feedback={item.reply ? fb[item.reply.id] : undefined}
-                  onRegenerate={busy ? null : () => send(precedingUserText(item.first))}
+                  onRegenerate={
+                    busy
+                      ? null
+                      : () => send(asked(item.first)?.text, { files: asked(item.first)?.files })
+                  }
                   onFeedback={(rating) => setFb((p) => ({ ...p, [item.reply.id]: rating }))}
                   playingId={playingId}
                   paused={paused}
@@ -260,7 +261,8 @@ export default function ChatPanel({
       <ContextChips chips={contextChips} onRemoveChip={onRemoveChip} onClearChips={onClearChips} />
       <ChatComposer
         ref={boxRef}
-        sessionId={hello?.session_id || null}
+        sessionId={sessionId}
+        files={files}
         usage={isHome ? null : usage}
         taskChip={
           <>
@@ -281,7 +283,7 @@ export default function ChatPanel({
         onKeyDown={onKeyDown}
         onSubmit={onSubmit}
         busy={busy}
-        placeholder={placeholder || (firstUserText ? 'Ask a follow-up' : 'Ask anything')}
+        placeholder={placeholder || (first ? 'Ask a follow-up' : 'Ask anything')}
         queued={queued}
         sendNow={sendNow}
         discardQueued={discardQueued}

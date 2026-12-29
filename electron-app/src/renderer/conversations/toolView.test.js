@@ -107,6 +107,8 @@ describe('toolTarget', () => {
   it('keeps the end of a long path, where its name is', () => {
     expect(toolTarget('tr_read_file', { path: '/a/b/c/d/notes/plan.md' })).toBe('…/d/notes/plan.md')
     expect(toolTarget('tr_read_file', { path: 'notes/plan.md' })).toBe('notes/plan.md')
+    const kept = '/home/me/blobs/attachments/0f7a4e8f/original-my clip.mp4'
+    expect(toolTarget('tr_view_file', { path: kept })).toBe('my clip.mp4')
     expect(toolTarget('tr_read_file', { path: 'C:\\x\\y\\z\\plan.md' })).toBe('…/y/z/plan.md')
     expect(toolTarget('tr_glob', { pattern: '*.md', path: '/a/b/c/d' })).toBe('*.md in …/b/c/d')
   })

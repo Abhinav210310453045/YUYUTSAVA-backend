@@ -12,7 +12,13 @@ export const stripSelection = (t) => (t || '').replace(SELECTION_RE, '')
 
 // ---- rows -------------------------------------------------------------
 
-export const userMessage = (text) => ({ id: nextId(), role: 'user', text, events: [] })
+export const userMessage = (text, files = []) => ({
+  id: nextId(),
+  role: 'user',
+  text,
+  files,
+  events: [],
+})
 
 export const errorMessage = (text) => ({
   id: nextId(),
@@ -69,15 +75,16 @@ export function lastAssistantId(messages) {
 // raced ahead of the replay. "On screen" = the newest user bubble says the same
 // and nothing has answered it yet.
 export function alreadyShown(messages, text) {
-  let lastUser = -1
-  for (let i = messages.length - 1; i >= 0; i--) {
-    if (messages[i].role === 'user') {
-      lastUser = i
-      break
-    }
-  }
+  const lastUser = messages.findLastIndex((m) => m.role === 'user')
   if (lastUser < 0 || messages[lastUser].text !== text) return false
   return !messages.slice(lastUser + 1).some((m) => m.role === 'assistant' && !m.streaming)
+}
+
+// The newest user bubble with the files its turn started with: what was said aloud is on
+// screen before the files that went with it are known.
+export function withFilesOnLast(messages, files) {
+  const last = messages.findLast((m) => m.role === 'user')
+  return files.length ? patchMessage(messages, last.id, (m) => ({ ...m, files })) : messages
 }
 
 // A resumed thread's past turns, from the history endpoint. Voice turns carry
@@ -89,6 +96,7 @@ export function fromHistory(history, base) {
     // The verbatim transcript stores the server-composed selection block ahead
     // of what the user typed — strip it so resumed threads match the live view.
     text: m.role === 'user' ? stripSelection(m.text) : m.text || '',
+    files: m.files || [],
     // When it was said, to tell what a replay will rebuild.
     ts: m.ts,
     // The steps of the turn, in the same shape the live frames leave them.

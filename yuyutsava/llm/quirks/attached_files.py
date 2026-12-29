@@ -85,7 +85,8 @@ class FilePointer:
 
 def described(pointer: FilePointer) -> dict[str, Any]:
     """What a screen needs to show a file: the app asks for its bytes by id."""
-    return {"id": pointer.id, "kind": pointer.kind, "name": pointer.name}
+    shown = ("id", "kind", "name", "tokens")
+    return {name: getattr(pointer, name) for name in shown}
 
 
 _FIELDS = frozenset(f.name for f in fields(FilePointer))

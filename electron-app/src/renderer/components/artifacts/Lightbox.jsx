@@ -6,7 +6,8 @@ import VisualActions from './VisualActions'
 // Full-screen zoom overlay for a rendered visual. Shared by the Artifacts
 // gallery and inline chat/voice image cards. Click anywhere or press Esc to
 // close. `v` is a visual record ({ visual_id, url, title, kind, mime }); null =
-// hidden. A floating Copy/Download/Delete toolbar sits over the image.
+// hidden. A floating Copy/Download/Delete toolbar sits over the image. A picture the
+// user attached is only { src, title }, and has no toolbar.
 export default function Lightbox({ v, onClose, onDeleted }) {
   useEffect(() => {
     if (!v) return
@@ -47,19 +48,21 @@ export default function Lightbox({ v, onClose, onDeleted }) {
           cursor: 'default',
         }}
       >
-        <div className="lightbox__acts">
-          <VisualActions
-            visual={v}
-            onDeleted={(id) => {
-              onDeleted?.(id)
-              onClose?.()
-            }}
-          />
-        </div>
+        {v.visual_id && (
+          <div className="lightbox__acts">
+            <VisualActions
+              visual={v}
+              onDeleted={(id) => {
+                onDeleted?.(id)
+                onClose?.()
+              }}
+            />
+          </div>
+        )}
         <Picture
           className="lightbox__picture"
           record={v}
-          src={visualUrl(v.url)}
+          src={v.src || visualUrl(v.url)}
           title={v.title || v.kind}
           style={{
             maxWidth: '100%',

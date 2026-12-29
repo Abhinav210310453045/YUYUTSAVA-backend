@@ -76,6 +76,9 @@ const PATH_PARTS = 3
 // whole path is in IN.
 function shortPath(path) {
   const parts = path.split(/[\\/]/).filter(Boolean)
+  // Where a file the user attached is kept says nothing to them. Its name does.
+  const attached = parts.at(-3) === 'attachments' && /^original-(.+)$/.exec(parts.at(-1))
+  if (attached) return attached[1]
   return parts.length > PATH_PARTS ? `…/${parts.slice(-PATH_PARTS).join('/')}` : path
 }
 

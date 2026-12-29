@@ -47,6 +47,9 @@ _USED_BY = "used-by"
 #: Uploads still arriving. The dot keeps it apart from the fingerprints.
 _INCOMING = ".incoming"
 
+#: The largest file taken. Bigger ones would fill the disk before they could be shrunk.
+MAX_ATTACHMENT_BYTES = 2 * 1024**3
+
 #: How long a file nobody sent is kept, and one the agent opened.
 UNSENT_TTL_SEC = 24 * 3600
 LOOKED_AT_TTL_SEC = 7 * 24 * 3600

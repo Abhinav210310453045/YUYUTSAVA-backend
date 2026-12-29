@@ -22,9 +22,11 @@ import threading
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 import yuyutsava.daemon.web.routers.converse as converse_router
 from test.support.converse import FakeConversationManager
+from yuyutsava.attachments.store import attachment_store
 from yuyutsava.daemon.web.app import create_app
 from yuyutsava.daemon.web.app_deps import AppDeps
 from yuyutsava.daemon.web.services.stream_service import WebHub
@@ -145,6 +147,27 @@ def test_a_spoken_utterance_runs_a_turn_and_is_spoken_back(app):
     chunk = next(f for f in frames if f["type"] == "audio_chunk")
     assert chunk["sample_rate"] == 22050
     assert base64.b64decode(chunk["pcm"])
+
+
+def test_files_go_with_the_next_thing_said_and_only_that(app, tmp_path, monkeypatch):
+    monkeypatch.setenv("YUYUTSAVA_BLOBS_DIR", str(tmp_path))
+    # The mic is otherwise deaf for a moment after a spoken reply.
+    monkeypatch.setattr(converse_router, "_POST_SPEAK_GRACE_SEC", 0)
+    picture = tmp_path / "a.png"
+    Image.new("RGB", (8, 8)).save(picture)
+    client = TestClient(app)
+    file = client.post("/attachments", files={"file": ("a.png", picture.read_bytes())}).json()
+    attachment_store().prepare(file["id"])
+    with client.websocket_connect("/ws/converse?origin=voice") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "files", "files": [{"id": file["id"], "name": "a.png"}]})
+        told = []
+        for _ in range(2):
+            ws.send_json(_audio("END"))
+            frames = _collect_until(ws, "turn_end")
+            started = next(f for f in frames if f["type"] == "turn_start")
+            told.append([f["name"] for f in started.get("files") or []])
+    assert told == [["a.png"], []]
 
 
 def test_an_empty_transcript_releases_the_ui_without_a_turn(app):

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { liveActions, unanswered } from '../../conversations/noticeActions'
 import { voiceRows } from '../../conversations/turns'
+import { useAttachments } from '../../hooks/useAttachments'
 import { useConverse } from '../../hooks/useConverse'
 import { useSettings } from '../../hooks/useSettings'
 import WakeWordOnboarding from './WakeWordOnboarding'
@@ -16,6 +17,7 @@ import { useFollowOutput } from '../chat/useFollowOutput'
 import FloatingMic from './FloatingMic'
 import NoticeRow from '../chat/NoticeRow'
 import VoiceBubble from './VoiceBubble'
+import VoiceFiles from './VoiceFiles'
 import { Tile } from '../ui'
 import { EmptyVoiceThread, VoiceHeader, VoiceModeNotice, WakeWordNote } from './VoiceChrome'
 import './voice.css'
@@ -53,7 +55,10 @@ export default function VoicePanel({
     newSession,
     retry,
     getMicAnalyser,
+    connected,
+    holdFiles,
   } = useConverse({ origin: 'voice', resumeId, active })
+  const files = useAttachments({ sessionId: hello?.session_id || null, usage, messages })
   const { settings, loading: settingsLoading, save } = useSettings()
   const rows = useMemo(() => voiceRows(messages), [messages])
   const [hiddenAsks, setHiddenAsks] = useState(() => new Set())
@@ -140,6 +145,7 @@ export default function VoicePanel({
         underneath the context panel. */}
       <div
         ref={panelRef}
+        {...files.dropProps}
         style={{
           flex: 1,
           display: 'flex',
@@ -216,6 +222,8 @@ export default function VoicePanel({
             {!atBottom && <JumpToLatest onClick={jumpToLatest} />}
           </div>
         </div>
+
+        <VoiceFiles {...{ files, active, connected, messages, holdFiles }} />
 
         {/* draggable floating mic — lives over the thread, movable anywhere so it
           never blocks a chart/answer */}

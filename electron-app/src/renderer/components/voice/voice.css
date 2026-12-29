@@ -256,3 +256,20 @@
   gap: 6px;
   margin-top: 4px;
 }
+
+/* Files for the next thing said, under the conversation. */
+.voice-files {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 10px 20px 14px;
+}
+.voice-files > div:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.voice-files p {
+  color: var(--text-3);
+  font-size: 0.86em;
+}

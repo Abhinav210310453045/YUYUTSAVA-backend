@@ -16,15 +16,13 @@ from typing import Any
 from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 
-from yuyutsava.attachments.store import Attachment, attachment_store
+from yuyutsava.attachments.store import MAX_ATTACHMENT_BYTES, Attachment, attachment_store
 from yuyutsava.daemon.web.uploads import save_upload, size_label
 from yuyutsava.llm.media import IMAGE
 
 logger = logging.getLogger("yuyutsava.daemon.web.routers.attachments")
 
 router = APIRouter(tags=["attachments"])
-
-MAX_ATTACHMENT_BYTES = 2 * 1024**3
 
 #: Files made to fit at once. Each is a process of its own that can fill a core.
 _AT_ONCE = 3
@@ -102,11 +100,11 @@ async def attachment(attachment_id: str) -> dict[str, Any]:
 async def attachment_file(
     attachment_id: str,
     download: bool = Query(False, description="The original, as a download"),
+    copy: bool = Query(False, description="The copy a model is sent, which any window can play"),
 ) -> FileResponse:
     """The file to show. For a picture that is the copy sent, which any window can draw."""
     file = await _found(attachment_id)
-    shown = file.kind == IMAGE and not download
-    path = file.sent if shown else file.path
+    path = file.sent if (copy or file.kind == IMAGE) and not download else file.path
     if file.state != "ready" or not os.path.exists(path):
         raise HTTPException(status_code=404, detail="This file is gone.")
     mime = file.mime if path == file.sent else mimetypes.guess_type(path)[0]
