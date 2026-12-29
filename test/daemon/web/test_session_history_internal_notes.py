@@ -14,8 +14,8 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from yuyutsava.conversation.repair import internal_kwargs
 from yuyutsava.daemon.web.routers import sessions as router
+from yuyutsava.text import internal_kwargs
 
 
 def _row(seq: int, type_: str, content: str, *, internal: str | None = None) -> SimpleNamespace:

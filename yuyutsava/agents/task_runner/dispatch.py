@@ -9,6 +9,7 @@ or on the host).
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 from yuyutsava.agents.task_runner import executor as _exec
@@ -84,7 +85,17 @@ async def run_operation(
 
 
 async def _read(path: Path, ctx: dict) -> ReadResult:
-    """A window of the file, with a notice when more remains."""
+    """A window of the file, with a notice when more remains.
+
+    ``view`` asks only whether the file may be opened and is there: ``tr_view_file``
+    hands its bytes to the model itself.
+    """
+    if ctx.get("view"):
+        if not await asyncio.to_thread(path.is_file):
+            raise FileNotFoundError(f"no file at {path}")
+        return ReadResult(content="")
+    if await _exec.is_media(path):
+        raise ValueError(f"{path.name} is not text. Open it with tr_view_file.")
     offset = int(ctx.get("offset", 0))
     limit = ctx.get("limit")
     limit = int(limit) if limit is not None else None

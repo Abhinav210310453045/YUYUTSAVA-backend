@@ -25,6 +25,7 @@ from fastapi import WebSocket
 from starlette.websockets import WebSocketDisconnect
 
 from yuyutsava.aio.tasks import cancel_and_reap, reap
+from yuyutsava.daemon.web.services.converse_files import FileGone, files_named, files_sent
 from yuyutsava.llm.desk import Answer, Do, State, model_desk
 from yuyutsava.ports.channels import AskPrompt, DecisionConflictError
 from yuyutsava.voice.sentence import SentenceChunker
@@ -362,6 +363,7 @@ class SpokenReply:
             async with plumbing.meter_frames(self._run):
                 await plumbing.convo.run_turn(
                     self._run.text,
+                    files=self._run.files,
                     on_event=_on_event,
                     ask_handler=plumbing.ask_handler(self._run),
                     run_name=f"{plumbing.origin}-voice",
@@ -687,6 +689,7 @@ class FrameDeps:
     origin: str
     decisions: Any | None
     start_turn: Callable[..., bool]
+    hold_files: Callable[[dict[str, str]], None]
     reject_busy: Callable[[], Awaitable[None]]
     ensure_voice: Callable[[], Any]
     voice_of: Callable[[], Any]
@@ -727,6 +730,7 @@ class ConverseFrames:
             "model_choice": self._on_model_choice,
             "interrupt": self._on_interrupt,
             "user_text": self._on_user_text,
+            "files": self._on_files,
             "retry": self._on_retry,
             "audio": self._on_audio,
             "audio_end": self._on_audio_end,
@@ -761,7 +765,13 @@ class ConverseFrames:
 
     async def _on_user_text(self, msg: dict[str, Any]) -> None:
         text = (msg.get("text") or "").strip()
-        if not text:
+        try:
+            files = await files_sent(self._d.thread_id, files_named(msg))
+        except FileGone as exc:
+            await self._d.send({"type": "error", "message": str(exc)})
+            await self._d.send({"type": "turn_end", "status": "error"})
+            return
+        if not text and not files:
             return
         # Board-UI selection context (objective/note reference ids) rides a
         # structured field and is composed here — the sentinel wrapper is
@@ -770,8 +780,12 @@ class ConverseFrames:
         context = (msg.get("context") or "").strip()
         if context:
             text = f"<selection-context>\n{context}\n</selection-context>\n\n{text}"
-        if not self._d.start_turn(text, spoken=False):
+        if not self._d.start_turn(text, spoken=False, files=files):
             await self._d.reject_busy()
+
+    async def _on_files(self, msg: dict[str, Any]) -> None:
+        """The files that go with the next thing said aloud, in place of any before."""
+        self._d.hold_files(files_named(msg))
 
     async def _on_retry(self, msg: dict[str, Any]) -> None:
         """A notice's Retry: the model runs again on the history, nothing is sent."""

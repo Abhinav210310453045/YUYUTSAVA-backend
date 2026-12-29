@@ -96,7 +96,7 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, RemoveMessage, ToolMessage
 
-from yuyutsava.text import flatten_content
+from yuyutsava.text import flatten_content, internal_kwargs
 
 logger = logging.getLogger("yuyutsava.conversation.repair")
 
@@ -112,26 +112,6 @@ class Cause(str, Enum):
     INTERRUPTED_BY_USER = "interrupted_by_user"
     SESSION_ENDED = "session_ended"
     EMPTY_REPLY = "empty_reply"
-
-
-#: The ``additional_kwargs`` key on every message the repair or the empty-turn
-#: retry writes: ``{"yuyutsava": {"internal": <why>}}``.
-INTERNAL_MARK = "yuyutsava"
-
-
-def internal_kwargs(why: str) -> dict[str, dict[str, str]]:
-    """``additional_kwargs`` marking a message as a note to the model, not a reply."""
-    return {INTERNAL_MARK: {"internal": why}}
-
-
-def is_internal(additional_kwargs: Any) -> bool:
-    """Whether a message with these ``additional_kwargs`` is an internal note.
-
-    Takes the kwargs rather than a message so the history views can ask it of a
-    serialised transcript row as easily as of a live message.
-    """
-    mark = additional_kwargs.get(INTERNAL_MARK) if isinstance(additional_kwargs, dict) else None
-    return isinstance(mark, dict) and bool(mark.get("internal"))
 
 
 #: What a tool call that never completed is told to report.
@@ -426,12 +406,9 @@ async def repair_orphan_tool_calls(
 
 __all__ = [
     "CANCELLED_TOOL_MARKER",
-    "INTERNAL_MARK",
     "Cause",
     "Findings",
     "diagnose",
-    "internal_kwargs",
-    "is_internal",
     "needs_repair",
     "repair_orphan_tool_calls",
     "rewrite",

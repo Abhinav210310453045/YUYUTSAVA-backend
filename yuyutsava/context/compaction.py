@@ -59,6 +59,7 @@ from yuyutsava.context.summary_store import ThreadSummaryStore
 from yuyutsava.context.tokens import without_thinking
 from yuyutsava.llm.failures import readable_failure
 from yuyutsava.llm.overflow import is_context_overflow
+from yuyutsava.llm.quirks.attached_files import file_tokens, file_tokens_released
 from yuyutsava.llm.quirks.retrying import QUICK, patience
 from yuyutsava.run_context import thread_id_from_runtime
 from yuyutsava.text import thinking_count
@@ -210,7 +211,9 @@ class YuyutsavaCompactionMiddleware(SummarizationMiddleware):
             trim_tokens_to_summarize=settings.summarizer_input_tokens,
         )
         count = self.token_counter
-        self.token_counter = lambda messages: count(without_thinking(messages))
+        self.token_counter = lambda messages: (
+            count(without_thinking(messages)) + file_tokens(messages)
+        )
         self._settings = settings
         self._summary_store = sinks.store
         self._memory = sinks.memory
@@ -465,9 +468,11 @@ class YuyutsavaCompactionMiddleware(SummarizationMiddleware):
         """
         active = self._active(thread_id) if self._active is not None else None
         threshold = self._settings.trigger_for(getattr(active, "context_window", None))
-        # A reported total includes the reply's thinking, which never joins the context.
+        # A reported total includes the reply's thinking, which never joins the context,
+        # and files that only went with the turn before.
+        gone = thinking_reported(messages) + file_tokens_released(messages)
         return total_tokens >= threshold or self._should_summarize_based_on_reported_tokens(
-            messages, threshold + thinking_reported(messages)
+            messages, threshold + gone
         )
 
     def _with_readback(self, summary: str) -> str:

@@ -30,6 +30,8 @@ import contextlib
 import dataclasses
 import logging
 import time
+import uuid
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
@@ -49,6 +51,7 @@ from yuyutsava.core.engine import AgentBundle
 from yuyutsava.core.streaming import StreamEvent, astream_agent_iter
 from yuyutsava.llm.desk import model_desk
 from yuyutsava.llm.failures import ModelGaveUp
+from yuyutsava.llm.quirks.attached_files import FilePointer, message_with_files
 from yuyutsava.storage.models import Session
 from yuyutsava.storage.sessions import SessionStore
 
@@ -193,6 +196,7 @@ class ConversationService:
         self,
         text: str,
         *,
+        files: Sequence[FilePointer] = (),
         on_event: EventSink,
         ask_handler: AskHandler | None = None,
         run_name: str = "conversation",
@@ -209,6 +213,10 @@ class ConversationService:
         (the terminating ``final`` event included, so renderers can close their
         stream). A session is named and previewed when its turn starts; its message
         counter is coalesced and flushed when the turn ends.
+
+        ``files`` are what the user gave with *text*, from
+        :class:`~yuyutsava.attachments.store.AttachmentStore`. The message keeps
+        pointers to them, never their bytes.
 
         ``resume_value`` answers an interrupt this conversation was parked on
         when a *previous* daemon process died: no new user message is sent, the
@@ -228,7 +236,7 @@ class ConversationService:
         # listed from its first message, not from the end of its first answer, or
         # one left running can't be found again.
         if self._ticker is not None and resume_value is None and not retry:
-            await self._introduce(text)
+            await self._introduce(text or ", ".join(file.name for file in files))
         bundle = await self._ensure_bundle()
         # Tools that arrived since the last turn — an MCP server that came up
         # after the chat opened — join now, between turns: one turn, one graph.
@@ -287,11 +295,15 @@ class ConversationService:
                     await result
             return final_text, step_count
 
+        said: str | BaseMessage = text
+        if files:
+            said = message_with_files(text, files, id=str(uuid.uuid4()))
+
         async def _answered() -> tuple[str, int]:
             if retry:
                 # The empty-turn ladder included; the preview keeps the user's message.
                 return await retry_last_turn(bundle.agent, self.thread_id, on_event, _drive)
-            final, steps = await _drive(text, resume_value)
+            final, steps = await _drive(said, resume_value)
             if not final:
                 final, extra = await recover_empty_turn(
                     bundle.agent, self.thread_id, on_event, _drive

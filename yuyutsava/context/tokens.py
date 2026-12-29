@@ -27,6 +27,8 @@ from typing import Any
 from langchain_core.messages import AIMessage
 from langchain_core.messages.utils import count_tokens_approximately
 
+from yuyutsava.llm.quirks.attached_files import file_tokens
+
 logger = logging.getLogger("yuyutsava.context.tokens")
 
 #: langchain's default. One token ≈ 4 characters of common English text.
@@ -84,6 +86,7 @@ def approx_tokens(messages: Any, *, model: Any | None = None) -> int:
                 chars_per_token=chars_per_token_for(model),
                 use_usage_metadata_scaling=True,
             )
+            + file_tokens(messages or ())
         )
     except Exception:  # noqa: BLE001 — estimation must never fail a caller
         logger.debug("token estimate failed; reporting 0", exc_info=True)

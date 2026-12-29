@@ -158,6 +158,14 @@ class Reading(_Api):
         refused = {**nothing, "refused": True, "note": "can't be used, tried just now"}
         self.assertEqual(await flash(), refused)
 
+    async def test_which_files_a_model_takes(self) -> None:
+        answer = (await self.client.get("/models/files?reference=flash")).json()
+        self.assertEqual(answer["accepts"], ["image", "pdf", "audio", "video"])
+        self.assertEqual((answer["images"], answer["total_bytes"]), (20, 40_000_000))
+        self.assertEqual((await self.client.get("/models/files")).json(), answer)
+        gone = await self.client.get("/models/files?reference=nope")
+        self.assertEqual(gone.status_code, 404)
+
     async def test_the_catalog_has_every_provider_type_and_its_logins(self) -> None:
         catalog = (await self.client.get("/v1/models/catalog")).json()
         vertex = next(f for f in catalog if f["type"] == "vertex")

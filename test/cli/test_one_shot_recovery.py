@@ -20,8 +20,8 @@ from unittest import mock
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from yuyutsava.cli import session_run
-from yuyutsava.conversation.repair import is_internal
 from yuyutsava.storage.sessions import SqliteSessionStore
+from yuyutsava.text import is_internal
 
 
 class _Agent:

@@ -38,6 +38,7 @@ from yuyutsava.async_subagents.launch_index import LaunchIndex
 from yuyutsava.async_subagents.mirror import AsyncTaskMirror, MirroredTask
 from yuyutsava.async_subagents.session_origin import SessionOriginMap
 from yuyutsava.async_subagents.watcher import AsyncTaskHealthWatcher
+from yuyutsava.attachments.store import attachment_store
 from yuyutsava.channels.config import ChannelsConfig
 from yuyutsava.channels.plugin import InboundSink
 from yuyutsava.channels.registry import ChannelPluginRegistry
@@ -642,6 +643,7 @@ async def build_retention(
         # degraded (the SQLite buffer's card list is partial).
         todo_exchange=board,
         storage_health=storage_health,
+        attachments=attachment_store(),
     )
 
     return RetentionSubsystem(
@@ -875,7 +877,7 @@ async def build_models() -> ModelsSubsystem:
     watcher = ConfigWatcher(source)
     await asyncio.to_thread(watcher.start)  # reads the files: off the loop
     models = TaskModels(source)
-    models.learn_thinking()
+    models.learn_about_models()
     logger.info("  models    : from %s", models.origin)
     leftovers = await asyncio.to_thread(leftovers_on_disk, models_config_path(), secrets_path())
     if leftovers:

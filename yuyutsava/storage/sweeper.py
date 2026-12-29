@@ -127,6 +127,7 @@ class SweepReport:
     event_rows_deleted: int = 0
     artifact_rows_deleted: int = 0
     todo_orphan_dirs_deleted: int = 0
+    attachments_deleted: int = 0
 
     @property
     def total(self) -> int:
@@ -137,6 +138,7 @@ class SweepReport:
             + self.event_rows_deleted
             + self.artifact_rows_deleted
             + self.todo_orphan_dirs_deleted
+            + self.attachments_deleted
         )
 
 
@@ -177,6 +179,7 @@ class UnifiedSweeper:
         artifact_store: object | None = None,  # context.artifacts.ArtifactStore
         todo_exchange: object | None = None,  # todoboard.exchange.TodoExchange
         storage_health: object | None = None,  # storage.routing.health.StorageHealth
+        attachments: object | None = None,  # attachments.store.AttachmentStore
     ) -> None:
         self._store = store
         self._saver = checkpoint_saver
@@ -185,6 +188,7 @@ class UnifiedSweeper:
         self._artifact_store = artifact_store
         self._todo_exchange = todo_exchange
         self._storage_health = storage_health
+        self._attachments = attachments
 
         # Make sure every registered blob directory exists so the first sweep
         # doesn't log a FileNotFoundError on a fresh install.
@@ -224,12 +228,14 @@ class UnifiedSweeper:
                 # Log every tick so daemon health is visible; counters are 0
                 # when there's nothing to delete.
                 logger.info(
-                    "sweeper: checkpoints=%d blob_files=%d blob_rows=%d event_rows=%d todo_orphans=%d",
+                    "sweeper: checkpoints=%d blob_files=%d blob_rows=%d event_rows=%d todo_orphans=%d "
+                    "attachments=%d",
                     report.checkpoints_deleted,
                     report.blob_files_deleted,
                     report.blob_rows_deleted,
                     report.event_rows_deleted,
                     report.todo_orphan_dirs_deleted,
+                    report.attachments_deleted,
                 )
             except Exception:
                 logger.exception("sweeper: tick failed")
@@ -241,6 +247,7 @@ class UnifiedSweeper:
         event_rows_deleted = await self._sweep_events()
         artifact_rows_deleted = await self._sweep_artifacts()
         todo_orphan_dirs_deleted = await self._sweep_todo_orphans()
+        attachments_deleted = await self._sweep_attachments()
         return SweepReport(
             checkpoints_deleted=checkpoints_deleted,
             blob_files_deleted=blob_files_deleted,
@@ -248,6 +255,7 @@ class UnifiedSweeper:
             event_rows_deleted=event_rows_deleted,
             artifact_rows_deleted=artifact_rows_deleted,
             todo_orphan_dirs_deleted=todo_orphan_dirs_deleted,
+            attachments_deleted=attachments_deleted,
         )
 
     # ------------------------------------------------------------------
@@ -378,6 +386,16 @@ class UnifiedSweeper:
             return await self._artifact_store.delete_older_than(cutoff)  # type: ignore[attr-defined]
         except Exception:
             logger.exception("sweeper: artifact sweep failed")
+            return 0
+
+    async def _sweep_attachments(self) -> int:
+        """Delete attached files nobody sent, and copies of what an agent looked at."""
+        if self._attachments is None:
+            return 0
+        try:
+            return await asyncio.to_thread(self._attachments.sweep)  # type: ignore[attr-defined]
+        except OSError:
+            logger.exception("sweeper: attachment sweep failed")
             return 0
 
     async def _sweep_events(self) -> int:

@@ -31,13 +31,12 @@ from yuyutsava.conversation.repair import (
     OUT_OF_ROOM,
     Cause,
     diagnose,
-    internal_kwargs,
-    is_internal,
     repair_orphan_tool_calls,
     stop_reason_of,
 )
 from yuyutsava.core.streaming import StreamEvent
 from yuyutsava.llm.failures import ModelGaveUp
+from yuyutsava.text import internal_kwargs, is_internal
 
 logger = logging.getLogger("yuyutsava.conversation.recovery")
 

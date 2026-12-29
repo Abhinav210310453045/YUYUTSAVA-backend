@@ -31,9 +31,9 @@ from yuyutsava.conversation.recovery import (
     recover_empty_turn,
     retry_last_turn,
 )
-from yuyutsava.conversation.repair import is_internal
 from yuyutsava.conversation.service import ConversationService
 from yuyutsava.core.streaming import astream_agent_iter
+from yuyutsava.text import is_internal
 
 #: A scripted reply with this text raises instead: a provider failing mid-turn.
 _BUSY = "(provider busy)"

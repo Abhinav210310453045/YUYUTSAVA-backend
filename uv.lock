@@ -5165,6 +5165,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },
+    { name = "av" },
     { name = "deepagents" },
     { name = "exa-py" },
     { name = "fastapi" },
@@ -5181,6 +5182,7 @@ dependencies = [
     { name = "langgraph-sdk" },
     { name = "mcp", extra = ["cli"] },
     { name = "packaging" },
+    { name = "pillow" },
     { name = "portalocker" },
     { name = "prompt-toolkit" },
     { name = "psutil" },
@@ -5247,7 +5249,6 @@ vision = [
 visuals = [
     { name = "matplotlib" },
     { name = "pandas" },
-    { name = "pillow" },
     { name = "pygments" },
     { name = "seaborn" },
 ]
@@ -5267,6 +5268,7 @@ voice = [
 [package.metadata]
 requires-dist = [
     { name = "aiosqlite", specifier = ">=0.20.0" },
+    { name = "av", specifier = ">=14,<18" },
     { name = "comtypes", marker = "sys_platform == 'win32' and extra == 'voice'", specifier = ">=1.2.0" },
     { name = "deepagents", specifier = ">=0.6.3,<0.7" },
     { name = "exa-py", specifier = ">=1.1.0,<3" },
@@ -5306,7 +5308,7 @@ requires-dist = [
     { name = "packaging", specifier = ">=24" },
     { name = "pandas", marker = "extra == 'visuals'", specifier = ">=2.0.0" },
     { name = "pgvector", marker = "extra == 'memory'", specifier = ">=0.3.0" },
-    { name = "pillow", marker = "extra == 'visuals'", specifier = ">=10.0.0" },
+    { name = "pillow", specifier = ">=11" },
     { name = "portalocker", specifier = ">=2.10" },
     { name = "prompt-toolkit", specifier = ">=3.0" },
     { name = "psutil", specifier = ">=5.9" },

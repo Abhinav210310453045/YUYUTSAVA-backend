@@ -25,17 +25,17 @@ from fastapi.responses import FileResponse
 from langchain_core.messages import ToolMessage
 
 from yuyutsava.artifacts.events import ARTIFACT_EVENT
-from yuyutsava.conversation.repair import is_internal
 from yuyutsava.core.app_context import AppContext
 from yuyutsava.core.purge import purge_session
 from yuyutsava.core.tool_result import is_tool_error, tool_preview
 from yuyutsava.daemon.web.deps import get_feedback_store, get_session_store, get_visual_store
 from yuyutsava.daemon.web.schemas.session import SessionOut, SessionPatch
+from yuyutsava.llm.quirks.attached_files import described, pointers_in, text_without_lines
 from yuyutsava.ports.tool_events import ToolEventRegistry
 from yuyutsava.storage.sessions import (
     SessionNotFound,
 )
-from yuyutsava.text import thinking_count, thinking_text
+from yuyutsava.text import is_internal, thinking_count, thinking_text
 from yuyutsava.visuals.events import IMAGE_EVENT
 
 logger = logging.getLogger("yuyutsava.daemon.web.routers.sessions")
@@ -246,17 +246,20 @@ def _transcript_history(rows: list, *, tools: bool = False) -> list[dict]:
             continue  # skip system messages — not chat bubbles
         if is_internal(data.get("additional_kwargs")):
             continue  # a repair note or retry nudge: said to the model, not by or to the user
-        text = _extract_text(data.get("content", ""))
+        files = pointers_in(data.get("additional_kwargs"))
+        text = text_without_lines(_extract_text(data.get("content", "")), files)
         if m.type == "human" and pending:
             _flush(m.seq, m.created_ts)
         steps = (
             [*_thinking_events(data), *_tool_call_events(data)] if tools and m.type == "ai" else []
         )
-        if not text.strip() and not steps:
+        if not text.strip() and not steps and not files:
             continue  # tool-call-only ai turns carry no prose
         row = _bubble("user" if m.type == "human" else "assistant", text, m.seq, m.created_ts)
         if steps:
             row["events"] = steps
+        if files:
+            row["files"] = [described(pointer) for pointer in files]
         if m.type == "ai" and pending:
             row.update(pending)
             pending.clear()

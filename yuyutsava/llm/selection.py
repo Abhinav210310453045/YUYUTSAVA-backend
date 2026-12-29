@@ -34,6 +34,7 @@ from yuyutsava.llm.config.schema import ModelsConfig
 from yuyutsava.llm.config.watch import ConfigSource, ConfigState
 from yuyutsava.llm.factory import model_handle
 from yuyutsava.llm.handle import ModelHandle
+from yuyutsava.llm.media import accepts, learn_media
 from yuyutsava.llm.providers.registry import provider_for
 from yuyutsava.llm.settings import llm_settings_from_env
 from yuyutsava.llm.target import ModelTarget, ProviderAccess, access_for, served_as, target_for
@@ -44,7 +45,7 @@ if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
 
 #: Provider types that say what thinking their models take.
-_SAY_WHAT_THEY_THINK = frozenset({"openrouter", "ollama"})
+_DESCRIBE_THEIR_MODELS = frozenset({"openrouter", "ollama"})
 
 logger = logging.getLogger(__name__)
 
@@ -194,6 +195,11 @@ class TaskModels:
             return model_handle(target).context_window
         return self.pooled(target, temperature=_WINDOW_TEMPERATURE).context_window
 
+    def media(self, target: ModelTarget) -> frozenset[str]:
+        """The kinds of file *target*'s model takes. Needs a running loop."""
+        built = self.pooled(target, temperature=_WINDOW_TEMPERATURE).model
+        return accepts(target, getattr(built, "profile", None))
+
     def pooled(
         self,
         target: ModelTarget,
@@ -233,26 +239,31 @@ class TaskModels:
         """A new model for *task*, for code that builds before any loop runs it."""
         return model_handle(self.target(task), temperature=temperature, thinking=thinking).model
 
-    def learn_thinking(self) -> None:
-        """Ask the providers that say what thinking their models take, from now on.
+    def learn_about_models(self) -> None:
+        """Ask the providers that say what their models can do, from now on.
+
+        That is what thinking each takes, and which files.
 
         Now and after every config change, on a thread of its own: it is a network
         call, and models are built on the event loop. The map answers until it lands.
         """
         self._learning = True
-        threading.Thread(target=self._ask_providers, name="thinking-facts", daemon=True).start()
+        threading.Thread(target=self._ask_providers, name="model-facts", daemon=True).start()
 
     def _ask_providers(self) -> None:
         for access in self.accesses():
-            if access.type not in _SAY_WHAT_THEY_THINK:
+            if access.type not in _DESCRIBE_THEIR_MODELS:
                 continue
             try:
                 found = provider_for(access).discover(access)
             except Exception:  # noqa: BLE001 — the map answers without it
-                logger.debug("could not ask %s about thinking", access.provider, exc_info=True)
+                logger.debug("could not ask %s about its models", access.provider, exc_info=True)
                 continue
             learn_thinking(
                 access.provider, ((m.id, m.thinking) for m in found.models if m.thinking)
+            )
+            learn_media(
+                access.provider, ((m.id, m.media) for m in found.models if m.media is not None)
             )
 
     def _state(self) -> ConfigState:
@@ -269,7 +280,7 @@ class TaskModels:
                 built.clear()
         logger.info("models config changed (now from %s); models rebuild on next use", self.origin)
         if self._learning:
-            self.learn_thinking()
+            self.learn_about_models()
 
 
 __all__ = ["TaskModels", "full_name", "reference_for", "references_in"]

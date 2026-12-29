@@ -809,11 +809,11 @@ canonical paths against both raw and canonical prefixes.
 
 ### 10.2 Tools (`task_runner/tools.py`)
 
-The gateway is exposed as twelve `tr_*` tools, bound per-agent so HITL interrupts
+The gateway is exposed as thirteen `tr_*` tools, bound per-agent so HITL interrupts
 carry the requesting agent's identity:
 
 ```
-tr_read_file   tr_write_file   tr_delete_file   tr_ls   tr_glob
+tr_read_file   tr_view_file   tr_write_file   tr_delete_file   tr_ls   tr_glob
 tr_execute     tr_execute_in_sandbox            tr_grep  tr_fetch_url
 tr_run_python  tr_sysinfo      tr_ask_user
 ```

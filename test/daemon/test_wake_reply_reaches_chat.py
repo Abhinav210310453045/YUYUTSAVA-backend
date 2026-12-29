@@ -16,7 +16,6 @@ from unittest import mock
 
 from langchain_core.messages import HumanMessage
 
-from yuyutsava.conversation.repair import is_internal
 from yuyutsava.core.streaming import StreamEvent
 from yuyutsava.daemon.channels import ChannelRouter
 from yuyutsava.daemon.orchestrator_loop import LoopServices, OrchestratorLoop
@@ -27,6 +26,7 @@ from yuyutsava.llm.quirks.retrying import Waiting
 from yuyutsava.llm.trouble import Kind, Trouble
 from yuyutsava.storage.task_registry import TaskRegistry
 from yuyutsava.storage.task_store_unified import sqlite_task_store
+from yuyutsava.text import is_internal
 
 
 def _task(**overrides) -> OrchestratorTask:

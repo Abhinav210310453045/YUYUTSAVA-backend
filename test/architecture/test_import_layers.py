@@ -61,6 +61,7 @@ LAYERS: dict[str, int] = {
     "prefs": 2,
     "visuals": 2,
     "artifacts": 2,
+    "attachments": 2,
     "events": 2,
     # Backends plus the pipeline on them; was io/ + audio_io/ (R-PLC-07).
     "voice": 2,

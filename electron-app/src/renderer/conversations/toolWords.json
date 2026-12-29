@@ -1,6 +1,7 @@
 {
   "exact": {
     "tr_read_file": ["READ", "path"],
+    "tr_view_file": ["VIEW", "path"],
     "read_file": ["READ", "file_path"],
     "ctx_fetch_artifact": ["READ", "artifact_id"],
     "tr_write_file": ["WRITE", "path"],

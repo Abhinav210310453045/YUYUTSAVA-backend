@@ -26,13 +26,16 @@ class FakeConversation:
     told the ask resolved" apart from "the agent actually received the answer".
     """
 
-    def __init__(self, origin: str, *, reply: str, final: str, seen: list[str]) -> None:
+    def __init__(
+        self, origin: str, *, reply: str, final: str, seen: list[str], files: list[tuple]
+    ) -> None:
         self.session_id = "sess-123"
         self.thread_id = f"{origin}-123"
         self.finished: str | None = None
         self._reply = reply
         self._final = final
         self._seen = seen
+        self._files = files
 
     @property
     def bundle_ready(self) -> bool:
@@ -41,8 +44,11 @@ class FakeConversation:
     async def discard_if_unused(self) -> bool:
         return False
 
-    async def run_turn(self, text, *, on_event, ask_handler=None, retry=False, **_kw) -> str:
+    async def run_turn(
+        self, text, *, on_event, ask_handler=None, retry=False, files=(), **_kw
+    ) -> str:
         self._seen.append("(retry)" if retry else text)
+        self._files.append(tuple(files))
         await on_event(StreamEvent("token", {"text": self._reply}))
         if "slow" in text:
             await asyncio.sleep(5)  # long enough for the test to interrupt it
@@ -60,13 +66,14 @@ class FakeConversationManager:
     """Opens :class:`FakeConversation`\\ s and owns the turn registry, as the daemon's does.
 
     Records each ``open`` as ``(origin, resume_id, continue_latest)`` and the
-    text of every turn, across all conversations it opened.
+    text and files of every turn, across all conversations it opened.
     """
 
     def __init__(self, *, reply: str = "hi ", final: str = "done") -> None:
         self.turns = TurnRegistry()
         self.opened: list[tuple] = []
         self.turn_texts: list[str] = []
+        self.turn_files: list[tuple] = []
         self._reply = reply
         self._final = final
 
@@ -74,7 +81,13 @@ class FakeConversationManager:
         self, *, agent="master", card_id=None, origin="cli", resume_id=None, continue_latest=False
     ):
         self.opened.append((origin, resume_id, continue_latest))
-        convo = FakeConversation(origin, reply=self._reply, final=self._final, seen=self.turn_texts)
+        convo = FakeConversation(
+            origin,
+            reply=self._reply,
+            final=self._final,
+            seen=self.turn_texts,
+            files=self.turn_files,
+        )
         return convo, False
 
     def start_turn(self, thread_id: str, **kw):

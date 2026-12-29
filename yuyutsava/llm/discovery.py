@@ -50,6 +50,8 @@ class DiscoveredModel:
     price: Price | None = None
     #: What it says about thinking on this model, when it says.
     thinking: ThinkingFacts | None = None
+    #: The kinds of file it takes besides text (:mod:`yuyutsava.llm.media`), when it says.
+    media: frozenset[str] | None = None
     availability: Availability = Availability.UNKNOWN
     #: Why it is not available, and what to do — shown next to it.
     note: str = ""

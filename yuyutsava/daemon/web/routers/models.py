@@ -45,6 +45,7 @@ from yuyutsava.daemon.web.schemas.models import (
     DefaultIn,
     DefaultThinkingIn,
     DiscoveryOut,
+    FilesOut,
     FindingOut,
     LocationIn,
     ModelHealthOut,
@@ -79,6 +80,7 @@ from yuyutsava.llm.config.loader import ModelsConfigError
 from yuyutsava.llm.config.store import StaleWrite
 from yuyutsava.llm.factory import chat_model
 from yuyutsava.llm.failures import readable_failure
+from yuyutsava.llm.media import KINDS, limits
 from yuyutsava.llm.providers.registry import provider_for
 from yuyutsava.llm.selection import reference_for
 from yuyutsava.llm.thinking import LEVELS, ThinkingLevel, level_named
@@ -289,6 +291,25 @@ def _thinking_out(task_models: Any, reference: str, chosen: str) -> ThinkingOut 
         stops=style.stops,
         shows_text=style.shows_text,
         applied={each.value: style.applied(each) for each in LEVELS},
+    )
+
+
+@router.get("/files", response_model=FilesOut, summary="Which files a model can be sent")
+async def model_files(request: Request, reference: str = "") -> FilesOut:
+    """*reference* as ``models.toml`` names a model; left out, the one chats use."""
+    task_models = getattr(request.app.state, "task_models", None)
+    if task_models is None:
+        raise NotFoundError("no models are set up")
+    try:
+        target = task_models.resolve(reference) if reference else task_models.target("chat")
+    except (KeyError, ValueError) as exc:
+        raise NotFoundError(f"models.toml has no model {reference!r}") from exc
+    most = limits(target)
+    return FilesOut(
+        accepts=[kind for kind in KINDS if kind in task_models.media(target)],
+        total_bytes=most.total_bytes,
+        images=most.images,
+        window=task_models.window(target),
     )
 
 

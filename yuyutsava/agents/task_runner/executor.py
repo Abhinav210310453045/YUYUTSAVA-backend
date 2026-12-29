@@ -45,6 +45,21 @@ async def execute_read(
     return await asyncio.to_thread(_sync_read_paginated, path, offset, limit)
 
 
+#: How images, recordings and PDFs begin, where a text file never does.
+_MEDIA_STARTS = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"%PDF-", b"RIFF", b"OggS", b"ID3")
+
+
+async def is_media(path: Path) -> bool:
+    """Whether *path* is an image, a recording or a PDF, which has no text to read."""
+
+    def _look() -> bool:
+        with path.open("rb") as file:
+            head = file.read(12)
+        return head.startswith(_MEDIA_STARTS) or head[4:8] == b"ftyp"
+
+    return await asyncio.to_thread(_look)
+
+
 async def execute_write(path: Path, content: str, *, append: bool = False) -> None:
     """Write *content* to *path*, creating parent directories as needed.
 

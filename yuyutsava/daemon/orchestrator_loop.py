@@ -23,7 +23,6 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from yuyutsava.agents.orchestrator.agent import OrchestratorDeps
 from yuyutsava.async_subagents.launch_index import parse_async_task_id
-from yuyutsava.conversation.repair import internal_kwargs
 from yuyutsava.core.engine import build_orchestrator
 from yuyutsava.core.streaming import StreamEvent, astream_agent_iter
 from yuyutsava.daemon.channels import ChannelRouter
@@ -49,6 +48,7 @@ from yuyutsava.ports.channels import (
 from yuyutsava.storage.events.roles import DecisionWriter
 from yuyutsava.storage.ids import mint_thread_id as _mint_thread_id
 from yuyutsava.storage.usage import UsageContext
+from yuyutsava.text import internal_kwargs
 
 logger = logging.getLogger("yuyutsava.daemon.orchestrator_loop")
 

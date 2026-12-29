@@ -23,7 +23,6 @@ import functools
 import logging
 import mimetypes
 import os
-import re
 from pathlib import Path
 from typing import Awaitable, Callable, TypeVar
 
@@ -39,6 +38,7 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse
 
+from yuyutsava.attachments.store import safe_filename
 from yuyutsava.daemon.web.bundle import bundle_asset_response
 from yuyutsava.daemon.web.deps import get_session_store
 from yuyutsava.daemon.web.exceptions import ServiceUnavailableError
@@ -53,6 +53,7 @@ from yuyutsava.daemon.web.schemas.todo import (
     TodoCreateIn,
     TodoPatchIn,
 )
+from yuyutsava.daemon.web.uploads import save_upload
 from yuyutsava.storage.ids import tinker_thread_base
 from yuyutsava.storage.paths import blobs_dir
 from yuyutsava.todoboard import artifacts
@@ -408,14 +409,6 @@ async def _require_objective_on_card(card_id: str, objective_id: str, ex: TodoEx
 # ── attachments ────────────────────────────────────────────────────────
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # covers phone videos; a 413 names the cap
-_UPLOAD_CHUNK = 1024 * 1024
-
-
-def _safe_filename(name: str | None) -> str:
-    """Basename only, filesystem-safe charset, never empty/hidden."""
-    name = Path(name or "").name
-    name = re.sub(r"[^\w.\- ]+", "_", name).strip(" .")
-    return name or "upload"
 
 
 def _unique_path(directory: Path, filename: str) -> Path:
@@ -426,25 +419,6 @@ def _unique_path(directory: Path, filename: str) -> Path:
         dest = directory / f"{stem}-{counter}{suffix}"
         counter += 1
     return dest
-
-
-async def _stream_upload(dest: Path, file: UploadFile) -> int:
-    """Chunked copy to *dest*, enforcing the size cap mid-stream. The caller
-    unlinks *dest* on any failure (including the 413 this raises)."""
-    total = 0
-    fh = await asyncio.to_thread(dest.open, "wb")
-    try:
-        while chunk := await file.read(_UPLOAD_CHUNK):
-            total += len(chunk)
-            if total > MAX_UPLOAD_BYTES:
-                raise HTTPException(
-                    status_code=413,
-                    detail=f"attachment exceeds {MAX_UPLOAD_BYTES // (1024 * 1024)} MB limit",
-                )
-            await asyncio.to_thread(fh.write, chunk)
-    finally:
-        await asyncio.to_thread(fh.close)
-    return total
 
 
 async def _require_attachment_on_card(
@@ -511,11 +485,11 @@ async def upload_attachment(
         Path(card.workspace_path) if card.workspace_path else blobs_dir() / "todoboard" / card_id
     )
     await asyncio.to_thread(workspace.mkdir, parents=True, exist_ok=True)
-    dest = _unique_path(workspace, _safe_filename(file.filename))
+    dest = _unique_path(workspace, safe_filename(file.filename))
 
     # Rollback covenant: file first, row second, unlink on ANY later failure.
     try:
-        size = await _stream_upload(dest, file)
+        size = await save_upload(dest, file, MAX_UPLOAD_BYTES)
         return await ex.attach(
             card_id,
             kind,

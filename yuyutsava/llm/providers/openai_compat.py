@@ -23,6 +23,7 @@ from pydantic import SecretStr
 from yuyutsava.llm.base import BuildOptions, Provider
 from yuyutsava.llm.config.messages import type_label
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
+from yuyutsava.llm.media import AUDIO, IMAGE, PDF, VIDEO
 from yuyutsava.llm.pricing import Price
 from yuyutsava.llm.providers.listing import get_json
 from yuyutsava.llm.quirks.openai_reasoning import reasoning_safe
@@ -182,6 +183,17 @@ def _per_million(value: object) -> float | None:
         return None
 
 
+#: OpenRouter's names for the kinds of file a model takes.
+_OPENROUTER_KINDS = {"image": IMAGE, "file": PDF, "audio": AUDIO, "video": VIDEO}
+
+
+def _openrouter_media(architecture: dict) -> frozenset[str] | None:
+    said = architecture.get("input_modalities")
+    if said is None:
+        return None
+    return frozenset(_OPENROUTER_KINDS[name] for name in said if name in _OPENROUTER_KINDS)
+
+
 def parse_openrouter_models(body: dict) -> tuple[DiscoveredModel, ...]:
     """OpenRouter's ``/models``: window, output cap, price and tool support for each."""
     models = []
@@ -206,6 +218,7 @@ def parse_openrouter_models(body: dict) -> tuple[DiscoveredModel, ...]:
                     efforts=tuple(reversed(reasoning.get("supported_efforts") or ())),
                     mandatory=bool(reasoning.get("mandatory")),
                 ),
+                media=_openrouter_media(entry.get("architecture") or {}),
                 price=(price_in, price_out)
                 if price_in is not None and price_out is not None
                 else None,
@@ -251,6 +264,11 @@ def parse_ollama_tags(body: dict) -> tuple[DiscoveredModel, ...]:
                 tools=("tools" in capabilities) if capabilities is not None else None,
                 thinking=(
                     ThinkingFacts(supported="thinking" in capabilities)
+                    if capabilities is not None
+                    else None
+                ),
+                media=(
+                    frozenset({IMAGE} if "vision" in capabilities else ())
                     if capabilities is not None
                     else None
                 ),

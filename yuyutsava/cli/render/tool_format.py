@@ -62,6 +62,7 @@ def truncate(s: str, limit: int = MAX_CALL_LEN) -> str:
 # (test/cli/test_tool_call_summaries.py).
 CALL_KEYS: dict[str, tuple[str, ...]] = {
     "tr_read_file": ("path", "file_path"),
+    "tr_view_file": ("path",),
     "tr_write_file": ("path", "file_path"),
     "tr_delete_file": ("path", "file_path"),
     "tr_ls": ("path", "directory"),

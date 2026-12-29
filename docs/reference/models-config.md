@@ -193,6 +193,7 @@ A model under a short name, with anything that should differ from the provider's
 | `context_window` | whole number | optional | The input window in tokens, when the known one is wrong or unknown. |
 | `max_output` | whole number | optional | The most tokens one reply may have, thinking included. Left out, the model writes as much as it needs, up to its own limit. |
 | `thinking` | table | optional | How hard this model thinks, in place of [defaults] thinking. |
+| `accepts` | array | optional | The files it can be sent besides text, when the known answer is wrong or unknown. [] is text only. |
 | `price` | table | optional | Its price, when the provider's own is not known or not wanted. |
 
 ### `thinking`

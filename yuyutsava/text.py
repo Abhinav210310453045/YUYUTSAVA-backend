@@ -176,6 +176,26 @@ def thinking_count(message: Any) -> tuple[int, bool]:
     return (min(estimate, total) if total else estimate), False
 
 
+#: The ``additional_kwargs`` key on every message the repair or the empty-turn
+#: retry writes: ``{"yuyutsava": {"internal": <why>}}``.
+INTERNAL_MARK = "yuyutsava"
+
+
+def internal_kwargs(why: str) -> dict[str, dict[str, str]]:
+    """``additional_kwargs`` marking a message as a note to the model, not a reply."""
+    return {INTERNAL_MARK: {"internal": why}}
+
+
+def is_internal(additional_kwargs: Any) -> bool:
+    """Whether a message with these ``additional_kwargs`` is an internal note.
+
+    Takes the kwargs rather than a message so the history views can ask it of a
+    serialised transcript row as easily as of a live message.
+    """
+    mark = additional_kwargs.get(INTERNAL_MARK) if isinstance(additional_kwargs, dict) else None
+    return isinstance(mark, dict) and bool(mark.get("internal"))
+
+
 def humanize_duration(seconds: float) -> str:
     """A span of time as a short label: ``42s``, ``3m05s``, ``2h07m``.
 

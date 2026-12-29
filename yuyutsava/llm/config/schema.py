@@ -379,6 +379,11 @@ class ModelEntry(_Table):
     thinking: Thinking | None = Field(
         None, description="How hard this model thinks, in place of [defaults] thinking."
     )
+    accepts: list[Literal["image", "pdf", "audio", "video"]] | None = Field(
+        None,
+        description="The files it can be sent besides text, when the known answer is wrong or "
+        "unknown. [] is text only.",
+    )
     price: Price | None = Field(
         None, description="Its price, when the provider's own is not known or not wanted."
     )

@@ -34,6 +34,9 @@ from yuyutsava.daemon.web.routers import (
     artifacts as artifacts_router,
 )
 from yuyutsava.daemon.web.routers import (
+    attachments as attachments_router,
+)
+from yuyutsava.daemon.web.routers import (
     channels as channels_router,
 )
 from yuyutsava.daemon.web.routers import (
@@ -207,6 +210,7 @@ def _mount_routers(app: FastAPI) -> None:
         feedback_router.router,
         todos_router.router,
         artifacts_router.router,
+        attachments_router.router,
         mcp_router.router,
         models_router.router,
         setup_router.router,

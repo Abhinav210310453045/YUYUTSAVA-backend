@@ -331,7 +331,7 @@ def docker_system_prompt(
 
 ## WORKSPACE CONTEXT
 Root: {layout.root} | Mode: Docker sandbox.
-File tools (tr_read_file/tr_write_file/tr_ls/tr_glob/tr_grep/tr_delete_file/tr_fetch_url) run on the HOST — pass HOST absolute paths, exactly as in local mode.
+File tools (tr_read_file/tr_view_file/tr_write_file/tr_ls/tr_glob/tr_grep/tr_delete_file/tr_fetch_url) run on the HOST — pass HOST absolute paths, exactly as in local mode.
 tr_execute_in_sandbox and tr_run_python run INSIDE the container, cwd {sandbox_in}, with host {layout.state} → {st} (read-write) and host {layout.root} → {ws} (READ-ONLY).
 Inside a command or script use CONTAINER paths: {layout.scripts}/x.py is {st}/scripts/x.py; {layout.root}/a.txt is {ws}/a.txt. Write only under {st}.
 Deliverables → {layout.outputs} on the host (= {st}/outputs in the container).{extra}

@@ -61,7 +61,7 @@ class SpokenTrouble(unittest.IsolatedAsyncioTestCase):
             meter_frames=metered,
         )
         reply = SpokenReply(
-            SimpleNamespace(text="hi", emit=emit),
+            SimpleNamespace(text="hi", files=(), emit=emit),
             voice=_Voice(),
             state=SpeakingState(),
             plumbing=plumbing,

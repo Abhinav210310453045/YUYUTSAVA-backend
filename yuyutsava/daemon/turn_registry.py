@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
 from yuyutsava.llm.failures import readable_failure
+from yuyutsava.llm.quirks.attached_files import FilePointer, described
 
 logger = logging.getLogger("yuyutsava.daemon.turn_registry")
 
@@ -82,6 +83,8 @@ class TurnRun:
     # The user text this turn is answering. Replayed in `turn_start` so a client
     # that attaches mid-turn can render the user bubble it never saw.
     text: str = ""
+    # The files that came with it (``llm.quirks.attached_files.FilePointer``).
+    files: tuple[FilePointer, ...] = ()
     task: asyncio.Task | None = None
     # "running" | "done" | "cancelled" | "error"
     status: str = "running"
@@ -130,6 +133,7 @@ class TurnRun:
             "agent": self.agent,
             "card_id": self.card_id,
             "text": self.text,
+            "files": [described(pointer) for pointer in self.files],
             "start_seq": self.start_seq,
             "seq": self.channel.seq,
             "started_at": self.started_at,
@@ -279,6 +283,7 @@ class TurnRegistry:
         card_id: str | None = None,
         kind: str = "text",
         text: str = "",
+        files: tuple[FilePointer, ...] = (),
         on_done: TurnDone | None = None,
     ) -> TurnRun | None:
         """Create and launch a turn on the daemon loop.
@@ -300,6 +305,7 @@ class TurnRegistry:
             card_id=card_id,
             kind=kind,
             text=text,
+            files=files,
             start_seq=chan.seq,
         )
         chan.run = run
@@ -310,6 +316,7 @@ class TurnRegistry:
                 "kind": kind,
                 "origin": origin,
                 "text": text,
+                "files": [described(pointer) for pointer in files],
             }
         )
         run.task = asyncio.create_task(

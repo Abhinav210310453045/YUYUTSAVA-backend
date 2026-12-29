@@ -40,6 +40,7 @@ EXPECTED: dict[str, list[str]] = {
     "tr_read_file": ["limit", "offset", "path", "reason"],
     "tr_run_python": ["reason", "script_path", "timeout"],
     "tr_sysinfo": ["reason"],
+    "tr_view_file": ["path", "reason"],
     "tr_write_file": ["append", "content", "path", "reason"],
 }
 

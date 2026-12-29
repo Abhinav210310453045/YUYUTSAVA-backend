@@ -26,6 +26,7 @@ from fastapi import WebSocket
 from yuyutsava.context.meter import bus
 from yuyutsava.core.streaming import StreamEvent
 from yuyutsava.daemon.turn_registry import TurnRun
+from yuyutsava.daemon.web.services.converse_files import FileGone, files_sent
 from yuyutsava.daemon.web.services.converse_session import (
     AskOwnership,
     ConverseFrames,
@@ -37,6 +38,7 @@ from yuyutsava.daemon.web.services.converse_session import (
     TurnPlumbing,
     UtteranceRouter,
 )
+from yuyutsava.llm.quirks.attached_files import FilePointer
 from yuyutsava.storage.voice_blobs import write_voice_wav
 
 logger = logging.getLogger("yuyutsava.daemon.web.services.converse_connection")
@@ -217,6 +219,9 @@ class ConverseConnection:
         # kept referenced so it isn't GC'd mid-flight; cancelled on disconnect.
         self._bg: set[asyncio.Task] = set()
 
+        # Files put on this voice conversation, waiting for the user to speak.
+        self._spoken_files: dict[str, str] = {}
+
         self._voice_history = VoiceHistory(spec.voice_store, spec.convo)
 
         # Mic guards, read by the audio branch and written by whichever turn
@@ -350,6 +355,7 @@ class ConverseConnection:
             async with self._meter_frames(run):
                 await self._spec.convo.run_turn(
                     run.text,
+                    files=run.files,
                     on_event=self._event_sink(run),
                     ask_handler=self._asks.handler(run),
                     run_name=f"{self._spec.origin}-chat",
@@ -380,7 +386,18 @@ class ConverseConnection:
             persist=(self._voice_history.put if self._spec.voice_store is not None else None),
         ).run()
 
-    def start_turn(self, text: str, *, spoken: bool, retry: bool = False) -> bool:
+    def hold_files(self, names: dict[str, str]) -> None:
+        """Keep these uploads for the next thing the user says aloud."""
+        self._spoken_files = names
+
+    def start_turn(
+        self,
+        text: str,
+        *,
+        spoken: bool,
+        retry: bool = False,
+        files: tuple[FilePointer, ...] = (),
+    ) -> bool:
         """Hand one turn to the daemon. False when the thread is already busy.
 
         ``retry`` runs the model again on the history without sending *text*
@@ -402,6 +419,7 @@ class ConverseConnection:
             card_id=spec.card_id,
             kind=kind,
             text=text,
+            files=files,
             on_done=self._utterances.on_turn_done,
         )
         if run is None:
@@ -422,7 +440,14 @@ class ConverseConnection:
         if preempt:
             await self._registry.cancel_and_wait(self._thread_id)
         spoken = self._voice is not None and await self._tts_enabled()
-        if not self.start_turn(text, spoken=spoken):
+        names, self._spoken_files = self._spoken_files, {}
+        try:
+            files = await files_sent(self._thread_id, names)
+        except FileGone as exc:  # what was said is still worth answering
+            files = ()
+            await self._send({"type": "error", "message": str(exc)})
+        if not self.start_turn(text, spoken=spoken, files=files):
+            self._spoken_files = names
             await self._reject_busy()
 
     async def _tts_enabled(self) -> bool:
@@ -488,6 +513,7 @@ class ConverseConnection:
                 origin=spec.origin,
                 decisions=spec.decisions,
                 start_turn=self.start_turn,
+                hold_files=self.hold_files,
                 reject_busy=self._reject_busy,
                 ensure_voice=self._ensure_voice,
                 voice_of=lambda: self._voice,

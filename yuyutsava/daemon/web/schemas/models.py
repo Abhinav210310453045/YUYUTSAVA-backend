@@ -257,6 +257,18 @@ class ThinkingOut(BaseModel):
     applied: dict[str, str]
 
 
+class FilesOut(BaseModel):
+    """The files a model can be sent with a message, and the most of them."""
+
+    #: ``image``, ``pdf``, ``audio``, ``video``. Empty is text only.
+    accepts: list[str]
+    #: Bytes of all files of a message together, as sent.
+    total_bytes: int
+    images: int
+    #: The model's window, in tokens; files share it with the conversation.
+    window: int
+
+
 class SessionModelsOut(SessionModelsIn):
     session_id: str
     #: What the conversation's next turn runs on.

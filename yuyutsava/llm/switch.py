@@ -67,6 +67,7 @@ system's middleware, so every later hook sees the chosen model.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Iterator, Mapping
@@ -81,6 +82,8 @@ from yuyutsava.llm.desk import model_desk
 from yuyutsava.llm.failures import ModelGaveUp, failure_of, refuses_thinking
 from yuyutsava.llm.handle import ModelHandle
 from yuyutsava.llm.health import ModelHealth
+from yuyutsava.llm.media import accepts, limits
+from yuyutsava.llm.quirks.attached_files import file_tokens, has_files, with_files
 from yuyutsava.llm.quirks.history_portable import THINKING_REFUSED, for_reader, stamped
 from yuyutsava.llm.quirks.retrying import LONG, patience
 from yuyutsava.llm.rescue import Calls, Rescue
@@ -164,6 +167,20 @@ _ABOUT_THE_MESSAGE = frozenset({Kind.TOO_LONG, Kind.REJECTED})
 _PINS_KEPT = 512
 
 
+async def _with_attached(messages: list[Any], pin: _Pin) -> list[Any]:
+    """*messages* with the files *pin*'s model can see (:mod:`~.quirks.attached_files`)."""
+    if not has_files(messages):
+        return messages
+    target = pin.target
+    return await asyncio.to_thread(
+        with_files,
+        messages,
+        kinds=accepts(target, getattr(pin.handle.model, "profile", None)),
+        limits=limits(target),
+        provider_type=target.type,
+    )
+
+
 class ModelSwitchMiddleware(AgentMiddleware):  # type: ignore[misc]
     """Run each model call on the model pinned for its turn, with history shaped for it.
 
@@ -232,7 +249,7 @@ class ModelSwitchMiddleware(AgentMiddleware):  # type: ignore[misc]
             need=lambda on, trouble: Need(
                 on.target,
                 trouble,
-                tokens=count_tokens_approximately(request.messages),
+                tokens=count_tokens_approximately(request.messages) + file_tokens(request.messages),
                 window=on.handle.context_window,
             ),
             suggester=self._suggester,
@@ -272,7 +289,7 @@ class ModelSwitchMiddleware(AgentMiddleware):  # type: ignore[misc]
     ) -> Any:
         """The model's answer; without thinking, if it refused what it was sent about that."""
         reference = pin.target.reference
-        messages = for_reader(request.messages, reference)
+        messages = await _with_attached(for_reader(request.messages, reference), pin)
         try:
             response = await handler(self._on_model(request, messages, pin.handle))
         except Exception as exc:

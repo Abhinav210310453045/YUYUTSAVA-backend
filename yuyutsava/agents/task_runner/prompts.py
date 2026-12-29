@@ -15,7 +15,7 @@ TASK_RUNNER_SYSTEM_PROMPT: str = """\
 ## FILE AND SHELL OPERATIONS
 
 Use ONLY these tools for all file/shell operations:
-  tr_read_file · tr_write_file · tr_delete_file · tr_execute_in_sandbox · tr_grep · tr_ls · tr_glob · tr_ask_user · tr_fetch_url
+  tr_read_file · tr_view_file · tr_write_file · tr_delete_file · tr_execute_in_sandbox · tr_grep · tr_ls · tr_glob · tr_ask_user · tr_fetch_url
 
 All paths passed to tr_* are REAL absolute paths. Never call the built-in
 read_file / write_file / edit_file / execute / grep / ls / glob — they are
@@ -41,6 +41,12 @@ tr_read_file supports offset + limit to read files in chunks:
 Example — read a large file in 300-line pages:
   tr_read_file(path="...", offset=0, limit=300)   # first chunk
   tr_read_file(path="...", offset=300, limit=300) # second chunk, etc.
+
+### IMAGES, AUDIO, VIDEO, PDF — tr_view_file
+tr_view_file(path="...", reason="...") opens one and you see or hear it. Use it to
+check what a screenshot, chart or picture you made really looks like, and to open a
+file the user attached earlier: its [Attached …] line has the path. It stays with you
+for this answer only.
 
 ### SEARCHING FILES — tr_grep
 Use tr_grep for content search; it always takes real absolute paths:

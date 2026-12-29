@@ -6,8 +6,12 @@ Split out of the 609-line ``bind_tools`` (`R-RDB-02`); the factory in
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import uuid
+from pathlib import Path
+from typing import Any
 
 from langchain_core.tools import BaseTool, tool
 
@@ -15,7 +19,11 @@ from yuyutsava.agents.task_runner.tools.support import (
     ToolContext,
     resolve_path,
 )
+from yuyutsava.attachments.child import AttachmentError
+from yuyutsava.attachments.store import attachment_store
+from yuyutsava.llm.quirks.attached_files import files_field
 from yuyutsava.models.operations import OperationRequest, OperationType
+from yuyutsava.run_context import thread_id_from_runtime
 
 _log = logging.getLogger("yuyutsava.agents.task_runner.tools.files")
 
@@ -35,6 +43,7 @@ def make_files_tools(ctx: ToolContext) -> list[BaseTool]:
 
         Paginate large files via offset/limit; result.has_more + result.truncation_notice
         give the next offset. After tr_grep, feed the matched line number as offset.
+        Text only: open images, audio, video and PDFs with tr_view_file.
 
         Args:
             path:   Absolute real path (convert virtual ls/glob paths first).
@@ -57,6 +66,45 @@ def make_files_tools(ctx: ToolContext) -> list[BaseTool]:
         response = await agent.handle(request)
         _log.debug("[tr_read_file] status=%s", response.status)
         return response.model_dump_json()
+
+    @tool(response_format="content_and_artifact")
+    async def tr_view_file(path: str, reason: str) -> tuple[str, dict[str, Any]]:
+        """Look at an image, or open audio, video or a PDF (zone-checked). You then see it.
+
+        The file itself comes with the result, for this answer only: open it again
+        if you need it in a later one. Files a user attached are opened the same way,
+        by the path in their [Attached …] line.
+
+        Args:
+            path:   Absolute real path of the file.
+            reason: Specific purpose shown to the user in permission prompts.
+        """
+        real_path = resolve_path(path, workspace_root)
+        thread_id = thread_id_from_runtime(default="")
+        store = attachment_store()
+        # A file the user put in this chat was given to be looked at: nothing to ask.
+        if not await asyncio.to_thread(store.given_to, thread_id, Path(real_path)):
+            request = OperationRequest(
+                request_id=str(uuid.uuid4()),
+                requesting_agent=agent_name,
+                task_id=str(uuid.uuid4()),
+                task_description=reason,
+                operation=OperationType.READ,
+                paths=[real_path],
+                reason=reason,
+                additional_context={"view": True},
+            )
+            response = await agent.handle(request)
+            if response.status != "success":
+                return response.model_dump_json(), {}
+        try:
+            opened = await asyncio.to_thread(store.look_at, Path(real_path), thread_id=thread_id)
+        except (AttachmentError, OSError) as exc:
+            return json.dumps({"status": "error", "error": str(exc)}), {}
+        facts = {"kind": opened.kind, "seconds": opened.seconds, "pages": opened.pages}
+        opened_as = {k: v for k, v in facts.items() if v is not None}
+        said = {"status": "success", "opened": {"path": real_path, **opened_as}}
+        return json.dumps(said), files_field([opened.pointer()])
 
     @tool
     async def tr_write_file(
@@ -128,6 +176,7 @@ def make_files_tools(ctx: ToolContext) -> list[BaseTool]:
 
     return [
         tr_read_file,
+        tr_view_file,
         tr_write_file,
         tr_delete_file,
     ]

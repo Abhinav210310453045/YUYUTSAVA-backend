@@ -100,6 +100,10 @@ dependencies = [
     "langgraph-checkpoint-postgres>=2.0.0,<4",
     "psycopg[binary,pool]>=3.2",
     "psutil>=5.9",
+    # Files given to a chat (yuyutsava/attachments): Pillow scales pictures, PyAV
+    # carries its own FFmpeg for video and audio, so no ffmpeg has to be installed.
+    "av>=14,<18",
+    "pillow>=11",
     # config/dependencies reads requirement specifiers (the daemon's install check).
     "packaging>=24",
 ]
@@ -157,7 +161,6 @@ visuals = [
     "seaborn>=0.13.0",
     "pandas>=2.0.0",
     "pygments>=2.17.0",
-    "pillow>=10.0.0",
 ]
 # ── LLM provider SDKs ────────────────────────────────────────────────────────
 # Each is lazily imported by its provider module in yuyutsava/llm/providers/

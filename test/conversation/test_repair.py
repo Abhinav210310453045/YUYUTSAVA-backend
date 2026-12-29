@@ -33,11 +33,11 @@ from yuyutsava.conversation.repair import (
     CANCELLED_TOOL_MARKER,
     Cause,
     diagnose,
-    is_internal,
     needs_repair,
     repair_orphan_tool_calls,
     rewrite,
 )
+from yuyutsava.text import is_internal
 
 #: The exact content LangGraph wrote into the wedged thread.
 WEDGED_BODY = (

@@ -17,7 +17,10 @@ the only thing that does.
 Protocol (JSON text frames)
 ---------------------------
 Client → server:
-  * ``{"type":"user_text","text":...}``   — run one turn (text)
+  * ``{"type":"user_text","text":...,"files":[{"id":...,"name":...}]}`` — run one
+    turn (text); ``files`` are uploads (``POST /attachments``) that go with it
+  * ``{"type":"files","files":[...]}``    — uploads that go with the next thing said
+    aloud, replacing any sent before
   * ``{"type":"retry"}``                  — run the model again on the history,
     sending nothing new (a notice's Retry action)
   * ``{"type":"audio","pcm":<base64>}``   — a frame of 16 kHz mono int16 mic PCM
@@ -35,7 +38,8 @@ replayed, since finished turns are already in the client's session history.
 Server → client:
   * ``{"type":"hello","session_id":...,"thread_id":...,"resuming":bool,
        "seq":int,"run":{...}|null}``      — ``run`` describes the in-flight turn
-  * ``{"type":"turn_start","run_id":...,"text":...,"kind":"text"|"voice"|"retry"}``
+  * ``{"type":"turn_start","run_id":...,"text":...,"files":[...],
+       "kind":"text"|"voice"|"retry"}``
   * StreamEvent frames: ``token`` / ``tool_call`` / ``tool_result`` / ``image`` /
     ``artifact`` / ``log`` / ``notice`` / ``final`` — a ``notice`` may carry
     ``code`` and ``actions`` (``[{"id":"retry"|"new_chat","label":...}]``); the
