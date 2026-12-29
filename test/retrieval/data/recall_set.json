@@ -1,0 +1,1442 @@
+[
+ {
+  "kind": "memory",
+  "text": "The user decided to plant heirloom beefsteak tomatoes in the south-facing garden bed because it gets eight hours of direct sunlight. The yield was highly successful, resulting in over thirty pounds of tomatoes.",
+  "search_words": "agriculture farming backyard vegetables crop harvest growing plants organic sunshine gardening produce red fruit food",
+  "question": "What kind of tomatoes did I plant in the south-facing garden bed?",
+  "agent_query": "tomatoes tomato plant planted south garden bed patch",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "After experiencing root rot with the lavender plants in the clay-heavy soil of the front yard, the user resolved to mix in organic compost and sand next spring to improve drainage.",
+  "search_words": "gardening dirt aeration herbs flowers disease wet moisture potting amendment earth landscaping horticulture planting health",
+  "question": "What did I decide to add to the dirt in the front yard to stop my purple herbs from drowning?",
+  "agent_query": "dirt soil front yard purple herbs lavender drowning wet drainage",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user purchased a copper-plated rain gauge for the backyard garden to monitor weekly precipitation levels. It was installed on the wooden fence post next to the hydrangea bushes.",
+  "search_words": "weather measurement water meteorology rainfall amount instrument tool outdoor yard tracking climate device metal flowers",
+  "question": "Where did I install the copper-plated rain gauge?",
+  "agent_query": "copper plated rain gauge install installed backyard placement",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "To deter aphids from eating the prized hybrid tea roses, the user successfully sprayed them with a homemade mixture of neem oil and mild Castile soap.",
+  "search_words": "pest control insects bugs garden flowers organic insecticide natural remedy protection plants gardening recipe spray",
+  "question": "How did I get rid of the bugs destroying my expensive flowers?",
+  "agent_query": "bugs pests insects destroying kill expensive flowers plants roses",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user switched their golden retriever, Max, to a grain-free salmon-based kibble because his previous chicken-based food caused skin allergies. This dietary change completely resolved his itching.",
+  "search_words": "dog pet canine diet nutrition dry fish allergy health scratch veterinary sensitive meal wellness feed",
+  "question": "Why did I switch Max to a grain-free salmon-based kibble?",
+  "agent_query": "Max dog grain free salmon kibble food diet allergy",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "During the annual vet visit, the feline, Bella, weighed exactly eleven pounds, which the veterinarian noted was her ideal weight for a three-year-old tabby.",
+  "search_words": "cat pet checkup health examination doctor clinic animal domestic scale wellness medical feline age healthy",
+  "question": "What was my cat's weight at her yearly checkup?",
+  "agent_query": "cat feline weight yearly checkup vet annual exam pounds lbs",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user bought a heated orthopedic pet bed for the elderly calico cat, Cleo, to soothe her arthritis during the cold winter months.",
+  "search_words": "dog cushion mat electric warmer pain relief joints senior aging feline sleep comfort veterinary warmth",
+  "question": "Who did I buy the heated orthopedic pet bed for?",
+  "agent_query": "heated orthopedic pet bed dog cat mat mattress arthritis",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "The user trained their border collie, Buster, to ring a brass bell hanging by the back door whenever he needs to go outside to relieve himself.",
+  "search_words": "dog pet housebreaking potty training behavior signal chime puppy canine smart alert communication yard bathroom",
+  "question": "What did I teach my pup to do when he wants to go potty?",
+  "agent_query": "teach pup puppy dog potty train trained bell bathroom outside",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user prefers listening to lo-fi hip-hop playlists at 60% volume while working on coding projects to maintain focus. This setup helped them complete the Python API project ahead of schedule.",
+  "search_words": "music programming developer software concentration study beats lofi background audio productivity computer code chill instrumental",
+  "question": "What playlist do I listen to while working on coding projects?",
+  "agent_query": "playlist music listen coding projects programming code work focus",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "The user purchased tickets to see the Chicago Symphony Orchestra perform Beethoven's Ninth Symphony at Symphony Center on November 14th.",
+  "search_words": "classical music concert live show event performance instrumental musicians violin hall autumn booking reservation entertainment",
+  "question": "When am I going to hear the classical concert in Illinois?",
+  "agent_query": "classical concert Illinois IL orchestra symphony music show date",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user canceled their premium subscription to the jazz streaming service because they found the audio quality of the vinyl records they collected to be vastly superior.",
+  "search_words": "music turntable LP analog sound hi-fi record player collection acoustic audiophile membership digital physical media",
+  "question": "Why did I cancel my premium subscription to the jazz streaming service?",
+  "agent_query": "cancel premium subscription jazz streaming membership music service cost",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "After practicing the acoustic guitar for three weeks, the user finally mastered the fingerpicking pattern for 'Dust in the Wind' by Kansas.",
+  "search_words": "music instrument song learning chords strings play lesson classic rock band cover folk musician skills",
+  "question": "Which classic rock song did I learn to pluck on my six-string?",
+  "agent_query": "classic rock song pluck six string guitar play learned chords",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user replaced the cabin air filter of their 2018 Subaru Outback after noticing a musty smell whenever the air conditioning was turned on. The replacement resolved the odor immediately.",
+  "search_words": "car vehicle auto maintenance repair ventilation AC HVAC scent clean breathing dust pollen mechanic automotive",
+  "question": "Why did I replace the cabin air filter of my 2018 Subaru Outback?",
+  "agent_query": "replace cabin air filter 2018 Subaru Outback car maintenance dirty",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "The user decided to purchase Michelin Defender all-season tires for their sedan because they offer a 80,000-mile treadwear warranty.",
+  "search_words": "car vehicle auto wheels rubber driving safety replacement automotive road grip guarantee durability transport maintenance",
+  "question": "Which brand of rubber did I buy for my car because of its long lifespan guarantee?",
+  "agent_query": "brand rubber car tires tyre lifespan guarantee warranty mileage tread",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user recorded that the last oil change for their vehicle was completed at 54,200 miles using full synthetic 5W-30 oil.",
+  "search_words": "car auto maintenance engine lubricant service mechanic log record mileage automotive fluid filter garage repair",
+  "question": "What mileage was recorded during my last oil change?",
+  "agent_query": "mileage odometer miles recorded oil change maintenance service car",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "The user stored a heavy-duty jump starter pack and a thermal blanket in the trunk of their vehicle to prepare for winter driving emergencies.",
+  "search_words": "car auto battery safety kit cold snow survival rescue road hazard backup power automotive preparation",
+  "question": "What safety gear did I put in the back of my ride for cold weather breakdowns?",
+  "agent_query": "safety gear trunk back ride cold weather winter emergency kit",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user completed a 1000-piece jigsaw puzzle featuring a vintage map of Paris and decided to frame it for their home office wall.",
+  "search_words": "game hobby recreation France geography art decoration picture assembly leisure tabletop craft design hanging room",
+  "question": "What did I decide to frame for my home office wall?",
+  "agent_query": "frame home office wall picture art print poster hang desk",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "The user began learning watercolor painting and noted that Arches cold press 140lb paper absorbs water much better than cheaper student-grade alternatives.",
+  "search_words": "art artist supply hobby craft paint brush illustration professional quality material drawing creative medium technique",
+  "question": "Which high-quality sheets did I find work best for my new art hobby?",
+  "agent_query": "high quality sheets paper art hobby drawing painting watercolor sketchbook",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user purchased a set of ergonomic crochet hooks made of birch wood to prevent wrist fatigue during long crafting sessions.",
+  "search_words": "knitting yarn craft hobby needle pain comfort hand textile wool weaving handmade tools accessories therapy",
+  "question": "Why did I purchase a set of ergonomic crochet hooks made of birch wood?",
+  "agent_query": "ergonomic crochet hooks birch wood needles yarn knitting craft pain",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "The user baked a loaf of sourdough bread using a 50-year-old starter obtained from a local bakery, which resulted in an exceptionally airy crumb structure.",
+  "search_words": "baking yeast flour fermentation kitchen cooking recipe homemade artisan crust wheat oven food dough carbohydrate",
+  "question": "How did my loaf turn out when I used that ancient wild yeast from the neighborhood shop?",
+  "agent_query": "loaf bread sourdough ancient wild yeast starter neighborhood shop baking",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user saved the 2023 tax return PDF in a hidden folder named 'Archived_99' instead of the Documents folder.",
+  "search_words": "IRS filing income revenue government form 1040 finances accounting taxes secret directory storage backup file record",
+  "question": "Where did I save my 2023 tax return PDF?",
+  "agent_query": "2023 tax return PDF file save location document",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "The user decided to email the Q3 financial spreadsheet to their accountant, Sarah, using her personal Gmail instead of her work address.",
+  "search_words": "message send mail inbox quarter money budget bookkeeping CPA Excel sheet ledger private electronic contact",
+  "question": "Which inbox did I send the autumn budget breakdown to for my tax preparer?",
+  "agent_query": "autumn fall budget breakdown tax preparer accountant email sent inbox",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user created a spreadsheet called 'Estimated_Taxes_2024.xlsx' and highlighted the June payment row in bright yellow.",
+  "search_words": "Excel sheet workbook file quarterly finances money budget color marked summer transaction expense calculator forecast",
+  "question": "Which row did I highlight in bright yellow in my 'Estimated_Taxes_2024.xlsx' spreadsheet?",
+  "agent_query": "Estimated_Taxes_2024 xlsx row highlight yellow spreadsheet excel sheet",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "The user deleted the draft PDF of the 2022 property tax appeal because the county denied the request.",
+  "search_words": "removed erased trash document real estate home house assessment valuation dispute rejected local government court",
+  "question": "What happened to the preliminary paperwork for my house assessment challenge from two years ago?",
+  "agent_query": "preliminary paperwork house home property assessment challenge appeal 2022",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user chose a dark blue gradient theme for the 'Project Alpha Pitch' slides to match the client's corporate branding.",
+  "search_words": "presentation PowerPoint Keynote deck design color style business customer proposal sale marketing identity startup investor",
+  "question": "What theme did I choose for the 'Project Alpha Pitch' slides?",
+  "agent_query": "Project Alpha Pitch slides presentation deck theme template powerpoint",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "The user exported the final 'Project Beta' presentation as a PNG image sequence because the conference tablet didn't support PowerPoint.",
+  "search_words": "saved converted pictures photos graphics slides deck meeting event device iPad compatibility software format files",
+  "question": "Why did I convert the slides for the second initiative into a series of static pictures?",
+  "agent_query": "convert slides presentation second initiative project static pictures images png",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user added a slide about budget overruns to the 'Project Gamma' deck but marked it as hidden before the meeting.",
+  "search_words": "presentation PowerPoint cost expense money deficit spending invisible concealed secret preparation conference discussion agenda talk",
+  "question": "Which slide did I mark as hidden in the 'Project Gamma' deck?",
+  "agent_query": "slide hidden hide Project Gamma deck presentation ppt powerpoint",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "The user saved the 'Project Delta' slides on a red USB drive because the office Wi-Fi was down during the rehearsal.",
+  "search_words": "presentation PowerPoint flash thumb memory stick storage backup internet network connection offline practice run-through workplace",
+  "question": "What physical storage medium holds the talk for our fourth venture due to internet issues?",
+  "agent_query": "physical storage USB flash drive talk presentation fourth venture offline",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user rescheduled the dentist appointment from Tuesday morning to Thursday at 4 PM to avoid a conflict with the team sync.",
+  "search_words": "calendar date time changed moved dental teeth medical checkup meeting call collaboration schedule clash afternoon",
+  "question": "Why did I reschedule my dentist appointment to Thursday at 4 PM?",
+  "agent_query": "reschedule move dentist dental appointment calendar Thursday 4 PM",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "The user declined the invitation to the marketing brainstorm on Friday because they planned to work from a local coffee shop all afternoon.",
+  "search_words": "rejected calendar event meeting session ideation remote cafe telecommute schedule planning business strategy workspace out",
+  "question": "Why did I skip the creative session at the end of the week?",
+  "agent_query": "skip miss creative session brainstorming meeting Friday end week",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user accepted a recurring calendar invite for the 'Weekly Review' but set their status to 'Tentative' for every session.",
+  "search_words": "scheduled meeting event appointment repeating routine sync maybe unsure attendance RSVP work agenda plan program timeline",
+  "question": "What status did I set for the recurring 'Weekly Review' calendar invite?",
+  "agent_query": "status recurring Weekly Review calendar invite meeting event busy",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "The user booked a conference room named 'Rainier' for the board meeting because it has the only working projector.",
+  "search_words": "reserved scheduled office space executive directors presentation screen display hardware facility reservation calendar event video",
+  "question": "Which space did I reserve for the directors' assembly because of the functioning display hardware?",
+  "agent_query": "room space reserve booking directors board assembly meeting display screen",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user flagged an email from their landlord regarding the rent increase and labeled it 'Urgent_Action'.",
+  "search_words": "message mail inbox property owner apartment lease housing payment money price hike important priority task",
+  "question": "What label did I give to the email from my landlord about the rent increase?",
+  "agent_query": "label tag email mail landlord rent increase lease raise",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "The user set up an automatic forwarding rule for emails containing the word 'invoice' to be sent directly to their business partner, Marcus.",
+  "search_words": "mail messages filter automation route bill receipt payment finances colleague co-owner client workflow inbox redirect",
+  "question": "Who automatically receives billing messages that land in my inbox?",
+  "agent_query": "automatically forward auto rule billing invoices receipts email inbox",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user archived a long thread with the software vendor after they finally agreed to a 15% discount.",
+  "search_words": "saved stored email conversation messages supplier seller deal price reduction negotiation contract sale agreement cheap",
+  "question": "Why did I archive the long email thread with the software vendor?",
+  "agent_query": "archive long email mail thread conversation software vendor provider",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "The user drafted a response to the CEO's inquiry about the system outage but decided to delay sending it until Monday morning.",
+  "search_words": "reply email message boss executive chief question downtime crash offline postpone schedule communication update weekend",
+  "question": "When did I plan to dispatch the explanation to the chief executive regarding the server downtime?",
+  "agent_query": "send dispatch explanation CEO chief executive server downtime crash outage",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user deleted three paragraphs about international expansion from the 'Company_Vision_2025' draft because the board wanted a local focus.",
+  "search_words": "removed erased text global growth strategy document plan future directors executive regional domestic edit revision",
+  "question": "Why did I delete three paragraphs about international expansion from the 'Company_Vision_2025' draft?",
+  "agent_query": "delete remove paragraphs international global expansion Company_Vision_2025 draft document",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "The user protected the 'Employee_Handbook_Draft' with the password 'S3cure!2024' before sharing it with HR.",
+  "search_words": "secured locked encrypted security credentials document policy staff personnel resources department company guidelines manual file",
+  "question": "What secret phrase did I use to lock the staff guidelines file before sending it to personnel?",
+  "agent_query": "secret phrase password lock encrypt staff guidelines handbook policy HR",
+  "reworded": true
+ },
+ {
+  "kind": "memory",
+  "text": "The user added a comment to the 'Product_Spec_v2' document reminding themselves to ask the engineering team about API limitations.",
+  "search_words": "note feedback specification requirements software developers programmers technical integration constraints restrictions review task memo checklist",
+  "question": "What did I remind myself to ask the engineering team in my comment on the 'Product_Spec_v2' document?",
+  "agent_query": "remind ask engineering developers team comment feedback Product_Spec_v2 document",
+  "reworded": false
+ },
+ {
+  "kind": "memory",
+  "text": "The user renamed 'Resume_Final_v4.docx' to 'Resume_Tech_Focus.docx' to better target software engineering roles.",
+  "search_words": "CV career job application employment hiring developer programmer technology file document Word title changed modify",
+  "question": "Why did I change the title of my latest curriculum vitae?",
+  "agent_query": "change rename title latest curriculum vitae resume CV update",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "Car oil change done at 104,200 miles. Need to schedule the next one at 109,200 miles using the synthetic 5W-30.",
+  "search_words": "vehicle auto engine maintenance lubricant fluid motor filter garage mechanic service mileage interval automotive lubrication",
+  "question": "At what mileage should I get my next oil change?",
+  "agent_query": "oil change mileage next service odometer miles",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "The front brake pads are squeaking because they are down to 3mm. I should order the ceramic ones from Brembo before the road trip.",
+  "search_words": "rotors calipers stopping squeal noise friction vehicle automotive maintenance replacement parts safety travel auto repair",
+  "question": "Which brand of stopping pads do I need to buy for the front wheels?",
+  "agent_query": "front brake pads stopping brand purchase buy wheels",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "Rotated the tires yesterday to even out the tread wear. The rear tires had way more wear than the front ones this time.",
+  "search_words": "wheels rotation alignment balance vehicle maintenance rubber automotive service longevity traction grip pressure lifespan car",
+  "question": "Which tires had more wear when I rotated them?",
+  "agent_query": "tires rotated rotation wear tread front rear",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "Bought Bosch Icon 26A and 18A wiper blades for the rainy season. They fit perfectly and don't leave streaks on the windshield.",
+  "search_words": "glass rain water storm squeegee visibility safety car auto accessories replacement screen window clearing weather",
+  "question": "What model of squeegees did I purchase for the front window?",
+  "agent_query": "squeegees windshield wiper blades front window model purchase",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "The heirloom tomatoes need calcium-rich fertilizer every two weeks to prevent blossom end rot. Start this on June 1st.",
+  "search_words": "plants garden vegetables nutrients soil feeding agriculture organic yield growth farming disease treatment gardening crops",
+  "question": "How often do I need to apply calcium-rich fertilizer to the heirloom tomatoes?",
+  "agent_query": "calcium fertilizer heirloom tomatoes frequency apply schedule",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "Found aphids on the sweet basil plants. Sprayed them with diluted neem oil and will repeat the treatment in five days.",
+  "search_words": "pests bugs insects garden herbs pesticide insecticide organic control infestation leaves gardening protection foliage horticulture",
+  "question": "What did I use to treat the bug infestation on my green herbs?",
+  "agent_query": "bug infestation green herbs treat pest insects spray",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "Tested the soil pH in the main raised bed and it came back at 6.5. This is perfect for the lettuce and spinach I want to plant.",
+  "search_words": "acidity alkaline test garden vegetables greens agriculture dirt nutrients chemistry growing backyard farming cultivation compost",
+  "question": "What was the soil pH level in the main raised bed?",
+  "agent_query": "soil pH level main raised bed garden acidity",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "Start the habanero and bell pepper seeds indoors by February 15th. They need a heating mat to germinate properly.",
+  "search_words": "hot sweet chili seedlings warmth temperature propagation gardening planting spring greenhouse growth starting vegetables sprout",
+  "question": "When is the deadline to begin growing my spicy and sweet veggies inside?",
+  "agent_query": "deadline start growing indoor seeds spicy sweet veggies peppers",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "Switched Buster to the Purina Pro Plan Salmon recipe because his skin was getting dry. Stop giving him the chicken-based kibble entirely.",
+  "search_words": "dog pet food diet nutrition canine allergy itching fur coat fish dry-food meal veterinary sensitivity",
+  "question": "Why did I switch Buster to the Purina Pro Plan Salmon food?",
+  "agent_query": "Buster Purina Pro Plan Salmon food switch why reason",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "Dr. Evans scheduled the cat's rabies and FVRCP booster shots for October 12th at 9 AM. Remember to bring her favorite treats to calm her down.",
+  "search_words": "vet veterinarian clinic vaccine immunization feline pet health medical appointment anxiety stress reward injection wellness",
+  "question": "When is the feline's immunization appointment with the vet?",
+  "agent_query": "cat feline immunization vaccine shot appointment vet veterinarian",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "The pine pellet litter is working great for smell control, but the cats are tracking it onto the rug. Might need a heavier mat.",
+  "search_words": "feline pet box odor wood clean floor carpet mess scatter tray absorption waste hygiene urine",
+  "question": "What is the main issue with the pine pellet litter?",
+  "agent_query": "pine pellet litter issue problem dislike bad cat",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "The dog trainer suggested using a front-clip harness to stop the pulling behavior during walks. Avoid using the retractable leash.",
+  "search_words": "pet canine obedience puppy collar lead control walking exercise gear training tether restraint safety",
+  "question": "What piece of walking gear did the canine instructor recommend to prevent tugging?",
+  "agent_query": "dog canine walking gear harness collar pulling tugging recommend",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "Decided to stick with Ernie Ball Regular Slinky (10-46) strings for the electric guitar. The 11s were too stiff for bending notes.",
+  "search_words": "instrument music gauge nickel steel play fretboard tuning tension rock accessory replacement musician acoustic metal",
+  "question": "Why did I decide against using the 11 gauge guitar strings?",
+  "agent_query": "11 gauge guitar strings decide against dislike why heavy",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "Got a quote of $150 from Sarah to tune the upright piano. She is available next Thursday afternoon if I book by Monday.",
+  "search_words": "instrument music tuning keyboard service technician cost price scheduling appointment keys pitch professional maintenance acoustic",
+  "question": "How much does the specialist charge to adjust the pitches on my keyboard instrument?",
+  "agent_query": "piano tuning keyboard tuning cost price specialist adjust pitch",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "For the ambient guitar song, set the delay pedal to dotted-eighth notes with the feedback at 40% and mix at 50%.",
+  "search_words": "effect echo music instrument gear processor audio sound reverb tempo time wet dry signal board",
+  "question": "What should the feedback be set to on the delay pedal for the ambient song?",
+  "agent_query": "feedback delay pedal ambient song setting settings",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "Fixed the audio interface crackling sound by increasing the buffer size to 256 samples in the DAW settings. Latency is still barely noticeable.",
+  "search_words": "computer recording music production software hardware glitch pop noise delay digital studio card driver performance",
+  "question": "How did I resolve the popping noises coming from my sound card?",
+  "agent_query": "resolve popping noises sound card audio interface crackle fix",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "The Fiebing's Pro Dye in Dark Brown looks best on the veg-tan leather wallet. Two coats give it a really rich finish.",
+  "search_words": "craft coloring stain hide tanning handmade accessories pocketbook pigment liquid dye artisan tooling hobby protection",
+  "question": "How many coats of Fiebing's Pro Dye should I apply to the leather wallet?",
+  "agent_query": "coats Fiebings Pro Dye leather wallet apply number",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "The red PLA filament prints best at 215 degrees Celsius with the bed at 60 degrees. Any lower and it doesn't adhere well.",
+  "search_words": "3D printing plastic nozzle temperature heat extrusion layer adhesion spool maker machine printer hobby manufacturing",
+  "question": "What temperature should the nozzle be for the crimson plastic spool?",
+  "agent_query": "temperature nozzle crimson red plastic spool filament PLA 3D",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "Buy the Arches 300gsm cold press watercolor paper next time. The lighter 185gsm paper buckles too much when wet.",
+  "search_words": "painting art supplies cotton heavy weight texture warp artist wash water brush medium pad",
+  "question": "Why should I avoid buying the 185gsm watercolor paper?",
+  "agent_query": "avoid buying 185gsm watercolor paper bad review why",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "Titebond III wood glue needs at least 30 minutes of clamping pressure, but I should let the joint cure for a full 24 hours before sanding.",
+  "search_words": "adhesive carpentry woodworking lumber bond clamp dry time strength waterproof timber joinery workshop construction repair",
+  "question": "How long must the adhesive set before I can smooth down the wooden seam?",
+  "agent_query": "adhesive set dry cure wood seam smooth glue time",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "Moved all the 2023 tax receipts from the 'Downloads' folder to the secure external drive. I need to remember to delete the local duplicates next week.",
+  "search_words": "financial records backup storage filing organization IRS write-offs expenses cleanup hard-drive memory space archiving document management",
+  "question": "Where did I move the 2023 tax receipts?",
+  "agent_query": "2023 tax receipts move moved folder location where",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "Cleaned up the 'Projects' directory on my desktop. Archived the old 'Alpha' design assets into a zip file named 'alpha_legacy_2022.zip' to save space.",
+  "search_words": "folder computer organization compression storage graphics artwork legacy backup cleanup maintenance hard-drive efficiency archiving files",
+  "question": "What is the name of the compressed archive containing the old Alpha visual files?",
+  "agent_query": "Alpha visual files compressed archive zip tar backup old",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "Found a duplicate folder of family photos from 2018 on the local C drive. Decided to keep only the one on OneDrive and delete the local copy to free up 15GB.",
+  "search_words": "pictures images cloud storage backup cleanup memory space gigabytes hard-drive organization sorting media snapshots cleaning",
+  "question": "Which copy of the 2018 family photos did I decide to keep?",
+  "agent_query": "2018 family photos copy keep duplicate select save retained",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "The 'Invoices' folder is a mess. I should rename all PDF files starting with the client's name followed by the date in YYYY-MM-DD format.",
+  "search_words": "bills receipts organization cleanup documents customer business bookkeeping accounting system structure standardizing naming convention sorting",
+  "question": "How did I decide to restructure the filenames for my billing documents?",
+  "agent_query": "restructure rename filenames format billing documents invoices",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "Dr. Smith rescheduled our annual checkup to November 14th at 2 PM. I need to block out my calendar so I don't book any client calls then.",
+  "search_words": "doctor medical appointment health schedule time management conflict availability meeting professional physical exam clinic busy",
+  "question": "What date and time did Dr. Smith reschedule our annual checkup to?",
+  "agent_query": "Dr Smith reschedule annual checkup appointment date time doctor",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "Need to shift the weekly sync with Sarah to Thursdays at 10 AM starting next month. Tuesdays are just getting too packed with product demos.",
+  "search_words": "reschedule meeting calendar schedule appointment recurring coworker collaboration presentation time management planning update agenda team",
+  "question": "When is my recurring morning catch-up with Sarah moving to?",
+  "agent_query": "recurring morning catch-up Sarah move reschedule meeting daily weekly",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "The dental appointment is confirmed for next Tuesday at 9 AM. Remember to request half a day off from work for this.",
+  "search_words": "dentist teeth medical health checkup calendar schedule leave vacation PTO absence job office personal time",
+  "question": "When is the dental appointment confirmed for?",
+  "agent_query": "dental appointment confirmed dentist date time booking schedule",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "Decided to block out Friday afternoons from 3 PM to 5 PM for deep work and turn off Slack notifications. This will help me wrap up the week peacefully.",
+  "search_words": "focus productivity concentration schedule calendar time management quiet silence alerts messages chat weekend preparation boundaries",
+  "question": "What period did I reserve at the end of the week for uninterrupted focus?",
+  "agent_query": "reserve end week uninterrupted focus time block calendar quiet",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "Unsubscribed from 15 marketing newsletters today, including the daily tech digest. My inbox should be much cleaner now.",
+  "search_words": "email spam cleanup organization subscription mail digital declutter messages list opt-out management productivity communication sorting",
+  "question": "How many marketing newsletters did I unsubscribe from today?",
+  "agent_query": "marketing newsletters unsubscribe today count number opted-out mail",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "Drafted an email to the landlord about the leaking kitchen sink. I will hold off on sending it until I get the plumber's quote tomorrow.",
+  "search_words": "message letter rent apartment repair maintenance plumbing cost estimate price water damage home tenant communication",
+  "question": "Why haven't I dispatched the message to the property owner regarding the faucet issue?",
+  "agent_query": "message property owner landlord faucet issue leak draft delay unsent",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "Set up an email filter to automatically archive all notifications from Jira. I can just check the dashboard directly instead of cluttering my inbox.",
+  "search_words": "rule sorting organization cleanup mail software project management tickets alerts messages productivity automation clean folder",
+  "question": "What did I set up an email filter to do with Jira notifications?",
+  "agent_query": "email filter Jira notifications rule folder delete archive label",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "Star the email from the HR department regarding the new health insurance policy. I need to review the dental coverage options before the open enrollment deadline.",
+  "search_words": "benefits medical dentist teeth plan company human resources favorite flag important message document sign-up decisions",
+  "question": "Which message from human resources did I flag to inspect the oral care benefits?",
+  "agent_query": "human resources HR message email flag dental oral care benefits",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "Changed the sharing permissions on the 'Q3 Budget' Google Doc to 'View Only' for the external marketing team. We can't have them editing the numbers anymore.",
+  "search_words": "document file access security privacy restriction finance money spreadsheet collaboration settings read-only agency partners protection",
+  "question": "What did I change the sharing permissions to on the Q3 Budget Google Doc?",
+  "agent_query": "sharing permissions Q3 Budget Google Doc access edit view restrict",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "Exported the final project proposal as a PDF and uploaded it to the shared Google Drive. I password-protected it using our standard team code.",
+  "search_words": "document file cloud storage security encryption lock password pitch client collaboration upload save folder business",
+  "question": "How did I secure the uploaded business pitch document?",
+  "agent_query": "secure uploaded business pitch document password encrypt lock protect",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "Created a new template for client onboarding documents. It includes a checklist of required assets and a link to our scheduling portal.",
+  "search_words": "customer welcome process workflow files forms calendar booking setup standard procedure guidelines tasks business integration",
+  "question": "What does the new template for client onboarding documents include?",
+  "agent_query": "new template client onboarding documents checklist process welcome package",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "The draft of the user manual is ready for review. I left a comment on page 4 asking Mark to verify the hardware specifications before we publish.",
+  "search_words": "guide documentation instructions feedback editing collaboration colleague check specs details technical document release proofreading writing",
+  "question": "Where did I leave a note for Mark to double-check the equipment details in the instructional guide?",
+  "agent_query": "note Mark double-check equipment details instructional guide manual instructions",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "During the marketing meeting, we decided to launch the new campaign on October 12th. I need to coordinate with the social media manager by Friday.",
+  "search_words": "advertising promotion release date schedule planning collaboration team network post public relations strategy timeline discussion",
+  "question": "What date did we decide to launch the new campaign during the marketing meeting?",
+  "agent_query": "date launch new campaign marketing meeting scheduled release day",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "Notes from the sync with the engineering team: they need the API documentation updated by Wednesday. Otherwise, the frontend integration will be delayed.",
+  "search_words": "meeting minutes developers software code guide reference schedule deadline timeline delay project management backend connection",
+  "question": "By when does the technical team require the interface guidelines to avoid stalling the client-side development?",
+  "agent_query": "technical team interface guidelines client-side development deadline due date",
+  "reworded": true
+ },
+ {
+  "kind": "note",
+  "text": "Skipped the brainstorming meeting today because of a scheduling conflict. I asked Jessica to send me her notes so I can catch up tonight.",
+  "search_words": "missed calendar double-booked ideas coworker summary minutes update review information team work agenda details communication",
+  "question": "Who did I ask to send me notes because I skipped the brainstorming meeting?",
+  "agent_query": "ask send notes skipped missed brainstorming meeting coworker colleague",
+  "reworded": false
+ },
+ {
+  "kind": "note",
+  "text": "In the 1-on-1 with my manager, she suggested I take a course on advanced SQL. She mentioned the company would fully reimburse the cost if I pass.",
+  "search_words": "meeting boss review career development training class database query programming education payment refund professional growth",
+  "question": "What educational program did my supervisor recommend that the firm would pay back?",
+  "agent_query": "educational program supervisor recommend firm pay back tuition reimburse college",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "To combat whiteflies on tomato plants naturally, spray a mixture of two tablespoons of organic neem oil and a teaspoon of mild liquid soap diluted in a gallon of warm water. Apply this solution thoroughly to the undersides of the leaves every seven days. This treatment is safe for beneficial insects like ladybugs once it dries.",
+  "search_words": "pest control gardening horticulture insecticide bugs mites garden vegetables natural remedy organic farming foliage plant care home remedy horticultural oil backyard",
+  "question": "How often should I apply the neem oil and liquid soap mixture to get rid of whiteflies on tomatoes?",
+  "agent_query": "neem oil soap whiteflies tomatoes frequency how often spray",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "For severe aphid infestations on roses, introduce predatory lacewings which can consume up to one hundred aphids per day. Avoid using chemical pesticides for at least two weeks prior to releasing them to ensure their survival. Keep the soil moderately moist to encourage their activity.",
+  "search_words": "biological control beneficial insects gardening flowers pest management bugs greenfly garden organic predator plants horticulture eco-friendly natural green lacewing",
+  "question": "What is the daily consumption rate of aphids by the beneficial bugs recommended for rose bushes?",
+  "agent_query": "aphids beneficial insects ladybugs roses daily consumption eat rate",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "To lower soil pH for acid-loving blueberries, mix agricultural sulfur into the top six inches of soil at a rate of one pound per hundred square feet. This process should be done in the autumn to allow the soil chemistry to adjust before spring planting. Always test the pH again before setting the plants.",
+  "search_words": "gardening horticulture amendment acidity fertilizer fruit growing shrubs berries garden agriculture alkaline conditioning preparation dirt",
+  "question": "What rate of agricultural sulfur should I mix into the soil to lower the pH for blueberries?",
+  "agent_query": "agricultural sulfur soil lower pH blueberries rate amount acidify",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "Adding crushed eggshells to your compost bin provides a slow-release source of calcium, which prevents blossom end rot in nightshade vegetables. For faster absorption, pulverize the shells into a fine powder before scattering them around the base of the plants. This technique works best when implemented during the transplanting phase.",
+  "search_words": "gardening fertilizer organic soil amendment tomatoes peppers recycling waste nutrients agriculture home garden growing planting kitchen scraps rot prevention",
+  "question": "How can I prepare egg casings so they break down quicker to stop my vegetables from rotting at the base?",
+  "agent_query": "eggshells egg casings decompose faster blossom end rot calcium vegetables",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "When transitioning your cat to a raw food diet, start by mixing 10% of the new raw food with 90% of their current canned food. Gradually increase the raw portion over a period of fourteen days to prevent gastrointestinal upset. Monitor their stool consistency closely during this transition.",
+  "search_words": "feline pet nutrition raw feeding BARF wet food kibble digestion health veterinary kittens switching meat meals digestive wellness",
+  "question": "How long should the transition period be when switching my cat to a raw food diet?",
+  "agent_query": "cat raw food diet transition period switch schedule timeline",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "Canine separation anxiety can be mitigated by leaving a recently worn t-shirt in your dog's crate to provide a comforting scent. Additionally, playing classical music at a low volume has been shown to reduce cortisol levels in dogs left alone for up to four hours. Avoid dramatic departures or arrivals to keep their energy levels neutral.",
+  "search_words": "pet behavior puppy stress relief calming training kennel soothing separation distress veterinary relaxation sound therapy pet care nervous barking whining",
+  "question": "What kind of audio can I play to lower stress hormones in my pup when I go out?",
+  "agent_query": "puppy dog anxiety stress music audio sounds calm cortisol",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "To treat mild flea infestations on puppies under twelve weeks old, use a fine-toothed flea comb dipped in warm soapy water rather than chemical topicals. Bathe them with a gentle, unscented baby shampoo, ensuring you dry them thoroughly to prevent hypothermia. Repeat this manual grooming process daily until no fleas remain.",
+  "search_words": "dog puppy care parasite veterinary washing bath cleaning insects natural remedy safe young dogs coat care pet hygiene combing detangling",
+  "question": "What should I dip the flea comb in when treating a young puppy for fleas?",
+  "agent_query": "flea comb dip puppy fleas soapy water alcohol dish soap",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "If your indoor rabbit exhibits signs of boredom, such as chewing on baseboards, provide them with untreated willow twigs or cardboard tubes stuffed with timothy hay. These items satisfy their natural urge to gnaw and keep their continuously growing teeth worn down safely. Ensure the cardboard does not contain any toxic adhesives.",
+  "search_words": "bunny pet care behavior toys enrichment rodent lagomorph dental health accessories cage hutch playing wood fiber stimulation",
+  "question": "What safe wooden items can I give my bunny to stop them from damaging the wooden trim on my walls?",
+  "agent_query": "rabbit bunny safe wood chew toys baseboards trim damage",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "The diagnostic trouble code P0420 indicates that the catalytic converter's oxygen storage capacity has fallen below the minimum threshold. This is often caused by an exhaust leak upstream of the sensor rather than a failed converter itself. Inspect the exhaust manifold gaskets first before purchasing expensive replacement parts.",
+  "search_words": "car repair automotive vehicle check engine light OBD2 scanner emissions muffler pipe mechanic troubleshooting auto parts maintenance DIY diagnostics",
+  "question": "What does diagnostic trouble code P0420 mean?",
+  "agent_query": "code P0420 meaning definition catalytic converter efficiency DTC",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "To properly bleed a hydraulic clutch system, locate the slave cylinder bleed screw and attach a clear vinyl hose. Submerge the other end of the hose in a container filled with fresh DOT 4 brake fluid to prevent air from being sucked back into the system. Have an assistant pump the clutch pedal three times before holding it down.",
+  "search_words": "car maintenance automotive repair vehicle transmission manual gearbox bleeding brakes mechanic DIY fluid flush master cylinder lines automotive tools garage servicing hydraulic fluid",
+  "question": "What specific type of hydraulic fluid is required when removing air bubbles from my manual transmission's pedal mechanism?",
+  "agent_query": "clutch bleeding hydraulic fluid manual transmission brake fluid DOT",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "When replacing front brake pads on a 2018 sedan, torque the caliper guide pins to exactly 25 foot-pounds to prevent binding. Apply a thin layer of silicone-based brake grease to the back of the pads where they contact the caliper piston. Never use petroleum-based lubricants as they will degrade the rubber dust boots.",
+  "search_words": "car repair automotive maintenance vehicle brakes rotors DIY mechanic disc brakes lubrication squeak prevention installation tools auto parts servicing garage wheels",
+  "question": "What torque spec should I use for the caliper guide pins on a 2018 sedan?",
+  "agent_query": "caliper guide pins slider bolts torque spec brakes sedan",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "A squealing sound coming from the engine bay during cold starts usually points to a worn serpentine belt or a failing tensioner pulley. If the noise disappears after spraying a small amount of water on the ribbed side of the belt, the belt itself is misaligned or dried out. Replace the belt immediately if you notice any deep transverse cracks.",
+  "search_words": "car repair automotive maintenance vehicle belt replacement squeak mechanics diagnostics alternator drive belt accessory belt troubleshooting auto parts DIY motor car sounds",
+  "question": "How can I test if the loud high-pitched noise under my hood in the morning is just a dry accessory belt?",
+  "agent_query": "squeal squeak accessory serpentine belt test water spray noise hood",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "To clean the fretboard of an acoustic guitar with an unfinished rosewood fingerboard, apply a few drops of pure lemon oil to a microfiber cloth. Rub the oil gently along the grain of the wood, then immediately buff off any excess with a dry cloth to prevent saturation. This should be done no more than twice a year to avoid softening the wood.",
+  "search_words": "luthier instrument maintenance guitar care neck strings cleaning kit wood conditioner polish musical instruments fret care rosewood oil setup repair hydration maintenance",
+  "question": "How often should I apply lemon oil to my acoustic guitar's unfinished rosewood fretboard?",
+  "agent_query": "lemon oil guitar rosewood fretboard fingerboard frequency how often condition",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "When setting up a tube amplifier, ensure the impedance selector switch on the back matches the total ohms of your speaker cabinet. Running an 8-ohm amplifier output into a 4-ohm cabinet can cause the output transformer to overheat and eventually fail. Always use a dedicated, heavy-gauge speaker cable rather than a standard instrument shield cable.",
+  "search_words": "guitar amp valve amplifier audio equipment electronics music gear matching ohms head cabinet wiring sound engineering stage gear connection electric guitar resistance load",
+  "question": "What component of my valve amp might burn out if I plug it into a cabinet with mismatched electrical resistance?",
+  "agent_query": "tube valve amp output transformer mismatch impedance cabinet ohm damage",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "Condenser microphones require 48-volt phantom power to charge the internal capacitor and operate the active preamplifier circuitry. This power is delivered directly through the standard three-pin XLR cable from your audio interface or mixing console. Dynamic microphones, however, do not require this external voltage and can be damaged by it if wired incorrectly.",
+  "search_words": "recording studio audio engineering sound gear mic vocals music production phantom supply cables sound card mixer recording equipment acoustics broadcasting podcasting preamp",
+  "question": "What voltage of phantom power do condenser microphones require?",
+  "agent_query": "phantom power voltage condenser microphone 48V requirements",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "To minimize latency when recording vocals in your digital audio workstation, set your audio buffer size to 64 or 128 samples. If you experience clicking or popping sounds during playback, increase the buffer size to 512 samples to give your computer's CPU more processing time. Always disable heavy master bus plugins during the tracking phase.",
+  "search_words": "DAW music production audio engineering recording studio sound card ASIO driver delay lag computer audio mixing mastering software interface settings",
+  "question": "What adjustment should I make to my DAW settings if I hear static and crackling while listening back to my tracks?",
+  "agent_query": "DAW buffer size latency static crackling audio interface sample rate",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "In the board game \"Terraforming Mars,\" the standard project \"Asteroid\" costs 14 megacredits and increases the global temperature by one step. This action also allows you to remove up to two plants from any opponent's reserve, making it a highly tactical late-game move. It does not grant any immediate victory points.",
+  "search_words": "tabletop gaming strategy game card game boardgames sci-fi space colonizing Mars resources engine builder FryxGames drafting cards multiplayer hobby gaming",
+  "question": "How many megacredits does the \"Asteroid\" standard project cost in Terraforming Mars?",
+  "agent_query": "Terraforming Mars Asteroid standard project cost megacredits MC",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "For high-contrast black and white film photography, Kodak Tri-X 400 is highly recommended due to its wide exposure latitude and classic grain structure. When developing this specific film at home, use D-76 developer diluted 1:1 at 20 degrees Celsius for exactly nine and a half minutes. Agitate the tank gently for five seconds every thirty seconds.",
+  "search_words": "darkroom analog photography processing chemicals negatives reel developer fixer stop bath 35mm medium format photography hobby vintage silver halide cameras",
+  "question": "What is the recommended temperature and duration for processing Kodak Tri-X 400 with diluted D-76?",
+  "agent_query": "Kodak Tri-X 400 D-76 developer 1:1 development time temperature chart",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "To burnish the edges of vegetable-tanned leather, apply a small amount of Tokonole burnishing gum using your finger or a spatula. Rub the edge vigorously with a wooden slicker until it turns dark and glossy. This process seals the fibers and prevents the leather from fraying over time.",
+  "search_words": "leathercraft leatherworking crafting DIY hobby tooling finishing edge paint handcraft workshop burnisher slicking gum tragacanth edge finishing handmade",
+  "question": "What tool should I use to rub the edge of vegetable-tanned leather after applying Tokonole?",
+  "agent_query": "leather burnishing slicker edge Tokonole rub wood tool",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "When painting miniature figures, the \"wet palette\" technique keeps acrylic paints usable for days by using a damp sponge under a sheet of parchment paper. This prevents the paint from drying out rapidly on your workspace, allowing for smoother blending and glazing. Ensure you do not use wax paper, as the wax will transfer to your brush and ruin the paint adhesion.",
+  "search_words": "Warhammer tabletop gaming model kit hobby acrylic medium dilution paint palette miniatures detailing airbrush hobbyist crafting figure painting wet blending thinning",
+  "question": "What kind of paper should I avoid using in my moisture-retaining tray for miniature painting because it ruins the paint's ability to stick?",
+  "agent_query": "wet palette parchment wax baking paper miniature painting medium stick",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "Backup log from 2023-10-15 02:00:00. Error: Backup of /Users/admin/Documents/Tax_2022.pdf failed because the file was locked by another process (Acrobat.exe). All other 142 files were successfully backed up to iCloud.",
+  "search_words": "cloud storage fail pdf reader lock document archive save backup security error log",
+  "question": "Why did the backup of my Tax 2022 PDF fail on October 15th?",
+  "agent_query": "backup Tax 2022 PDF fail failure error October 15 Oct",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "Output of 'df -h': Filesystem /dev/disk1s1 has 465Gi total capacity, with 412Gi used and 53Gi available (88% capacity). The directory /Users/admin/Downloads accounts for 120Gi of the used space, mostly consisting of uncompressed video files.",
+  "search_words": "disk space storage drive full cleanup gigabytes videos folder directory usage check macbook",
+  "question": "How much free storage do I have left on my primary drive, and what's hogging the most room?",
+  "agent_query": "free storage space disk primary drive capacity full size largest",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "File search results for 'duplicate': Found two identical folders named 'Hawaii_2021_Backup' and 'Hawaii_2021_Copy' in /Users/admin/Pictures. Both folders contain exactly 342 JPEG files and occupy 4.2 GB of disk space.",
+  "search_words": "photos pictures storage cleanup identical folders matches twin replica space saving images gallery",
+  "question": "How many JPEG files are in the duplicate Hawaii 2021 folders?",
+  "agent_query": "JPEG jpg Hawaii 2021 duplicate copy double folder directory photo",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "System event log: External device 'Crucial_X8_SSD' was improperly disconnected at 14:22:10 on Wednesday. This interrupted an active file transfer of 'Project_Archive_2020.zip', resulting in a corrupted destination file.",
+  "search_words": "hard drive unplugged crash flash drive transfer failure corrupted zip archive data loss",
+  "question": "Did something go wrong when I unplugged my portable drive last Wednesday afternoon?",
+  "agent_query": "unplugged disconnect eject portable external drive Wednesday afternoon error fail",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "Email from Sarah Jenkins (s.jenkins@company.com) sent Oct 14: 'Hi team, we need to push the Project Alpha design phase deadline back by two weeks. The lead designer is out sick, and we cannot proceed without her approvals.'",
+  "search_words": "schedule delay extension delay sick leave designer approval status update message timeline",
+  "question": "What reason did Sarah Jenkins give for pushing back the Project Alpha design phase deadline?",
+  "agent_query": "Sarah Jenkins Project Alpha design deadline delay postpone schedule extension",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "Email from Mark Vance (m.vance@company.com) sent Oct 15: 'I have approved the budget request for the Project Beta software licenses. The total amount of $4,500 has been allocated from the Q4 engineering budget, and you can now purchase the Jira licenses.'",
+  "search_words": "finance money funding software tools purchase jira subscription manager signoff engineering cost",
+  "question": "Did we get the green light to buy those new tools for the Beta team, and how much did they let us spend?",
+  "agent_query": "approve green light buy purchase tools equipment Beta team budget spend",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "Email thread 'Project Gamma Launch Timeline' on Oct 16: Marketing suggests moving the launch from Nov 1 to Nov 15 to avoid clashing with the national holiday. Product management agreed, noting that the extra two weeks will allow for more QA testing.",
+  "search_words": "marketing campaign release date delay calendar schedule product management quality assurance testing",
+  "question": "Why did marketing suggest moving the Project Gamma launch from Nov 1 to Nov 15?",
+  "agent_query": "marketing Project Gamma launch Nov November 1 15 delay postpone move",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "Automated Email from Procurement System: 'Pending Approval: Request #88921 for Project Delta hardware procurement (5x Dell Monitors, total $1,250). This request requires secondary approval from the Department Head because it exceeds the $1,000 threshold.'",
+  "search_words": "shopping buy screens hardware price limit manager authorization order requisition office supplies",
+  "question": "Why is the order for the new screens for the Delta group stuck in the system?",
+  "agent_query": "order screens monitors displays Delta group stuck pending delay hold",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "Calendar Event: Dentist Appointment. Tuesday, Oct 24, 2:00 PM - 3:00 PM. Location: Bright Smiles Dental, Suite 400. Note: Do not forget to bring the insurance card and arrive 15 minutes early.",
+  "search_words": "teeth checkup clinic health medical appointment schedule calendar reminder card coverage",
+  "question": "What time is my dentist appointment next Tuesday, and is there anything I need to bring?",
+  "agent_query": "dentist dental appointment visit Tuesday schedule time bring items checklist",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "Calendar conflict detected on Thursday, Oct 26: 'Weekly Engineering Sync' (10:00 AM - 11:00 AM) overlaps with 'Client Presentation: Acme Corp' (10:30 AM - 11:30 AM). Both events are marked as high priority on your work calendar.",
+  "search_words": "schedule overlap double booking meeting work calendar time management organization planning clash",
+  "question": "Which two meetings are scheduled at the same time on Thursday morning?",
+  "agent_query": "meetings scheduled conflict overlap double booking Thursday morning calendar",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "Calendar Event: Virtual Coffee with Dr. Aris. Friday, Oct 27, 9:30 AM - 10:00 AM. Link: Zoom meeting ID 882-991-002. Note: Discuss career mentorship and potential research collaboration opportunities.",
+  "search_words": "videoconference call online meeting academic advisor career advice university project partnership",
+  "question": "What is the Zoom meeting ID for my virtual coffee with Dr. Aris?",
+  "agent_query": "Zoom meeting ID virtual coffee Dr Aris link call video",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "Calendar Event: Flight to Chicago (UA 442). Friday, Oct 27, Depart LGA at 7:00 AM, Arrive ORD at 8:45 AM. Confirmation code: FX92LL. Seat assignment: 12C (Aisle).",
+  "search_words": "travel plane ticket airport booking flight details reservation united airlines transport itinerary",
+  "question": "Where am I sitting on my plane ride to Illinois on Friday?",
+  "agent_query": "seat sitting plane flight Illinois Friday boarding pass ticket travel",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "Meeting Notes: Marketing Sync (Oct 12). Attendees: Dave, Clara, Liam. Action Items: Dave to update social media channels with the new logo by Friday; Clara to draft the press release; Liam to check ad spend budget.",
+  "search_words": "minutes task list actions branding public relations advertising budget planning team alignment",
+  "question": "What action item was Dave assigned during the marketing sync on Oct 12?",
+  "agent_query": "Dave action item task assignment marketing sync Oct October 12",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "Meeting Transcript Snippet: Engineering Review (Oct 13). 'We have decided to officially deprecate API v1 by the end of this year. All legacy clients must migrate to API v2 by December 31st to avoid service disruption.'",
+  "search_words": "developer transition deprecation software update endpoint migration timeline support end of life",
+  "question": "When do our old integration partners need to switch over to the newer interface?",
+  "agent_query": "integration partners switch transition migration legacy newer interface API upgrade deadline",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "Meeting Notes: HR Policy Review (Oct 14). Discussed the new remote work stipend. Employees will receive $50 per month to offset home internet costs, starting in January 2024. Claims must be submitted via the HR portal.",
+  "search_words": "benefits allowance remote office internet bill reimbursement human resources policy document payout",
+  "question": "How much is the new remote work stipend discussed in the HR policy review on Oct 14?",
+  "agent_query": "remote work stipend WFH allowance HR policy review Oct October 14",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "Meeting Minutes: Product Brainstorm (Oct 15). The team voted to prioritize the 'dark mode' interface for the Q4 release. This feature was deemed highly requested by mobile users, beating out the 'custom themes' proposal.",
+  "search_words": "user interface design mobile app theme options features voting priority product development",
+  "question": "What visual update did the mobile crowd want most that we decided to build before the year ends?",
+  "agent_query": "visual update UI design mobile app crowd users request year end",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "Document Summary: 'Quarterly Financial Report Q3.pdf'. Located in /Users/admin/Documents/Finance. The report shows a 12% increase in software subscription revenue, but a 5% decrease in hardware consulting services compared to Q2.",
+  "search_words": "earnings sales money analysis hardware consulting loss profit business review documentation",
+  "question": "What was the percentage increase in software subscription revenue in the Quarterly Financial Report Q3?",
+  "agent_query": "percentage increase growth software subscription revenue Quarterly Financial Report Q3 earnings",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "Draft Document: 'Employee Handbook 2024.docx'. Section 4.2: Pet Policy. 'Well-behaved dogs are permitted in the office on Tuesdays and Thursdays. Owners must register their pets with HR and provide up-to-date vaccination records.'",
+  "search_words": "office rules guidelines canine animals workplace registration health safety hr policy manual",
+  "question": "On which days can I bring my pup to work according to the upcoming company guidelines?",
+  "agent_query": "pup dog pet work office company guidelines policy rules days",
+  "reworded": true
+ },
+ {
+  "kind": "result",
+  "text": "Text file: 'ideas.txt' in /Users/admin/Desktop. Notes for a sci-fi novel: 'Protagonist is a colony pilot named Silas who discovers a derelict alien vessel orbiting Jupiter's moon Europa. The ship contains a map to a hidden star system.'",
+  "search_words": "writing fiction book story space alien exploration astronomy creative writing notebook draft",
+  "question": "What is the name of the colony pilot protagonist in my sci-fi novel notes in ideas.txt?",
+  "agent_query": "colony pilot protagonist character sci-fi novel science fiction ideas txt draft",
+  "reworded": false
+ },
+ {
+  "kind": "result",
+  "text": "Spreadsheet Export: 'Office_Inventory_Oct.csv'. Row 12: Blue Pens (Qty: 4, Reorder: Yes). Row 15: Sticky Notes - Yellow (Qty: 2, Reorder: Yes). Row 22: Printer Paper - Letter (Qty: 45, Reorder: No).",
+  "search_words": "supplies stationary list reorder stock management spreadsheet csv sheets warehouse logistics",
+  "question": "Which office supplies are running dangerously low and need to be purchased again?",
+  "agent_query": "office supplies low stock inventory depleted reorder buy purchase stationery",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "user: I noticed some tiny black beetles eating my heirloom tomato leaves this morning. Do you think neem oil or soap spray would work better to get rid of them?",
+  "search_words": "pest control garden insects bugs organic insecticide plants vegetables farming agriculture crop damage remedy treatment flea-beetles",
+  "question": "What kind of bugs did I find eating my heirloom tomato leaves?",
+  "agent_query": "heirloom tomato leaves bugs pests insects worms caterpillars eating chewing",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: For flea beetles on tomatoes, a dusting of diatomaceous earth is actually more effective than neem oil. Just make sure to reapply it after it rains.",
+  "search_words": "pest control organic garden insecticide powder non-toxic insects bugs horticulture crop protection soil application natural remedy",
+  "question": "What powdery substance did you suggest putting on my plants to stop the pests after it pours?",
+  "agent_query": "powdery substance dust powder plants pests rain pours diatomaceous earth",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "user: My Roma tomatoes have these dark, sunken spots right on the bottom of the fruit. Is that blossom end rot or some kind of fungus?",
+  "search_words": "garden disease vegetable plant calcium deficiency soil problem black marks decay gardening crop damage pathology diagnosis",
+  "question": "What did I say was wrong with my Roma tomatoes?",
+  "agent_query": "Roma tomatoes wrong issue problem sick spots rot disease",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: That sounds like blossom end rot, which is caused by a calcium deficiency in the soil. Try watering them more consistently to help the roots absorb the nutrients.",
+  "search_words": "tomato plant disease garden vegetable care irrigation moisture minerals fertilizer gardening crop health treatment prevention",
+  "question": "What mineral lack causes the underside of my veggies to decay?",
+  "agent_query": "mineral lack deficiency veggies underside decay rot blossom end calcium",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "user: I want to start adding raw carrots and green beans to Buster's kibble to help him lose some weight. How much should I give him?",
+  "search_words": "dog pet diet canine food nutrition obesity feeding portion vegetables healthy veterinary animal calories",
+  "question": "What vegetables did I want to add to Buster's kibble?",
+  "agent_query": "Buster dog kibble food vegetables veggies add mix",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: You can replace up to 10% of Buster's daily food with those veggies safely. Just make sure to steam the green beans first so they are easier for his stomach to digest.",
+  "search_words": "dog pet diet canine nutrition cooking preparation digestion health veterinary kibble carrots weight loss safe",
+  "question": "How should I prepare the long green legumes before putting them in my pup's bowl?",
+  "agent_query": "prepare long green legumes beans dog pup bowl cook steam",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "user: Buster has been scratching his left ear constantly today and it smells a bit sweet, like yeast. Should I clean it with apple cider vinegar?",
+  "search_words": "dog pet canine infection itching veterinary treatment medicine care symptoms irritation health cleaning home remedy",
+  "question": "Which of Buster's ears has he been scratching constantly?",
+  "agent_query": "Buster dog ears scratching scratch constant itchy left right",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: Please don't use vinegar, as it can burn if the ear is irritated. Instead, use a veterinary-approved ear flush containing ketoconazole to clear up the fungal infection.",
+  "search_words": "dog pet canine medicine drops treatment yeast cure health care cleaning wash otitis scratching safety",
+  "question": "What specific chemical compound did you recommend to treat my canine's smelly auditory canal?",
+  "agent_query": "chemical compound canine dog smelly ear canal auditory treat recommend",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "user: I'm thinking of buying a Fender Blues Junior amp for my bedroom studio. Is 15 watts going to be too loud for a small apartment?",
+  "search_words": "guitar amplifier tube volume music gear equipment audio home practice sound level attenuator electric musician",
+  "question": "What amplifier model am I thinking of buying for my bedroom studio?",
+  "agent_query": "amplifier amp model buy bedroom studio music practice",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: The Blues Junior can get surprisingly loud because it's a tube amp. I'd recommend getting a JHS Little Black Box to put in the effects loop so you can control the volume without losing the tone.",
+  "search_words": "guitar amplifier attenuator signal path bedroom apartment music gear equipment sound level Fender audio loop",
+  "question": "What accessory did you advise me to install to keep my tube amplifier quiet while retaining its sound quality?",
+  "agent_query": "accessory tube amplifier amp quiet noise attenuator volume sound quality",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "user: My acoustic guitar strings feel really stiff and rusty, especially the G string. I haven't changed them since I bought the Elixir Nanoweb pack last November.",
+  "search_words": "instrument maintenance replacement music gear bronze coated tension playability sound quality tuning fretboard care old",
+  "question": "When did I last change my acoustic guitar strings?",
+  "agent_query": "last change acoustic guitar strings date replaced new",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: For your acoustic, you should try the custom light gauge (.011-.052) phosphorus bronze strings next time. They will feel much softer on your fingers than your current heavy set.",
+  "search_words": "guitar replacement music gear instrument playability tension Elixir coated maintenance tuning sound tone comfort rust",
+  "question": "What thickness and metal alloy did you suggest for my wooden stringed instrument?",
+  "agent_query": "thickness gauge metal alloy guitar strings wooden instrument phosphor bronze",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "user: My Honda Civic made a clicking noise when I turned the key this morning, and the dashboard lights just flickered. Is the starter dead or is it just a dead battery?",
+  "search_words": "car vehicle automotive engine ignition start troubleshooting electrical alternator jump cable repair mechanic diagnosis power",
+  "question": "What kind of noise did my Honda Civic make when I tried to start it?",
+  "agent_query": "noise sound Honda Civic start click crank noise grind",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: A rapid clicking usually points to a drained battery rather than a failed starter. Check if the terminals have any white powdery corrosion blocking the current.",
+  "search_words": "car vehicle automotive engine ignition start troubleshooting electrical alternator jump cable repair mechanic maintenance clean",
+  "question": "What color residue should I look for on the electrical connectors of my vehicle?",
+  "agent_query": "color residue electrical connectors battery terminals vehicle car corrosion rust",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "user: I checked my oil dipstick and the fluid looks milky and light brown, like a chocolate milkshake. That's a really bad sign, right?",
+  "search_words": "car vehicle engine coolant head gasket leak damage mechanic automotive repair maintenance contamination water radiator",
+  "question": "What did I say my oil looked like when I checked the dipstick?",
+  "agent_query": "oil look dipstick check engine color milky cloudy brown",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: Yes, a milky appearance indicates that coolant is mixing with your engine oil. This is almost certainly due to a blown head gasket, and you should avoid driving the car.",
+  "search_words": "vehicle automotive repair mechanic damage leak radiator fluid contamination dipstick failure breakdown drive safety maintenance",
+  "question": "Which internal seal has likely ruptured to cause my motor lubricants to blend with the radiator fluid?",
+  "agent_query": "internal seal ruptured motor lubricants oil radiator fluid blend head gasket",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "user: I'm trying to hand-stitch this vegetable-tanned leather wallet, but my needles keep getting stuck in the holes. Should I use a different size thread?",
+  "search_words": "crafting sewing saddle stitch craft handmade tools hobby wax thickness cord DIY accessory making technique",
+  "question": "What kind of leather am I using to make my wallet?",
+  "agent_query": "leather wallet make craft type veg tan full grain",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: If you are using 0.8mm thread, try switching to 0.6mm Tiger thread. Also, rubbing some beeswax on your thread before sewing will help it glide through the prepunched holes much easier.",
+  "search_words": "leather wallet hand-stitch craft handmade tools hobby wax thickness cord DIY accessory making needles stuck",
+  "question": "What natural substance should I coat my sewing line with to reduce friction?",
+  "agent_query": "natural substance coat sewing line thread friction wax beeswax",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "user: I want to build a small cutting board out of walnut and maple, but I'm worried about the glue holding up under water. Is Titebond II waterproof enough?",
+  "search_words": "woodworking kitchen block adhesive wood joinery food-safe crafting DIY carpenter timber moisture construction bonding strength",
+  "question": "What kind of wood am I planning to use for my cutting board?",
+  "agent_query": "wood cutting board plan make timber maple walnut cherry",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: For items that will be washed frequently, you should use Titebond III Ultimate wood glue because it is waterproof and FDA-approved for indirect food contact.",
+  "search_words": "cutting board walnut maple kitchen block adhesive joinery crafting DIY carpenter timber moisture bonding strength",
+  "question": "Which specific adhesive grade did you suggest for kitchen items that undergo regular rinsing?",
+  "agent_query": "adhesive glue grade kitchen items rinse wash waterproof Titebond",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: I have saved your 2023 tax return PDF in the 'Financials' folder on your Desktop.",
+  "search_words": "IRS income filing taxes document file storage records money accounting revenue submission government declaration finance",
+  "question": "Where did you save my 2023 tax return PDF?",
+  "agent_query": "2023 tax return PDF file folder save location download",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "user: Please move the W-2 scan from my Downloads to the 'Tax Prep' folder.",
+  "search_words": "transfer wage earnings statement employer income taxes filing IRS document organization relocate file directory upload",
+  "question": "Where did I ask you to put the wage statement image?",
+  "agent_query": "wage statement image photo W2 paystub save location folder",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: I've successfully shared the 'Schedule C draft' document with your accountant, Sarah.",
+  "search_words": "sent business sole proprietor income expenses profit loss taxes CPA professional collaborative transfer file financial",
+  "question": "Who did you share the Schedule C draft document with?",
+  "agent_query": "Schedule C draft document share sent recipient email access",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "user: Can you rename the file 'tax_notes_final.txt' to '2023_Tax_Deductions_List.txt'?",
+  "search_words": "change title label text memo write-off writeoffs savings IRS filing expense financial organization update document",
+  "question": "What did I change the name of the tax memo text file to?",
+  "agent_query": "tax memo text file rename name change title TXT",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: I have scheduled the Project Apollo kickoff meeting for next Tuesday at 10:00 AM in the Main Conference Room.",
+  "search_words": "calendar launch start initiative session appointment booking discussion team workspace office board schedule event agenda",
+  "question": "When and where is the Project Apollo kickoff meeting scheduled?",
+  "agent_query": "Project Apollo kickoff meeting schedule date time location room",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "user: Let's push the Apollo design review back by two hours because the team needs more time.",
+  "search_words": "delay postpone reschedule calendar meeting session presentation feedback UX UI graphics schedule appointment adjustment late",
+  "question": "Which session did I delay by 120 minutes for the creative team?",
+  "agent_query": "creative team session delay postpone reschedule 120 minutes hours",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: I sent the calendar invite for the Apollo budget alignment to Dave and Priya.",
+  "search_words": "email invitation meeting schedule finance money cost projection planning coordination colleagues team appointment event outlook",
+  "question": "Who did you send the calendar invite for the Apollo budget alignment to?",
+  "agent_query": "Apollo budget alignment calendar invite sent recipient email schedule",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "user: Please cancel the Apollo marketing sync that was set for Friday afternoon.",
+  "search_words": "delete remove call off meeting advertising promotion coordination alignment calendar appointment schedule weekend event",
+  "question": "Which end-of-week promotional meeting did I call off?",
+  "agent_query": "end of week promotional meeting cancel call off reschedule",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: You received an email from Acme Corp asking for the updated pricing sheet.",
+  "search_words": "message inbox client customer request cost rates fees catalog document spreadsheet sales business inquiry quote",
+  "question": "What did Acme Corp ask for in their email?",
+  "agent_query": "Acme Corp email request ask inquire message demand",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "user: Send a reply to Zenith Inc saying we will deliver the prototype by next Monday.",
+  "search_words": "email answer response client customer partner sample model demo product deadline schedule shipping dispatch communication",
+  "question": "What commitment did I make to our partner firm regarding the initial model shipment date?",
+  "agent_query": "partner firm initial model shipment delivery date commitment promise",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: I've flagged the email from BetaTech regarding their contract renewal deadline.",
+  "search_words": "marked starred important message inbox vendor client agreement legal extension expiration date alert reminder business",
+  "question": "Why did you flag the email from BetaTech?",
+  "agent_query": "BetaTech email flag star alert important warning reason",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "user: Archive all emails from Delta Consulting that are older than six months.",
+  "search_words": "store save cleanup inbox messages correspondence vendor agency partner history records clean organization old half-year",
+  "question": "What did I do with the half-year-old correspondence from our external advisors?",
+  "agent_query": "six months old correspondence external advisors delete archive move",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: I found three duplicate copies of 'Q3 Pitch Deck v2' in your Documents folder and deleted two of them.",
+  "search_words": "presentation slides cleanup storage file identical redundancy trash removed third quarter sales investor business organization",
+  "question": "How many copies of 'Q3 Pitch Deck v2' did you delete?",
+  "agent_query": "Q3 Pitch Deck v2 delete remove trash copies count",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "user: Upload the 'Q4 Strategy Slides' to the shared team Google Drive.",
+  "search_words": "transfer post presentation PowerPoint cloud storage collaboration group fourth quarter planning roadmap business document online",
+  "question": "Where did I request you to transfer the upcoming quarterly roadmap presentation?",
+  "agent_query": "quarterly roadmap presentation transfer move upload send location destination",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: The presentation file 'Client_Demo_Final.pptx' is too large to email, so I uploaded it to Dropbox instead.",
+  "search_words": "slides PowerPoint size limit cloud storage transfer sharing send attachment customer pitch showcase big external",
+  "question": "Why did you upload 'Client_Demo_Final.pptx' to Dropbox instead of emailing it?",
+  "agent_query": "Client Demo Final pptx Dropbox upload email reason why",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "user: Export the slides from yesterday's workshop as a PDF and email them to the attendees.",
+  "search_words": "convert save presentation seminar class training document send message participants audience guests share file attachment",
+  "question": "What format did I want the prior day's seminar graphics converted to for the participants?",
+  "agent_query": "prior day seminar graphics convert format export PNG PDF",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: I booked your flight to Chicago for the annual conference, departing on October 12th at 8:00 AM.",
+  "search_words": "travel airplane ticket reservation trip business event summit convention departure morning schedule transport itinerary airline",
+  "question": "When does my flight to Chicago depart?",
+  "agent_query": "flight Chicago depart departure schedule time date ticket",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "user: Add a hotel reservation reminder to my calendar for the nights of October 12th and 13th.",
+  "search_words": "booking lodging accommodation stay schedule alert notification travel trip business event room check-in dates itinerary",
+  "question": "For which dates did I schedule a lodging alert?",
+  "agent_query": "lodging hotel alert notification schedule dates booking stay",
+  "reworded": true
+ },
+ {
+  "kind": "turn",
+  "text": "assistant: Your dinner meeting with the regional director is scheduled for October 13th at 7:00 PM at 'The Bistro'.",
+  "search_words": "meal food restaurant appointment calendar boss manager executive business evening night schedule reservation discussion client",
+  "question": "Where and when is my dinner meeting with the regional director?",
+  "agent_query": "dinner meeting regional director location date time restaurant schedule",
+  "reworded": false
+ },
+ {
+  "kind": "turn",
+  "text": "user: Block out the morning of October 14th on my calendar so I can prepare for my presentation.",
+  "search_words": "reserve schedule busy time focus study practice slides speech talk demo event appointment free agenda",
+  "question": "Why did I request to secure the AM hours of the fourteenth?",
+  "agent_query": "secure block AM morning fourteenth 14th schedule calendar reason",
+  "reworded": true
+ },
+ {
+  "kind": "hindi",
+  "text": "यूज़र ने अपनी रसोई के लिए नया स्मार्ट ओवन खरीदा और उसकी तापमान सेटिंग को हमेशा 180 डिग्री सेल्सियस पर रखने का फैसला किया।",
+  "search_words": "बेकिंग केक पिज्जा माइक्रोवेव तंदूर बिजली उपकरण किचन खाना पकाना ग्रिल टोस्टर होम अप्लायंसेज हीट गरम",
+  "question": "मैंने अपने नए स्मार्ट ओवन का तापमान कितने डिग्री पर सेट करने का फैसला किया था?",
+  "agent_query": "स्मार्ट ओवन तापमान डिग्री सेट smart oven temperature degree celsius fahrenheit",
+  "reworded": false
+ },
+ {
+  "kind": "hindi",
+  "text": "यूज़र ने अपनी मां की पुरानी रेसिपी बुक से पनीर बटर मसाला बनाने के लिए कश्मीरी लाल मिर्च का इस्तेमाल करने का निर्णय लिया।",
+  "search_words": "सब्जी खाना पकाना रसोईघर भोजन तीखा स्वाद ग्रेवी डिनर लंच भारतीय व्यंजन कुकबुक कढ़ाई शेफ",
+  "question": "मम्मी वाले पनीर व्यंजन में तीखेपन के लिए मैंने क्या डालने का तय किया था?",
+  "agent_query": "मम्मी पनीर रेसिपी तीखापन मिर्च मसाला paneer spicy chili masala spice",
+  "reworded": true
+ },
+ {
+  "kind": "hindi",
+  "text": "माइक्रोवेव की खराबी के बाद यूज़र ने तय किया कि वे अब से केवल इंडक्शन कुकटॉप पर ही चाय बनाएंगे।",
+  "search_words": "चूल्हा बिजली बर्तन केतली नाश्ता सुबह रसोई उपकरण हीटर रिपेयर खराब दूध पानी उबालना गरम",
+  "question": "माइक्रोवेव खराब होने के बाद मैंने चाय बनाने के लिए क्या तय किया था?",
+  "agent_query": "माइक्रोवेव खराब चाय केतली इंडक्शन microwave broken tea kettle induction gas",
+  "reworded": false
+ },
+ {
+  "kind": "hindi",
+  "text": "यूज़र ने रसोई के सिंक के नीचे वाले कैबिनेट में डिशवॉशर टैबलेट्स का नया पैकेट संभालकर रखा है।",
+  "search_words": "बर्तन सफाई धोना साबुन लिक्विड किचन दराज अलमारी स्वच्छता चमक जेल डिशवॉश साफ पानी घरेलू",
+  "question": "बर्तन धोने वाले साबुन के नए डिब्बे को मैंने बेसिन के नीचे कहाँ छुपाया है?",
+  "agent_query": "बर्तन साबुन डिब्बा बेसिन नीचे छुपाया dish soap box basin sink hide",
+  "reworded": true
+ },
+ {
+  "kind": "hindi",
+  "text": "यूज़र ने सोमवार की सुबह 10 बजे वाली टीम मीटिंग को हमेशा के लिए म्यूट करने का फैसला किया क्योंकि वे उस समय कोडिंग करते हैं।",
+  "search_words": "दफ्तर ऑफिस काम प्रोग्रामिंग सॉफ्टवेयर डेवलपर कंप्यूटर साइलेंट आवाज बंद जूम कॉल्स शेड्यूल समय नौकरी",
+  "question": "मैंने सोमवार की सुबह 10 बजे वाली टीम मीटिंग को म्यूट करने का फैसला क्यों किया था?",
+  "agent_query": "सोमवार सुबह 10 मीटिंग म्यूट monday morning team meeting mute reason",
+  "reworded": false
+ },
+ {
+  "kind": "hindi",
+  "text": "प्रोजेक्ट मैनेजर के साथ हुई बहस के बाद यूज़र ने अपना नया प्रोजेक्ट प्रपोजल केवल पीडीएफ फॉर्मेट में ही भेजने का निर्णय लिया।",
+  "search_words": "ऑफिस नौकरी बॉस दस्तावेज फाइल शेयर ईमेल रिपोर्ट विवाद काम कंप्यूटर सुरक्षित रीडर एडोब डॉक्यूमेंट",
+  "question": "बॉस के साथ अनबन के बाद मैंने अपनी नई योजना का मसौदा किस प्रारूप में भेजने का तय किया था?",
+  "agent_query": "बॉस योजना मसौदा प्रारूप भेजना boss plan draft format pdf doc",
+  "reworded": true
+ },
+ {
+  "kind": "hindi",
+  "text": "यूज़र ने वार्षिक क्लाइंट प्रेजेंटेशन के लिए नीले रंग की थीम चुनी क्योंकि क्लाइंट का लोगो भी नीले रंग का है।",
+  "search_words": "ऑफिस पीपीटी डिजाइन स्लाइड बिजनेस मीटिंग कॉर्पोरेट ब्रांड पहचान कलर सुंदर काम नौकरी प्रोजेक्ट कंप्यूटर",
+  "question": "मैंने वार्षिक क्लाइंट प्रेजेंटेशन के लिए नीले रंग की थीम क्यों चुनी थी?",
+  "agent_query": "क्लाइंट प्रेजेंटेशन नीला थीम client presentation blue theme reason ppt slides",
+  "reworded": false
+ },
+ {
+  "kind": "hindi",
+  "text": "यूज़र ने तय किया कि वे हर शुक्रवार शाम को अपने काम की साप्ताहिक प्रोग्रेस रिपोर्ट सीधे सीईओ को ईमेल करेंगे।",
+  "search_words": "ऑफिस नौकरी बॉस अपडेट हफ्ता संदेश जीमेल कंप्यूटर जानकारी स्टेटस परफॉरमेंस कॉर्पोरेट वीकली प्रेषित कार्य",
+  "question": "हफ्ते के आखिरी दिन दफ्तर के काम का लेखा-जोखा मुझे कंपनी के सबसे बड़े अधिकारी को कैसे भेजना है?",
+  "agent_query": "हफ्ता रिपोर्ट काम अधिकारी भेजना weekly report boss ceo send mail",
+  "reworded": true
+ },
+ {
+  "kind": "hindi",
+  "text": "यूज़र ने अपनी गोवा यात्रा के लिए समुद्र के किनारे वाले होटल 'ब्लू लैगून' में कमरा बुक किया था क्योंकि वहां वाई-फाई मुफ्त था।",
+  "search_words": "छुट्टी पर्यटन वेकेशन बीच इंटरनेट रिसॉर्ट बुकिंग ठहरना सफर घूमना फ्री नेटवर्क वाईफाई टूरिस्ट हॉलिडे",
+  "question": "मैंने गोवा यात्रा के लिए 'ब्लू लैगून' होटल में कमरा क्यों बुक किया था?",
+  "agent_query": "गोवा ब्लू लैगून होटल कमरा बुक goa blue lagoon hotel room book",
+  "reworded": false
+ },
+ {
+  "kind": "hindi",
+  "text": "दिल्ली की फ्लाइट में सीट चुनते समय यूज़र ने हमेशा की तरह खिड़की वाली सीट के बजाय गलियारे (आइल) वाली सीट को प्राथमिकता दी।",
+  "search_words": "हवाई जहाज यात्रा टिकट बुकिंग एयरपोर्ट सफर विमान आराम रास्ता विंडो एयरलाइन ट्रैवल पैसेंजर उड़ान",
+  "question": "राजधानी जाने वाले विमान में मैंने खिड़की के बगल बैठने के बजाय बीच के रास्ते वाली जगह क्यों चुनी?",
+  "agent_query": "विमान खिड़की बीच रास्ता सीट flight window aisle seat select reason",
+  "reworded": true
+ },
+ {
+  "kind": "hindi",
+  "text": "यूज़र ने पहाड़ों में ट्रैकिंग के दौरान अपने भारी बैग को ले जाने के लिए एक स्थानीय गाइड की मदद लेने का फैसला किया।",
+  "search_words": "पर्वतारोहण यात्रा पर्यटन सामान बोझा सहायक रास्ता रास्ता दिखाने वाला ट्रेक एडवेंचर छुट्टी पहाड़ी कैंपिंग हाइकिंग सफर",
+  "question": "पहाड़ों में ट्रैकिंग के दौरान भारी बैग ले जाने के लिए मैंने क्या फैसला किया था?",
+  "agent_query": "पहाड़ ट्रैकिंग भारी बैग सामान mountain trekking heavy backpack bag luggage",
+  "reworded": false
+ },
+ {
+  "kind": "hindi",
+  "text": "यूज़र ने अपनी यूरोप यात्रा के दौरान केवल क्रेडिट कार्ड का उपयोग करने का निर्णय लिया और नकद पैसे साथ नहीं रखे।",
+  "search_words": "विदेश पर्यटन सफर भुगतान डिजिटल बैंक मनी कैश वीजा मास्टरकार्ड खर्च शॉपिंग फॉरेक्स प्लास्टिक पेमेंट",
+  "question": "विदेश घूमते समय मैंने पैसों के लेन-देन के लिए बटुए में क्या रखने का मन बनाया था?",
+  "agent_query": "विदेश यात्रा पैसा बटुआ कार्ड foreign travel money wallet card cash",
+  "reworded": true
+ },
+ {
+  "kind": "hindi",
+  "text": "User ne apne laptop ki battery life badhane ke liye screen brightness ko hamesha 40 percent par set rakhne ka faisla kiya.",
+  "search_words": "computer charger display light dim power saving backup settings device work office screenlight electricity reduce",
+  "question": "Maine apne laptop ki battery life badhane ke liye screen brightness kitne percent par set karne ka faisla kiya tha?",
+  "agent_query": "laptop battery screen brightness percentage display dim power save set",
+  "reworded": false
+ },
+ {
+  "kind": "hindi",
+  "text": "Chrome browser baar-baar crash hone ke baad user ne saare bookmarks Firefox browser par shift karne ka decision liya.",
+  "search_words": "internet web website links backup transfer import export google mozilla error problem slow software computer",
+  "question": "Google ke internet software me dikkat aane par maine apna pasandida web data kis dusre app me bheja tha?",
+  "agent_query": "google chrome browser data export backup import transfer app browser",
+  "reworded": true
+ },
+ {
+  "kind": "hindi",
+  "text": "User ne apne external hard drive ka password badal kar apne pehle kutte ke naam par rakhne ka faisla kiya.",
+  "search_words": "storage backup data disk security pin lock safety dog pet memory computer change protect device",
+  "question": "Maine apne external hard drive ka password badal kar kya rakhne ka faisla kiya tha?",
+  "agent_query": "external hard disk drive password change reset security code key",
+  "reworded": false
+ },
+ {
+  "kind": "hindi",
+  "text": "Laptop ke keyboard par chai girne ke baad user ne ek naya wireless Bluetooth keyboard kharidne ka faisla kiya.",
+  "search_words": "computer accessories typing keys tea damage water spill external cordless buy shopping device input hardware",
+  "question": "Khas chiz ke girne se computer ka button board kharab hone par maine kya naya mangwane ka socha?",
+  "agent_query": "computer keyboard broken spill liquid replace new order button board",
+  "reworded": true
+ },
+ {
+  "kind": "hindi",
+  "text": "User ne apne home office ke liye ek naya ergonomic chair order kiya kyunki purani chair se unki peeth me dard hota tha.",
+  "search_words": "furniture seat sitting back pain comfort spine posture work desk buy shopping room house health",
+  "question": "Maine apne home office ke liye ek naya ergonomic chair kyun order kiya tha?",
+  "agent_query": "home office ergonomic chair order buy back pain comfort seat",
+  "reworded": false
+ },
+ {
+  "kind": "hindi",
+  "text": "User ne smart bulb ki setting ko raat ke 11 baje automatic off hone aur subah 6 baje warm yellow light me on hone ke liye configure kiya.",
+  "search_words": "led lamp home automation sleep wake timer schedule bright color electricity save app night morning",
+  "question": "Kamre ki bijli wali roshni ko maine sone ke samay aur uthne ke samay kis tarah chalne ke liye set kiya tha?",
+  "agent_query": "room smart light timing sleep wake up schedule automation roshni",
+  "reworded": true
+ },
+ {
+  "kind": "hindi",
+  "text": "User ne apne desk par rakhe naye automatic sanitizer dispenser ki battery har mahine ki pehli tarikh ko badalne ka faisla kiya hai.",
+  "search_words": "hand hygiene wash clean liquid soap machine power cell change office table health safety virus",
+  "question": "Maine apne desk par rakhe naye automatic sanitizer dispenser ki battery kab badalne ka faisla kiya hai?",
+  "agent_query": "automatic sanitizer dispenser battery change replace schedule date time desk",
+  "reworded": false
+ },
+ {
+  "kind": "hindi",
+  "text": "User ne apne webcam par ek black tape laga di hai kyunki unhe lagta hai ki koi unki privacy me dakhalkandazi kar sakta hai.",
+  "search_words": "camera laptop video security safety hacking spy cover hide protect internet online fear computer block",
+  "question": "Maine apne computer ke video camera ko suraksha ke lihaj se kis tarah band kar diya hai?",
+  "agent_query": "computer webcam video camera privacy security cover block tape band",
+  "reworded": true
+ }
+]

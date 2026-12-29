@@ -46,8 +46,9 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from yuyutsava.retrieval.hit import Hit
 from yuyutsava.retrieval.keyword import keyword_tokens
-from yuyutsava.retrieval.pg import PgVectorSearch, PgVectorTable
+from yuyutsava.retrieval.pg import PgVectorSearch
 from yuyutsava.retrieval.query import document_vectors, query_vector
+from yuyutsava.retrieval.table import SearchTable
 from yuyutsava.skills.store import SkillStore
 from yuyutsava.storage.base import BaseSqliteStore
 from yuyutsava.storage.dialect import Dialect, PostgresDialect, SqliteDialect
@@ -60,7 +61,7 @@ if TYPE_CHECKING:  # `skills.registry` pulls in the agent stack, which imports
 
 logger = logging.getLogger("yuyutsava.skills.store_unified")
 
-_SKILLS_TABLE = PgVectorTable(
+_SKILLS_TABLE = SearchTable(
     table="skills",
     id_col="name",
     text_col="description",

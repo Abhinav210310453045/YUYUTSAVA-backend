@@ -84,11 +84,12 @@ class AgainstBothConnectionShapes(unittest.IsolatedAsyncioTestCase):
         await self.pool.close()
 
     def _search(self):
-        from yuyutsava.retrieval.pg import PgVectorSearch, PgVectorTable
+        from yuyutsava.retrieval.pg import PgVectorSearch
+        from yuyutsava.retrieval.table import SearchTable
 
         return PgVectorSearch(
             self.pool,
-            PgVectorTable(
+            SearchTable(
                 table="memories",
                 id_col="memory_id",
                 text_col="text",

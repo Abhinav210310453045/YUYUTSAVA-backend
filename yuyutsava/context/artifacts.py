@@ -27,7 +27,7 @@ from dataclasses import dataclass
 
 from ulid import ULID
 
-from yuyutsava.retrieval.pg import PgVectorTable
+from yuyutsava.retrieval.table import SearchTable
 
 logger = logging.getLogger("yuyutsava.context.artifacts")
 
@@ -65,7 +65,7 @@ def clamp_slice_length(length: int) -> int:
 
 # Column map for the semantic index (migration v12). char_offset lets a recall
 # hit map back to ctx_fetch_artifact(offset=…) for the full surrounding body.
-_ARTIFACT_CHUNKS_TABLE = PgVectorTable(
+_ARTIFACT_CHUNKS_TABLE = SearchTable(
     table="artifact_chunks",
     id_col="chunk_id",
     text_col="text",

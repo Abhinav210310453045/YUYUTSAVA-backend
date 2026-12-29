@@ -71,6 +71,20 @@ async def amigration_lock() -> AsyncIterator[None]:
         await asyncio.to_thread(lock.release)
 
 
+async def add_missing_column(
+    conn: aiosqlite.Connection, table: str, column: str, definition: str
+) -> None:
+    """``ALTER TABLE … ADD COLUMN`` that can be run again after a crash.
+
+    SQLite has no ``IF NOT EXISTS`` for columns, so a process that stopped
+    between the ``ALTER`` and the version bump would otherwise fail for good.
+    """
+    cur = await conn.execute(f"PRAGMA table_info({table})")
+    if column not in {r[1] for r in await cur.fetchall()}:
+        await conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+        await conn.commit()
+
+
 class BaseSqliteStore:
     """Async-sqlite store with WAL, busy_timeout, write lock, migration anchor.
 

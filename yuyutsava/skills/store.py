@@ -18,13 +18,13 @@ import logging
 from abc import ABC, abstractmethod
 
 from yuyutsava.retrieval.hit import Hit
-from yuyutsava.retrieval.pg import PgVectorTable
+from yuyutsava.retrieval.table import SearchTable
 from yuyutsava.skills.registry import SkillMeta
 
 logger = logging.getLogger("yuyutsava.skills.store")
 
 # Column map for the shared pgvector engine. scope/agent/name ride in payload.
-_SKILLS_TABLE = PgVectorTable(
+_SKILLS_TABLE = SearchTable(
     table="skills",
     id_col="name",
     text_col="description",

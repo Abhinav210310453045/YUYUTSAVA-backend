@@ -2,7 +2,7 @@
 
 One implementation of the cosine search, keyword fallback, near-duplicate
 probe, and NULL-embedding backfill that every semantic store needs. Parametrized
-over table/column names via :class:`PgVectorTable` so ``memories`` and ``skills``
+over table/column names via :class:`SearchTable` so ``memories`` and ``skills``
 (and future tables) share exactly this code instead of copy-pasting SQL.
 
 The search/keyword/dedup methods take an open connection so the *caller* owns
@@ -18,13 +18,13 @@ per-word ``ILIKE`` hit-count ranking, and the dedup ``LIMIT 1`` probe.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
 from yuyutsava.retrieval.hit import Hit
 from yuyutsava.retrieval.keyword import keyword_tokens
+from yuyutsava.retrieval.table import SearchTable
 from yuyutsava.retrieval.vector import vector_literal
 
 logger = logging.getLogger("yuyutsava.retrieval.pg")
@@ -45,27 +45,10 @@ def by_name_or_position(row: Any, names: tuple[str, ...]) -> tuple[Any, ...]:
         return tuple(row[i] for i in range(len(names)))
 
 
-@dataclass(frozen=True)
-class PgVectorTable:
-    """Column map for one pgvector-backed table."""
-
-    table: str
-    id_col: str
-    text_col: str
-    embedding_col: str = "embedding"
-    # Extra columns projected into Hit.payload (e.g. ("kind",) for memory,
-    # ("scope","agent","name") for skills). Order is preserved.
-    extra_cols: tuple[str, ...] = ()
-    created_col: str = "created_ts"
-
-    def select_cols(self) -> str:
-        return ", ".join((self.id_col, self.text_col, *self.extra_cols))
-
-
 class PgVectorSearch:
-    """Cosine + keyword retrieval over one :class:`PgVectorTable`."""
+    """Cosine + keyword retrieval over one :class:`SearchTable`."""
 
-    def __init__(self, pool: Any, table: PgVectorTable, *, min_score: float = 0.0) -> None:
+    def __init__(self, pool: Any, table: SearchTable, *, min_score: float = 0.0) -> None:
         self._pool = pool
         self._t = table
         self._min_score = min_score

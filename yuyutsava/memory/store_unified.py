@@ -50,15 +50,16 @@ from yuyutsava.memory.store import (
     mint_memory_id,
 )
 from yuyutsava.retrieval.keyword import keyword_tokens as _keyword_tokens
-from yuyutsava.retrieval.pg import PgVectorSearch, PgVectorTable, by_name_or_position
+from yuyutsava.retrieval.pg import PgVectorSearch, by_name_or_position
 from yuyutsava.retrieval.query import document_vectors, query_vector
+from yuyutsava.retrieval.table import SearchTable
 from yuyutsava.storage.base import BaseSqliteStore
 from yuyutsava.storage.dialect import Dialect, PostgresDialect, SqliteDialect
 from yuyutsava.storage.paths import state_db_path
 
 logger = logging.getLogger("yuyutsava.memory.store_unified")
 
-_MEMORIES_TABLE = PgVectorTable(
+_MEMORIES_TABLE = SearchTable(
     table="memories",
     id_col="memory_id",
     text_col="text",

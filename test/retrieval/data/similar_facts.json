@@ -1,0 +1,302 @@
+[
+ {
+  "text": "The user decided to plant heirloom beefsteak tomatoes in the south-facing garden bed because it gets eight hours of direct sunlight. The yield was highly successful, resulting in over thirty pounds of tomatoes.",
+  "same": "Because the south-facing garden bed receives eight hours of direct sunlight, the user chose to plant heirloom beefsteak tomatoes there. This decision paid off with a highly successful harvest of more than thirty pounds of tomatoes.",
+  "changed": "The user decided to plant heirloom cherry tomatoes in the south-facing garden bed because it gets eight hours of direct sunlight. The yield was highly successful, resulting in over thirty pounds of tomatoes."
+ },
+ {
+  "text": "After experiencing root rot with the lavender plants in the clay-heavy soil of the front yard, the user resolved to mix in organic compost and sand next spring to improve drainage.",
+  "same": "To fix the drainage issues that caused root rot in the front yard's clay-heavy soil for their lavender plants, the user decided to blend in sand and organic compost next spring.",
+  "changed": "After experiencing root rot with the rosemary plants in the clay-heavy soil of the front yard, the user resolved to mix in organic compost and sand next spring to improve drainage."
+ },
+ {
+  "text": "The user purchased a copper-plated rain gauge for the backyard garden to monitor weekly precipitation levels. It was installed on the wooden fence post next to the hydrangea bushes.",
+  "same": "A copper-plated rain gauge was bought by the user to keep track of weekly precipitation in the backyard garden. They mounted it on a wooden fence post right beside the hydrangea bushes.",
+  "changed": "The user purchased a chrome-plated rain gauge for the backyard garden to monitor weekly precipitation levels. It was installed on the wooden fence post next to the hydrangea bushes."
+ },
+ {
+  "text": "To deter aphids from eating the prized hybrid tea roses, the user successfully sprayed them with a homemade mixture of neem oil and mild Castile soap.",
+  "same": "The user managed to keep aphids away from their prized hybrid tea roses by spraying them with a DIY blend of mild Castile soap and neem oil.",
+  "changed": "To deter aphids from eating the prized hybrid tea roses, the user successfully sprayed them with a homemade mixture of neem oil and mild Dawn soap."
+ },
+ {
+  "text": "The user switched their golden retriever, Max, to a grain-free salmon-based kibble because his previous chicken-based food caused skin allergies. This dietary change completely resolved his itching.",
+  "same": "Max, the golden retriever, was transitioned to a grain-free salmon-based kibble because his old chicken-based diet triggered skin allergies. This new food successfully stopped his itching entirely.",
+  "changed": "The user switched their golden retriever, Buster, to a grain-free salmon-based kibble because his previous chicken-based food caused skin allergies. This dietary change completely resolved his itching."
+ },
+ {
+  "text": "During the annual vet visit, the feline, Bella, weighed exactly eleven pounds, which the veterinarian noted was her ideal weight for a three-year-old tabby.",
+  "same": "At her yearly checkup, the vet noted that Bella, the three-year-old tabby cat, weighed exactly eleven pounds, which is her perfect weight.",
+  "changed": "During the annual vet visit, the feline, Bella, weighed exactly twelve pounds, which the veterinarian noted was her ideal weight for a three-year-old tabby."
+ },
+ {
+  "text": "The user bought a heated orthopedic pet bed for the elderly calico cat, Cleo, to soothe her arthritis during the cold winter months.",
+  "same": "To help ease her arthritis throughout the cold winter months, the user purchased a heated orthopedic pet bed for Cleo, their elderly calico cat.",
+  "changed": "The user bought a heated orthopedic pet bed for the elderly calico cat, Chloe, to soothe her arthritis during the cold winter months."
+ },
+ {
+  "text": "The user trained their border collie, Buster, to ring a brass bell hanging by the back door whenever he needs to go outside to relieve himself.",
+  "same": "Buster, the border collie, was taught by the user to ring a brass bell by the back door when he has to go outside to do his business.",
+  "changed": "The user trained their border collie, Buster, to ring a silver bell hanging by the back door whenever he needs to go outside to relieve himself."
+ },
+ {
+  "text": "The user prefers listening to lo-fi hip-hop playlists at 60% volume while working on coding projects to maintain focus. This setup helped them complete the Python API project ahead of schedule.",
+  "same": "To stay focused while coding, the user likes to play lo-fi hip-hop playlists at 60% volume. This routine enabled them to finish their Python API project earlier than planned.",
+  "changed": "The user prefers listening to lo-fi hip-hop playlists at 60% volume while working on coding projects to maintain focus. This setup helped them complete the Java API project ahead of schedule."
+ },
+ {
+  "text": "The user purchased tickets to see the Chicago Symphony Orchestra perform Beethoven's Ninth Symphony at Symphony Center on November 14th.",
+  "same": "Tickets were bought by the user for the November 14th performance of Beethoven's Ninth Symphony by the Chicago Symphony Orchestra at the Symphony Center.",
+  "changed": "The user purchased tickets to see the Chicago Symphony Orchestra perform Beethoven's Ninth Symphony at Symphony Center on November 15th."
+ },
+ {
+  "text": "The user canceled their premium subscription to the jazz streaming service because they found the audio quality of the vinyl records they collected to be vastly superior.",
+  "same": "Since the user found the sound quality of their vinyl record collection to be far better, they decided to cancel their premium subscription to the jazz streaming service.",
+  "changed": "The user did not cancel their premium subscription to the jazz streaming service because they found the audio quality of the vinyl records they collected to be vastly superior."
+ },
+ {
+  "text": "After practicing the acoustic guitar for three weeks, the user finally mastered the fingerpicking pattern for 'Dust in the Wind' by Kansas.",
+  "same": "The user finally learned the fingerpicking style for 'Dust in the Wind' by Kansas after spending three weeks practicing on the acoustic guitar.",
+  "changed": "After practicing the acoustic guitar for four weeks, the user finally mastered the fingerpicking pattern for 'Dust in the Wind' by Kansas."
+ },
+ {
+  "text": "The user replaced the cabin air filter of their 2018 Subaru Outback after noticing a musty smell whenever the air conditioning was turned on. The replacement resolved the odor immediately.",
+  "same": "A musty odor whenever the AC was running prompted the user to change the cabin air filter in their 2018 Subaru Outback, which instantly eliminated the smell.",
+  "changed": "The user replaced the cabin air filter of their 2018 Subaru Forester after noticing a musty smell whenever the air conditioning was turned on. The replacement resolved the odor immediately."
+ },
+ {
+  "text": "The user decided to purchase Michelin Defender all-season tires for their sedan because they offer a 80,000-mile treadwear warranty.",
+  "same": "Because they come with an 80,000-mile treadwear warranty, the user chose to buy Michelin Defender all-season tires for their sedan.",
+  "changed": "The user decided to purchase Bridgestone Defender all-season tires for their sedan because they offer a 80,000-mile treadwear warranty."
+ },
+ {
+  "text": "The user recorded that the last oil change for their vehicle was completed at 54,200 miles using full synthetic 5W-30 oil.",
+  "same": "According to the user's records, the vehicle's most recent oil change was done at 54,200 miles with full synthetic 5W-30 oil.",
+  "changed": "The user recorded that the last oil change for their vehicle was completed at 54,500 miles using full synthetic 5W-30 oil."
+ },
+ {
+  "text": "The user stored a heavy-duty jump starter pack and a thermal blanket in the trunk of their vehicle to prepare for winter driving emergencies.",
+  "same": "In preparation for winter roadside emergencies, the user kept a thermal blanket and a heavy-duty jump starter pack in their car's trunk.",
+  "changed": "The user stored a heavy-duty jump starter pack and a thermal blanket in the backseat of their vehicle to prepare for winter driving emergencies."
+ },
+ {
+  "text": "The user completed a 1000-piece jigsaw puzzle featuring a vintage map of Paris and decided to frame it for their home office wall.",
+  "same": "After finishing a 1000-piece jigsaw puzzle of a vintage Paris map, the user chose to have it framed to hang on their home office wall.",
+  "changed": "The user completed a 1000-piece jigsaw puzzle featuring a vintage map of London and decided to frame it for their home office wall."
+ },
+ {
+  "text": "The user began learning watercolor painting and noted that Arches cold press 140lb paper absorbs water much better than cheaper student-grade alternatives.",
+  "same": "As they started practicing watercolor painting, the user observed that Arches cold press 140lb paper has much better water absorption than less expensive student-grade papers.",
+  "changed": "The user began learning watercolor painting and noted that Canson cold press 140lb paper absorbs water much better than cheaper student-grade alternatives."
+ },
+ {
+  "text": "The user purchased a set of ergonomic crochet hooks made of birch wood to prevent wrist fatigue during long crafting sessions.",
+  "same": "To avoid getting tired wrists during lengthy crafting sessions, the user bought birch wood ergonomic crochet hooks.",
+  "changed": "The user purchased a set of ergonomic crochet hooks made of bamboo to prevent wrist fatigue during long crafting sessions."
+ },
+ {
+  "text": "The user baked a loaf of sourdough bread using a 50-year-old starter obtained from a local bakery, which resulted in an exceptionally airy crumb structure.",
+  "same": "Using a 50-year-old starter sourced from a local bakery, the user made a loaf of sourdough bread that turned out with an incredibly airy crumb structure.",
+  "changed": "The user baked a loaf of sourdough bread using a 100-year-old starter obtained from a local bakery, which resulted in an exceptionally airy crumb structure."
+ },
+ {
+  "text": "The user saved the 2023 tax return PDF in a hidden folder named 'Archived_99' instead of the Documents folder.",
+  "same": "Rather than putting it in the Documents folder, the user ended up saving the 2023 tax return PDF inside a concealed folder called 'Archived_99'.",
+  "changed": "The user saved the 2024 tax return PDF in a hidden folder named 'Archived_99' instead of the Documents folder."
+ },
+ {
+  "text": "The user decided to email the Q3 financial spreadsheet to their accountant, Sarah, using her personal Gmail instead of her work address.",
+  "same": "Instead of sending it to her professional email, the user opted to mail the Q3 financial spreadsheet to their accountant, Sarah, at her personal Gmail.",
+  "changed": "The user decided to email the Q3 financial spreadsheet to their accountant, Jessica, using her personal Gmail instead of her work address."
+ },
+ {
+  "text": "The user created a spreadsheet called 'Estimated_Taxes_2024.xlsx' and highlighted the June payment row in bright yellow.",
+  "same": "A spreadsheet named 'Estimated_Taxes_2024.xlsx' was set up by the user, who then used a bright yellow highlight on the row for the June payment.",
+  "changed": "The user created a spreadsheet called 'Estimated_Taxes_2024.xlsx' and highlighted the June payment row in bright green."
+ },
+ {
+  "text": "The user deleted the draft PDF of the 2022 property tax appeal because the county denied the request.",
+  "same": "Since the county rejected the petition, the user went ahead and removed the draft PDF for the 2022 property tax appeal.",
+  "changed": "The user deleted the draft PDF of the 2022 property tax appeal because the county approved the request."
+ },
+ {
+  "text": "The user chose a dark blue gradient theme for the 'Project Alpha Pitch' slides to match the client's corporate branding.",
+  "same": "To align with the client's corporate branding, the user selected a dark blue gradient theme for the 'Project Alpha Pitch' presentation slides.",
+  "changed": "The user chose a dark green gradient theme for the 'Project Alpha Pitch' slides to match the client's corporate branding."
+ },
+ {
+  "text": "The user exported the final 'Project Beta' presentation as a PNG image sequence because the conference tablet didn't support PowerPoint.",
+  "same": "Because PowerPoint wasn't supported on the conference tablet, the user saved the completed 'Project Beta' presentation as a sequence of PNG images.",
+  "changed": "The user exported the final 'Project Beta' presentation as a JPEG image sequence because the conference tablet didn't support PowerPoint."
+ },
+ {
+  "text": "The user added a slide about budget overruns to the 'Project Gamma' deck but marked it as hidden before the meeting.",
+  "same": "Before the meeting started, the user inserted a slide concerning budget overruns into the 'Project Gamma' deck but set its status to hidden.",
+  "changed": "The user added a slide about timeline delays to the 'Project Gamma' deck but marked it as hidden before the meeting."
+ },
+ {
+  "text": "The user saved the 'Project Delta' slides on a red USB drive because the office Wi-Fi was down during the rehearsal.",
+  "same": "Due to the office Wi-Fi being offline during the practice run, the user backed up the 'Project Delta' slides onto a red USB drive.",
+  "changed": "The user saved the 'Project Delta' slides on a blue USB drive because the office Wi-Fi was down during the rehearsal."
+ },
+ {
+  "text": "The user rescheduled the dentist appointment from Tuesday morning to Thursday at 4 PM to avoid a conflict with the team sync.",
+  "same": "To prevent an overlap with the team sync, the user moved their dentist appointment from Tuesday morning to Thursday at 4 PM.",
+  "changed": "The user rescheduled the dentist appointment from Tuesday morning to Wednesday at 4 PM to avoid a conflict with the team sync."
+ },
+ {
+  "text": "The user declined the invitation to the marketing brainstorm on Friday because they planned to work from a local coffee shop all afternoon.",
+  "same": "The user turned down the invite for Friday's marketing brainstorm because they intended to spend the entire afternoon working out of a local coffee shop.",
+  "changed": "The user accepted the invitation to the marketing brainstorm on Friday because they planned to work from a local coffee shop all afternoon."
+ },
+ {
+  "text": "The user accepted a recurring calendar invite for the 'Weekly Review' but set their status to 'Tentative' for every session.",
+  "same": "Although the user agreed to the recurring 'Weekly Review' calendar invitation, they marked themselves as 'Tentative' for all the scheduled occurrences.",
+  "changed": "The user accepted a recurring calendar invite for the 'Weekly Review' but set their status to 'Busy' for every session."
+ },
+ {
+  "text": "The user booked a conference room named 'Rainier' for the board meeting because it has the only working projector.",
+  "same": "Since it contains the sole functioning projector, the user reserved the 'Rainier' conference room for the upcoming board meeting.",
+  "changed": "The user booked a conference room named 'Shasta' for the board meeting because it has the only working projector."
+ },
+ {
+  "text": "The user flagged an email from their landlord regarding the rent increase and labeled it 'Urgent_Action'.",
+  "same": "The user marked an email from their landlord about the rent hike with a flag and assigned it the label 'Urgent_Action'.",
+  "changed": "The user flagged an email from their landlord regarding the rent increase and labeled it 'Review_Later'."
+ },
+ {
+  "text": "The user set up an automatic forwarding rule for emails containing the word 'invoice' to be sent directly to their business partner, Marcus.",
+  "same": "An auto-forwarding rule was configured by the user to route any incoming emails with the word 'invoice' straight to Marcus, their business partner.",
+  "changed": "The user set up an automatic forwarding rule for emails containing the word 'invoice' to be sent directly to their business partner, David."
+ },
+ {
+  "text": "The user archived a long thread with the software vendor after they finally agreed to a 15% discount.",
+  "same": "Once the software vendor ultimately agreed to give a 15% discount, the user archived the lengthy email chain.",
+  "changed": "The user archived a long thread with the software vendor after they finally agreed to a 20% discount."
+ },
+ {
+  "text": "The user drafted a response to the CEO's inquiry about the system outage but decided to delay sending it until Monday morning.",
+  "same": "After writing a draft reply to the CEO's questions about the system outage, the user chose to hold off on sending it until Monday morning.",
+  "changed": "The user drafted a response to the CEO's inquiry about the system outage but decided to delay sending it until Tuesday morning."
+ },
+ {
+  "text": "The user deleted three paragraphs about international expansion from the 'Company_Vision_2025' draft because the board wanted a local focus.",
+  "same": "Because the board requested a more local emphasis, the user cut out three paragraphs regarding international expansion from the 'Company_Vision_2025' draft.",
+  "changed": "The user deleted four paragraphs about international expansion from the 'Company_Vision_2025' draft because the board wanted a local focus."
+ },
+ {
+  "text": "The user protected the 'Employee_Handbook_Draft' with the password 'S3cure!2024' before sharing it with HR.",
+  "same": "Prior to sending the 'Employee_Handbook_Draft' over to HR, the user secured the file using the password 'S3cure!2024'.",
+  "changed": "The user protected the 'Employee_Handbook_Draft' with the password 'S3cure!2025' before sharing it with HR."
+ },
+ {
+  "text": "The user added a comment to the 'Product_Spec_v2' document reminding themselves to ask the engineering team about API limitations.",
+  "same": "In the 'Product_Spec_v2' document, the user left a comment as a reminder to consult the engineering team regarding API limitations.",
+  "changed": "The user added a comment to the 'Product_Spec_v2' document reminding themselves to ask the design team about API limitations."
+ },
+ {
+  "text": "The user renamed 'Resume_Final_v4.docx' to 'Resume_Tech_Focus.docx' to better target software engineering roles.",
+  "same": "To optimize their application for software engineering positions, the user changed the name of 'Resume_Final_v4.docx' to 'Resume_Tech_Focus.docx'.",
+  "changed": "The user renamed 'Resume_Final_v4.docx' to 'Resume_Dev_Focus.docx' to better target software engineering roles."
+ },
+ {
+  "text": "यूज़र ने अपनी रसोई के लिए नया स्मार्ट ओवन खरीदा और उसकी तापमान सेटिंग को हमेशा 180 डिग्री सेल्सियस पर रखने का फैसला किया।",
+  "same": "अपनी रसोई के लिए एक नया स्मार्ट ओवन लेने के बाद, यूजर ने तय किया कि वह इसके तापमान को सदैव 180 डिग्री सेल्सियस पर ही सेट रखेंगे।",
+  "changed": "यूज़र ने अपनी रसोई के लिए नया स्मार्ट ओवन खरीदा और उसकी तापमान सेटिंग को हमेशा 200 डिग्री सेल्सियस पर रखने का फैसला किया।"
+ },
+ {
+  "text": "यूज़र ने अपनी मां की पुरानी रेसिपी बुक से पनीर बटर मसाला बनाने के लिए कश्मीरी लाल मिर्च का इस्तेमाल करने का निर्णय लिया।",
+  "same": "अपनी माताजी की पुरानी रेसिपी वाली किताब देखकर पनीर बटर मसाला तैयार करने के लिए, यूजर ने कश्मीरी लाल मिर्च का उपयोग करने का मन बनाया।",
+  "changed": "यूज़र ने अपनी मां की पुरानी रेसिपी बुक से कड़ाही पनीर बनाने के लिए कश्मीरी लाल मिर्च का इस्तेमाल करने का निर्णय लिया।"
+ },
+ {
+  "text": "माइक्रोवेव की खराबी के बाद यूज़र ने तय किया कि वे अब से केवल इंडक्शन कुकटॉप पर ही चाय बनाएंगे।",
+  "same": "जब माइक्रोवेव खराब हो गया, तो यूजर ने फैसला किया कि आगे से वे चाय तैयार करने के लिए सिर्फ इंडक्शन कुकटॉप का ही प्रयोग करेंगे।",
+  "changed": "माइक्रोवेव की खराबी के बाद यूज़र ने तय किया कि वे अब से केवल इंडक्शन कुकटॉप पर ही कॉफी बनाएंगे।"
+ },
+ {
+  "text": "यूज़र ने रसोई के सिंक के नीचे वाले कैबिनेट में डिशवॉशर टैबलेट्स का नया पैकेट संभालकर रखा है।",
+  "same": "किचन सिंक के नीचे बने कैबिनेट के अंदर यूजर ने डिशवॉशर टैबलेट्स का नया पैकेट सुरक्षित रख दिया है।",
+  "changed": "यूज़र ने रसोई के सिंक के ऊपर वाले कैबिनेट में डिशवॉशर टैबलेट्स का नया पैकेट संभालकर रखा है।"
+ },
+ {
+  "text": "यूज़र ने सोमवार की सुबह 10 बजे वाली टीम मीटिंग को हमेशा के लिए म्यूट करने का फैसला किया क्योंकि वे उस समय कोडिंग करते हैं।",
+  "same": "चूंकि सोमवार सुबह 10 बजे यूजर कोडिंग के काम में व्यस्त रहते हैं, इसलिए उन्होंने इस टीम मीटिंग को स्थायी रूप से म्यूट करने का तय किया।",
+  "changed": "यूज़र ने मंगलवार की सुबह 10 बजे वाली टीम मीटिंग को हमेशा के लिए म्यूट करने का फैसला किया क्योंकि वे उस समय कोडिंग करते हैं।"
+ },
+ {
+  "text": "प्रोजेक्ट मैनेजर के साथ हुई बहस के बाद यूज़र ने अपना नया प्रोजेक्ट प्रपोजल केवल पीडीएफ फॉर्मेट में ही भेजने का निर्णय लिया।",
+  "same": "प्रोजेक्ट मैनेजर से विवाद होने के पश्चात, यूजर ने निश्चय किया कि वे अपना नया प्रोजेक्ट प्रपोजल सिर्फ पीडीएफ प्रारूप में ही प्रेषित करेंगे।",
+  "changed": "प्रोजेक्ट मैनेजर के साथ हुई बहस के बाद यूज़र ने अपना नया प्रोजेक्ट प्रपोजल केवल वर्ड फॉर्मेट में ही भेजने का निर्णय लिया।"
+ },
+ {
+  "text": "यूज़र ने वार्षिक क्लाइंट प्रेजेंटेशन के लिए नीले रंग की थीम चुनी क्योंकि क्लाइंट का लोगो भी नीले रंग का है।",
+  "same": "क्लाइंट का लोगो नीले रंग का होने की वजह से, यूजर ने सालाना क्लाइंट प्रेजेंटेशन के लिए भी नीले रंग की थीम का चयन किया।",
+  "changed": "यूज़र ने वार्षिक क्लाइंट प्रेजेंटेशन के लिए हरे रंग की थीम चुनी क्योंकि क्लाइंट का लोगो भी हरे रंग का है।"
+ },
+ {
+  "text": "यूज़र ने तय किया कि वे हर शुक्रवार शाम को अपने काम की साप्ताहिक प्रोग्रेस रिपोर्ट सीधे सीईओ को ईमेल करेंगे।",
+  "same": "यूज़र ने यह फैसला किया है कि प्रत्येक शुक्रवार की शाम को वे अपने काम का साप्ताहिक प्रोग्रेस विवरण सीधे सीईओ को मेल के जरिए भेजेंगे।",
+  "changed": "यूज़र ने तय किया कि वे हर शुक्रवार शाम को अपने काम की साप्ताहिक प्रोग्रेस रिपोर्ट सीधे मैनेजर को ईमेल करेंगे।"
+ },
+ {
+  "text": "यूज़र ने अपनी गोवा यात्रा के लिए समुद्र के किनारे वाले होटल 'ब्लू लैगून' में कमरा बुक किया था क्योंकि वहां वाई-फाई मुफ्त था।",
+  "same": "गोवा ट्रिप के दौरान मुफ्त वाई-फाई की सुविधा मिलने के कारण, यूजर ने समुद्र तट पर स्थित होटल 'ब्लू लैगून' में अपना कमरा आरक्षित किया था।",
+  "changed": "यूज़र ने अपनी केरल यात्रा के लिए समुद्र के किनारे वाले होटल 'ब्लू लैगून' में कमरा बुक किया था क्योंकि वहां वाई-फाई मुफ्त था।"
+ },
+ {
+  "text": "दिल्ली की फ्लाइट में सीट चुनते समय यूज़र ने हमेशा की तरह खिड़की वाली सीट के बजाय गलियारे (आइल) वाली सीट को प्राथमिकता दी।",
+  "same": "दिल्ली जाने वाली उड़ान में सीट का चयन करते वक्त, यूजर ने अपनी नियमित पसंद विंडो सीट को छोड़कर आइल (गलियारे) वाली सीट को चुना।",
+  "changed": "मुंबई की फ्लाइट में सीट चुनते समय यूज़र ने हमेशा की तरह खिड़की वाली सीट के बजाय गलियारे (आइल) वाली सीट को प्राथमिकता दी।"
+ },
+ {
+  "text": "यूज़र ने पहाड़ों में ट्रैकिंग के दौरान अपने भारी बैग को ले जाने के लिए एक स्थानीय गाइड की मदद लेने का फैसला किया।",
+  "same": "पर्वतों पर ट्रैकिंग करते समय अपने वजनदार थैले को उठाने के लिए, यूजर ने वहां के एक स्थानीय गाइड की सहायता लेने का मन बनाया।",
+  "changed": "यूज़र ने पहाड़ों में ट्रैकिंग के दौरान अपने भारी बैग को ले जाने के लिए एक स्थानीय गाइड की मदद न लेने का फैसला किया।"
+ },
+ {
+  "text": "यूज़र ने अपनी यूरोप यात्रा के दौरान केवल क्रेडिट कार्ड का उपयोग करने का निर्णय लिया और नकद पैसे साथ नहीं रखे।",
+  "same": "यूरोप के सफर पर जाते समय यूजर ने कैश साथ न ले जाने और सिर्फ क्रेडिट कार्ड से ही सारे भुगतान करने का फैसला किया।",
+  "changed": "यूज़र ने अपनी यूरोप यात्रा के दौरान केवल क्रेडिट कार्ड का उपयोग करने का निर्णय लिया और नकद पैसे साथ रखे।"
+ },
+ {
+  "text": "User ne apne laptop ki battery life badhane ke liye screen brightness ko hamesha 40 percent par set rakhne ka faisla kiya.",
+  "same": "Laptop ka battery backup behtar karne ke liye, user ne screen brightness ko permanently 40 percent par hi rakhne ka nishchay kiya.",
+  "changed": "User ne apne laptop ki battery life badhane ke liye screen brightness ko hamesha 50 percent par set rakhne ka faisla kiya."
+ },
+ {
+  "text": "Chrome browser baar-baar crash hone ke baad user ne saare bookmarks Firefox browser par shift karne ka decision liya.",
+  "same": "Jab Chrome browser bar-bar crash hone laga, tab user ne apne saare bookmarks Firefox browser me transfer karne ka faisla kiya.",
+  "changed": "Chrome browser baar-baar crash hone ke baad user ne saare bookmarks Edge browser par shift karne ka decision liya."
+ },
+ {
+  "text": "User ne apne external hard drive ka password badal kar apne pehle kutte ke naam par rakhne ka faisla kiya.",
+  "same": "Apne pehle dog ke naam par user ne apni external hard drive ka naya password set karne ka decision liya hai.",
+  "changed": "User ne apne external hard drive ka password badal kar apne pehle school ke naam par rakhne ka faisla kiya."
+ },
+ {
+  "text": "Laptop ke keyboard par chai girne ke baad user ne ek naya wireless Bluetooth keyboard kharidne ka faisla kiya.",
+  "same": "Laptop ke keyboard par tea spill hone ke karan, user ne ek naya wireless Bluetooth keyboard lene ka man banaya.",
+  "changed": "Laptop ke keyboard par coffee girne ke baad user ne ek naya wireless Bluetooth keyboard kharidne ka faisla kiya."
+ },
+ {
+  "text": "User ne apne home office ke liye ek naya ergonomic chair order kiya kyunki purani chair se unki peeth me dard hota tha.",
+  "same": "Purani chair ki wajah se back pain hone par, user ne apne ghar ke office ke liye ek nayi ergonomic chair mangwayi hai.",
+  "changed": "User ne apne home office ke liye ek naya ergonomic chair order kiya kyunki purani chair se unki gardan me dard hota tha."
+ },
+ {
+  "text": "User ne smart bulb ki setting ko raat ke 11 baje automatic off hone aur subah 6 baje warm yellow light me on hone ke liye configure kiya.",
+  "same": "User ne smart bulb ko is tarah set kiya hai ki woh raat ko 11 baje khud-ba-khud band ho jaye aur subah ke 6 bajte hi warm yellow light ke sath chalu ho jaye.",
+  "changed": "User ne smart bulb ki setting ko raat ke 11 baje automatic off hone aur subah 6 baje cool white light me on hone ke liye configure kiya."
+ },
+ {
+  "text": "User ne apne desk par rakhe naye automatic sanitizer dispenser ki battery har mahine ki pehli tarikh ko badalne ka faisla kiya hai.",
+  "same": "Apni desk par maujood naye automatic sanitizer dispenser ki battery ko user ne har mahine ki pehli tarikh ko change karne ka tay kiya hai.",
+  "changed": "User ne apne desk par rakhe naye automatic sanitizer dispenser ki battery har mahine ki akhiri tarikh ko badalne ka faisla kiya hai."
+ },
+ {
+  "text": "User ne apne webcam par ek black tape laga di hai kyunki unhe lagta hai ki koi unki privacy me dakhalkandazi kar sakta hai.",
+  "same": "Apni privacy ke khatre ko dekhte hue, user ne apne webcam ko block karne ke liye uspar ek kali tape chipka di hai.",
+  "changed": "User ne apne webcam par ek red tape laga di hai kyunki unhe lagta hai ki koi unki privacy me dakhalkandazi kar sakta hai."
+ }
+]

@@ -36,9 +36,10 @@ from ulid import ULID
 
 from yuyutsava.retrieval.chunking import chunk_text
 from yuyutsava.retrieval.hit import Hit
-from yuyutsava.retrieval.pg import PgVectorSearch, PgVectorTable
+from yuyutsava.retrieval.pg import PgVectorSearch
 from yuyutsava.retrieval.query import document_vectors, query_vector
 from yuyutsava.retrieval.store import VectorStore
+from yuyutsava.retrieval.table import SearchTable
 from yuyutsava.storage.dialect import ensure_thread
 from yuyutsava.storage.pg.pool import PgPool
 from yuyutsava.text import flatten_content
@@ -46,7 +47,7 @@ from yuyutsava.text import flatten_content
 logger = logging.getLogger("yuyutsava.context.transcript_index")
 
 # ``role`` is projected into Hit.payload so the injector can label the speaker.
-_TRANSCRIPT_CHUNKS_TABLE = PgVectorTable(
+_TRANSCRIPT_CHUNKS_TABLE = SearchTable(
     table="transcript_chunks",
     id_col="chunk_id",
     text_col="text",

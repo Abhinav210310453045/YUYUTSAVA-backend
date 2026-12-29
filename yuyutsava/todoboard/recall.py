@@ -33,14 +33,15 @@ from ulid import ULID
 from yuyutsava.retrieval.chunking import chunk_text
 from yuyutsava.retrieval.hit import Hit
 from yuyutsava.retrieval.injector import RetrievalInjector
-from yuyutsava.retrieval.pg import PgVectorSearch, PgVectorTable
+from yuyutsava.retrieval.pg import PgVectorSearch
 from yuyutsava.retrieval.query import document_vectors, query_vector
+from yuyutsava.retrieval.table import SearchTable
 from yuyutsava.todoboard.models import TodoNoteV1
 
 logger = logging.getLogger("yuyutsava.todoboard.recall")
 
 # card_id/note_id ride in Hit.payload so consumers can point back at the card.
-_NOTE_CHUNKS_TABLE = PgVectorTable(
+_NOTE_CHUNKS_TABLE = SearchTable(
     table="todo_note_chunks",
     id_col="chunk_id",
     text_col="text",

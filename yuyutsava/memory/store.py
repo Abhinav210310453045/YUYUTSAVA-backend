@@ -24,14 +24,14 @@ from typing import Any
 
 from ulid import ULID
 
-from yuyutsava.retrieval.pg import PgVectorTable
+from yuyutsava.retrieval.table import SearchTable
 
 logger = logging.getLogger("yuyutsava.memory.store")
 
 VALID_KINDS = ("task_outcome", "summary", "fact", "preference")
 
 # Column map for the shared pgvector engine. ``kind`` rides along in the payload.
-_MEMORIES_TABLE = PgVectorTable(
+_MEMORIES_TABLE = SearchTable(
     table="memories",
     id_col="memory_id",
     text_col="text",
