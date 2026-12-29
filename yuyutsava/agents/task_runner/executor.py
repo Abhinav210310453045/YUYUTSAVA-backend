@@ -11,15 +11,16 @@ import asyncio
 import os
 import re
 import shutil
+import stat
 import sys
 from pathlib import Path
 
 import httpx
 
+from yuyutsava.agents.task_runner.file_tree import IGNORED_DIRS, matching
 from yuyutsava.platform import host_profile
 from yuyutsava.platform.elevation import get_elevation_provider
 from yuyutsava.platform.process import run_capture
-from yuyutsava.storage.paths import WORKSPACE_STATE_DIRNAME
 
 
 async def execute_read(
@@ -78,8 +79,9 @@ async def execute_glob(
 ) -> dict:
     """Glob *pattern* under *root* (real filesystem).
 
-    Uses ``Path.rglob`` for recursive patterns (``**``) and ``Path.glob``
-    for shallow ones. Returns same shape as ``execute_list``.
+    Patterns follow :func:`~yuyutsava.agents.task_runner.file_tree.matching`.
+    Returns the same shape as ``execute_list``: files first, newest first, so the
+    cap cuts the oldest.
     """
     return await asyncio.to_thread(_sync_glob, root, pattern, max_entries)
 
@@ -286,61 +288,29 @@ def _sync_list(path: Path, max_entries: int) -> dict:
     }
 
 
-def _skips_state_dir(root: Path) -> bool:
-    """A search rooted OUTSIDE ``.yuyutsava`` must not descend into it.
-
-    The per-workspace state dir holds offloaded tool dumps and scratch that
-    would swamp a code search; the prompt tells the model to target the state
-    dir explicitly when it wants the knowledge files — and a search rooted
-    inside it sees everything.
-    """
-    return WORKSPACE_STATE_DIRNAME not in root.parts
-
-
 def _sync_glob(root: Path, pattern: str, max_entries: int) -> dict:
     if not root.exists():
         raise FileNotFoundError(f"Root path does not exist: {root}")
     if not root.is_dir():
         raise NotADirectoryError(f"Root path is not a directory: {root}")
-    iterator = root.rglob(pattern) if "**" in pattern else root.glob(pattern)
-    if _skips_state_dir(root):
-        iterator = (p for p in iterator if WORKSPACE_STATE_DIRNAME not in p.relative_to(root).parts)
-    collected: list[Path] = []
-    total = 0
-    for p in iterator:
-        total += 1
-        if len(collected) < max_entries:
-            collected.append(p)
-    collected.sort(key=lambda p: (not p.is_dir(), str(p).lower()))
+    found = sorted(matching(root, pattern), key=_files_newest_first)
     return {
-        "entries": [_entry_dict(p) for p in collected],
-        "total": total,
-        "has_more": total > max_entries,
+        "entries": [_entry_dict(p) for p in found[:max_entries]],
+        "total": len(found),
+        "has_more": len(found) > max_entries,
     }
 
 
-# Dirs never worth scanning + a per-file size cap. Skipping these (not being
-# written in C) is what keeps the pure-Python search fast on real trees.
-# The per-workspace state dir is pruned as a CHILD only (see _skips_state_dir):
-# a walk rooted inside it never meets it as a child, so it sees everything.
-_GREP_IGNORE_DIRS: frozenset[str] = frozenset(
-    {
-        ".git",
-        "node_modules",
-        "__pycache__",
-        ".venv",
-        "venv",
-        ".mypy_cache",
-        ".pytest_cache",
-        ".tox",
-        ".ruff_cache",
-        "dist",
-        "build",
-        ".idea",
-        ".DS_Store",
-        WORKSPACE_STATE_DIRNAME,
-    }
-)
+def _files_newest_first(path: Path) -> tuple[bool, float, str]:
+    """Sort key: what was worked on last is most likely what is wanted."""
+    try:
+        info = path.stat()
+    except OSError:  # gone since it was listed, or a link to nothing
+        return True, 0.0, str(path)
+    return stat.S_ISDIR(info.st_mode), -info.st_mtime, str(path)
+
+
+#: Files over this size are not searched: nobody means a dump or a database.
 _GREP_MAX_FILE_BYTES = 5 * 1024 * 1024
 
 
@@ -362,7 +332,7 @@ def _sync_grep(
     elif path.is_dir():
         files = []
         for root, dirs, names in os.walk(path):
-            dirs[:] = [d for d in dirs if d not in _GREP_IGNORE_DIRS]
+            dirs[:] = [d for d in dirs if d not in IGNORED_DIRS]
             files.extend(Path(root) / n for n in names)
         base = path
     else:

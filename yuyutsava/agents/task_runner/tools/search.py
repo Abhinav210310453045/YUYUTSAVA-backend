@@ -63,8 +63,10 @@ def make_search_tools(ctx: ToolContext) -> list[BaseTool]:
     ) -> str:
         """Glob files matching a pattern under a real absolute path (zone-checked).
 
-        Returns JSON {entries: [{name, path, type, size}], total, has_more, pattern, root}.
-        Patterns use pathlib semantics: '*.pdf' shallow, '**/*.pdf' recursive.
+        Returns JSON {entries: [{name, path, type, size}], total, has_more, pattern, root},
+        files newest first. '*.pdf' is shallow, '**/*.pdf' recursive. Wildcards skip
+        installed packages, caches and build output (node_modules, .venv, dist, ...);
+        to look inside one, name it in the path or the pattern.
         Use this for ANY pattern match, including inside the workspace — the
         built-in glob is not available. EXTERNAL paths prompt the user once.
 

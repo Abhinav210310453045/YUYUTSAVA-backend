@@ -28,7 +28,8 @@ Workspace and sandbox auto-allow; EXTERNAL paths prompt the user once.
 
 ### GLOB — tr_glob
 tr_glob(pattern="**/*.pdf", path="/abs/root/", reason="...") for recursive
-patterns; use "*.pdf" without "**" for a shallow match.
+patterns; use "*.pdf" without "**" for a shallow match. Files come newest first.
+Wildcards skip node_modules, .venv, dist and caches: name one to look inside it.
 
 ### LARGE FILES — pagination with tr_read_file
 tr_read_file supports offset + limit to read files in chunks:
