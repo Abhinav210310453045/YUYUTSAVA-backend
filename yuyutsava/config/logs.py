@@ -89,6 +89,10 @@ def silence_plumbing_loggers() -> None:
         _ensure_null_handler(lg)
     warnings.filterwarnings("ignore", category=DeprecationWarning)
     warnings.filterwarnings("ignore", category=PendingDeprecationWarning)
+    # Google's libraries, each about the Python version YUYUTSAVA was installed with.
+    warnings.filterwarnings(
+        "ignore", message="You are using a Python version", category=FutureWarning
+    )
 
 
 def quiet_grpc_fork_logs() -> None:

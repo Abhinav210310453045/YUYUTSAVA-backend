@@ -9,6 +9,13 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- **Give a chat images, audio, video and PDFs.** Paste, drop or use + in the app, in
+  Tinker and in Voice; in the terminal, drag a file in or press `Ctrl+V` for a copied
+  image, and `/detach` removes it. A file the chosen model can't take says so and waits
+  for you to remove it. Large ones are sent as a smaller copy. Each file is stored once
+  and goes when its last chat does. See [the guide](docs/guides/attachments.md).
+- **YUYUTSAVA can look at files itself** (`tr_view_file`): a screenshot it made, or any
+  image, recording, video or PDF you point it to.
 - **Diagrams are drawn inside the app**, in your two colours, with nothing to install
   and nothing sent out. One with a mistake shows its text with the wrong line marked,
   and in a chat "Ask to fix it" sends the problem back. The terminal prints the text

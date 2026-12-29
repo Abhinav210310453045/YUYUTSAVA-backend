@@ -42,6 +42,7 @@ Task-oriented walkthroughs.
 | Document | What it covers |
 |---|---|
 | [guides/models.md](guides/models.md) | Connecting models: the setup wizard, `models.toml`, a block for every provider and login, switching, keys. |
+| [guides/attachments.md](guides/attachments.md) | Giving a chat images, audio, video and PDFs: how, what each model takes, large files, cost. |
 | [guides/deploy.md](guides/deploy.md) | Running it on a server: Postgres, embeddings or not, and who can reach it. Not needed on your own computer. |
 | [guides/voice.md](guides/voice.md) | The voice interface: what was built, and an end-to-end test checklist. |
 | [guides/async-subagents.md](guides/async-subagents.md) | Runbook for exercising every background-subagent code path (~20 min). |

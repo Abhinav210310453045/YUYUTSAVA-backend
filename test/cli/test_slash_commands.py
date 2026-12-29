@@ -16,6 +16,7 @@ import io
 import re
 import unittest
 
+from yuyutsava.cli.attach import TerminalFiles
 from yuyutsava.cli.commands import chat_repl as cr
 from yuyutsava.cli.render import reports
 
@@ -26,6 +27,7 @@ EXPECTED = {
     "/clear",
     "/new",
     "/retry",
+    "/detach",
     "/session",
     "/ring",
     "/last",
@@ -113,6 +115,7 @@ class EveryDocumentedCommandIsHandled(unittest.TestCase):
                 cr._handle_slash,
                 cr._handle_settings_command,
                 cr._handle_ask_command,
+                TerminalFiles,
             )
         )
         for cmd in cr.SLASH_COMMANDS:

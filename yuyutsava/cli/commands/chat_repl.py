@@ -36,9 +36,11 @@ from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.formatted_text import ANSI
 from prompt_toolkit.history import FileHistory
+from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.patch_stdout import patch_stdout
 
 from yuyutsava.ansi import BOLD, CHROME, CLEAR_SCREEN, DIM, RED, RESET, YELLOW, YOU
+from yuyutsava.cli.attach import TerminalFiles
 from yuyutsava.cli.background_approvals import BackgroundApprovals
 from yuyutsava.cli.commands.options import ChatOptions
 from yuyutsava.cli.line_reader import read_line
@@ -72,6 +74,7 @@ from yuyutsava.llm.config.store import ConfigStore
 from yuyutsava.llm.desk import model_desk
 from yuyutsava.llm.failures import describe_model_failure
 from yuyutsava.llm.health import model_health
+from yuyutsava.llm.quirks.attached_files import FilePointer
 from yuyutsava.llm.quirks.retrying import add_wait_listener
 from yuyutsava.prefs.runtime import UNDISABLEABLE, RuntimeSettings
 from yuyutsava.skills.injector import add_recall_listener
@@ -155,6 +158,7 @@ async def run_one_turn(
     ask_handler: Any,
     dashboard: "ChatDashboard | None",
     retry: bool = False,
+    files: tuple[FilePointer, ...] = (),
 ) -> bool:
     """Run one turn and fail soft. False when it did not finish.
 
@@ -174,6 +178,7 @@ async def run_one_turn(
             dashboard.set_turn_task(asyncio.current_task())
         await convo.run_turn(
             text,
+            files=files,
             on_event=prompt.on_event,
             ask_handler=ask_handler,
             run_name="cli-chat",
@@ -401,6 +406,7 @@ SLASH_COMMANDS: tuple[SlashCommand, ...] = (
     SlashCommand("/quit", "exit the chat (Ctrl+D also works)", aliases=("/exit", "/q")),
     SlashCommand("/clear", "clear the screen and redraw the banner"),
     SlashCommand("/new", "start a fresh session in this process"),
+    SlashCommand("/detach", "take off the files you attached to your next message"),
     SlashCommand("/retry", "run the model again on your last message, sending nothing new"),
     SlashCommand("/session", "show the current session id"),
     SlashCommand("/ring", "list recent tool calls/results with their [#n] indices"),
@@ -908,7 +914,17 @@ def _handle_slash(
 # ---------------------------------------------------------------------------
 
 
-def make_input_reader(dashboard: Any, history_path: Path) -> Callable[[], Awaitable[str]]:
+def _paste_keys(paste: Callable[[], None]) -> KeyBindings:
+    """Ctrl+V, and Alt+V where the terminal keeps Ctrl+V for itself."""
+    keys = KeyBindings()
+    for key in (("c-v",), ("escape", "v")):
+        keys.add(*key)(lambda event: paste())
+    return keys
+
+
+def make_input_reader(
+    dashboard: Any, history_path: Path, paste: Callable[[], None]
+) -> Callable[[], Awaitable[str]]:
     """Where the REPL's next line comes from, for this terminal.
 
     The dashboard owns its own input line inside the application layout (same
@@ -927,6 +943,7 @@ def make_input_reader(dashboard: Any, history_path: Path) -> Callable[[], Awaita
             wrap_lines=True,
             completer=_SlashCompleter(),
             complete_while_typing=True,
+            key_bindings=_paste_keys(paste),
         )
         if sys.stdin.isatty() and dashboard is None
         else None
@@ -971,6 +988,8 @@ class ReplLoop:
     echo_input: bool = False
     #: Says when an MCP server that was still starting comes up or gives up.
     tool_notices: Any = None
+    #: The files on the next message; absent, a path in a line is only words.
+    files: TerminalFiles | None = None
 
     async def run(self) -> None:
         while True:
@@ -985,6 +1004,14 @@ class ReplLoop:
                 print(file=sys.stderr)
                 return
             user_input = (user_input or "").strip()
+            attached = await self.files.take(user_input) if self.files is not None else None
+            if attached is not None:
+                if attached.ready:
+                    if self.echo_input:
+                        names = ", ".join(file.name for file in attached.files)
+                        self.renderer.user_message(attached.text or names)
+                    await self._turn(attached.text, files=attached.files)
+                continue
             if not user_input:
                 continue
             if self.echo_input:
@@ -1001,7 +1028,9 @@ class ReplLoop:
             elif outcome is Outcome.RETRY:
                 await self._turn("", retry=True)
 
-    async def _turn(self, text: str, *, retry: bool = False) -> None:
+    async def _turn(
+        self, text: str, *, retry: bool = False, files: tuple[FilePointer, ...] = ()
+    ) -> None:
         started = time.time()
         if self.tool_notices is not None:
             self.tool_notices.flush()  # a server that came up while this was typed
@@ -1012,6 +1041,7 @@ class ReplLoop:
             ask_handler=self.ask_handler,
             dashboard=self.dashboard,
             retry=retry,
+            files=files,
         ):
             return
         # What the turn cost, from the rows the graph just wrote. The input
@@ -1250,6 +1280,9 @@ async def run_chat_repl(
                     health=model_health(),
                 ),
             )
+            files = TerminalFiles(lambda: commands.session, opts.models, store)
+            if dashboard is not None:
+                dashboard.on_paste = files.paste
             await ReplLoop(
                 commands=commands,
                 convo=convo,
@@ -1258,9 +1291,10 @@ async def run_chat_repl(
                 dashboard=dashboard,
                 approvals=approvals,
                 usage_store=bundle.usage_store,
-                read_input=make_input_reader(dashboard, history_path),
+                read_input=make_input_reader(dashboard, history_path, files.paste),
                 echo_input=surface.echo_input,
                 tool_notices=tool_notices,
+                files=files,
             ).run()
 
             # Loop exited — flush bookkeeping and mark the session done.

@@ -27,6 +27,7 @@ TERMINAL_ONLY = {
     "/quit",  # a window has its own way to close
     "/clear",  # the screen, not the conversation
     "/session",  # an id to resume from a shell
+    "/detach",  # a file in the app has an x
     "/ring",  # numbered tool output: the app has tool blocks
     "/last",
     "/expand",

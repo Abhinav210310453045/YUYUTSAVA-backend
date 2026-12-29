@@ -251,6 +251,8 @@ class ChatDashboard:
         self._status: Callable[[], str] = lambda: ""
         self._state: Callable[[], str] = lambda: ""
         self._tool: Callable[[], str] = lambda: ""
+        #: Attaches the picture on the clipboard. The chat sets it when it opens.
+        self.on_paste: Callable[[], None] = lambda: None
         self._turn_task: asyncio.Task | None = None
         self._meter_token: int | None = None
         #: (text, expiry) transient panel lines — see notice().
@@ -489,6 +491,9 @@ class ChatDashboard:
         bind("c-o", self.toggle_mouse)
         bind("c-s", self.send_now)
         bind("c-t", self.toggle_thinking)
+        bind("c-v", lambda: self.on_paste())
+        # Some terminals, Windows Terminal among them, keep Ctrl+V for themselves.
+        kb.add("escape", "v")(lambda event: self.on_paste())
         return kb
 
     # -- rendering ----------------------------------------------------------
