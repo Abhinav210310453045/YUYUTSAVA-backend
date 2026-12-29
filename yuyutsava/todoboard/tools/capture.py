@@ -35,8 +35,8 @@ def make_capture_tools(ctx: BoardContext) -> list[BaseTool]:
     ) -> str:
         """Add a card to the user's global TODO board.
 
-        Use when the user asks to remember, plan, or track a task/idea
-        ("add this as a TODO", "put it on my board"). ``title`` is a short
+        Use when the user asks to plan or track a task/idea, or to remember to
+        do something ("add this as a TODO", "put it on my board"). ``title`` is a short
         renamable headline; put any detail/context into ``note``. ``status``
         is one of: inbox, active, done, archived (default inbox).
         ``search_words``: with a ``note``, about 15 other words someone might

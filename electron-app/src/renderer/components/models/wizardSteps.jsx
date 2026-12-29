@@ -84,7 +84,7 @@ export function Review({ providers, setProviders, onManual, onNext, busy, mode }
   )
 }
 
-export function ChooseDefault({ providers, busy, onBack, onSave }) {
+export function ChooseDefault({ providers, onBack, onNext }) {
   const options = []
   for (const p of providers) {
     const listed = p.check?.models || []
@@ -153,8 +153,8 @@ export function ChooseDefault({ providers, busy, onBack, onSave }) {
       </div>
       <div style={actions}>
         <Button onClick={onBack}>Back</Button>
-        <Button primary disabled={busy || !value} onClick={() => onSave(value)}>
-          {busy ? 'Saving' : 'Save'}
+        <Button primary disabled={!value} onClick={() => onNext(value)}>
+          Continue
         </Button>
       </div>
     </>

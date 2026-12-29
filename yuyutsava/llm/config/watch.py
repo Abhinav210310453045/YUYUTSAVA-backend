@@ -140,7 +140,8 @@ class ConfigSource:
             config = load_text(text, source=str(self._models))
             secrets = self._secrets_from(secrets_text)
         except ModelsConfigError as exc:
-            logger.warning("models config not applied; the previous one stays in use:\n%s", exc)
+            if previous is not None:  # with none, whoever asks for a model reports it
+                logger.warning("models config not applied; the previous one stays in use:\n%s", exc)
             return ConfigState(previous, exc)
         generation = previous.generation + 1 if previous else 1
         return ConfigState(snapshot_of(config, secrets, generation, digest))

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { liveActions } from '../../conversations/noticeActions'
+import { liveActions, unanswered } from '../../conversations/noticeActions'
 import { groupTurns } from '../../conversations/turns'
 import { useConverse } from '../../hooks/useConverse'
 import ModelTroubleCard from '../asks/ModelTroubleCard'
@@ -11,6 +11,7 @@ import ChatHeader from './ChatHeader'
 import CommandPopups from './CommandList'
 import { ChatHello, ChatStarters } from './ChatHome'
 import ContextChips from './ContextChips'
+import NoticeRow from './NoticeRow'
 import { EmptyThread, JumpToLatest, ThreadRow } from './ThreadItems'
 import TaskChip from '../tasks/TaskChip'
 import { useComposerCommands } from './useComposerCommands'
@@ -201,6 +202,7 @@ export default function ChatPanel({
     : trouble
       ? 'Waiting for the model'
       : ''
+  const lost = unanswered(messages, { hello, busy: busy || pendingAsks.length > 0 })
   const showWorking = busy && lastItem?.kind !== 'turn'
 
   return (
@@ -246,6 +248,7 @@ export default function ChatPanel({
               ),
             )}
           </AskAgent.Provider>
+          {lost && <NoticeRow m={lost} actions={lost.actions} onAction={onNoticeAction} />}
           {showWorking && <Working label={waiting || undefined} />}
 
           {/* jump back to live, when the user has scrolled away */}

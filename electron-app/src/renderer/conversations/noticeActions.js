@@ -16,6 +16,16 @@ const COMMANDS = Object.freeze({ '/retry': 'retry', '/new': 'new_chat' })
 // The action a typed line stands for, or null when it is a message.
 export const commandAction = (text) => COMMANDS[(text || '').trim().toLowerCase()] || null
 
+// What to say when your message is the last thing in a chat and nothing is working on
+// it: YUYUTSAVA closed before the answer came. Null until the daemon has said (`hello`)
+// whether a turn is running.
+const UNANSWERED = Object.freeze({
+  text: 'This message was not answered.',
+  actions: [{ id: 'retry', label: 'Retry' }],
+})
+export const unanswered = (messages, { hello, busy }) =>
+  hello && !busy && messages[messages.length - 1]?.role === 'user' ? UNANSWERED : null
+
 // The actions a notice can still be acted on with: the known ones, and only
 // while it is the newest row and nothing is running — once the conversation has
 // moved on, "Retry" would retry something else.

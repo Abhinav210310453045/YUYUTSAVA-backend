@@ -26,17 +26,15 @@ from unittest.mock import patch
 from yuyutsava.cli.setup_wizard.full import SECTIONS, SERVER_SECTIONS, FullSetup, Services
 from yuyutsava.cli.setup_wizard.prompter import Option
 from yuyutsava.config.checks import Check
-from yuyutsava.config.source import settings_source
-
-#: Pick whatever is offered first, whatever it is.
-FIRST = object()
+from yuyutsava.config.env_file import EnvFile
+from yuyutsava.config.source import env_source, settings_source
 
 
 class Script:
     """A :class:`Prompter` that answers from a list, in order, and records it all.
 
-    An answer is a value, an option's label, or :data:`FIRST`. Running out of
-    answers, or naming an option that is not offered, fails the test.
+    An answer is a value or an option's label. Running out of answers, or naming
+    an option that is not offered, fails the test.
     """
 
     def __init__(self, *answers: Any) -> None:
@@ -55,8 +53,6 @@ class Script:
 
     def choose(self, question: str, options: list[Option], *, default: Any = None) -> Any:
         answer = self._next(question)
-        if answer is FIRST:
-            return options[0].value
         for option in options:
             if answer in (option.value, option.label):
                 return option.value
@@ -132,6 +128,7 @@ class _Setup(unittest.TestCase):
         *,
         containers: Containers | None = None,
         fails: tuple[str, ...] = (),
+        env_files: tuple[EnvFile, ...] = (),
     ) -> FullSetup:
         def check(name: str, **_options: object) -> Check:
             if name in fails:
@@ -149,6 +146,7 @@ class _Setup(unittest.TestCase):
                 check=check,
                 containers=containers or Containers(),
                 source=settings_source,
+                env_files=lambda: list(env_files),
             ),
         )
 
@@ -260,28 +258,27 @@ class ANoIsAnsweredWithTheCommand(_Setup):
 
 
 class TheWholeRun(_Setup):
-    def test_it_asks_where_settings_go_before_anything_is_written(self) -> None:
-        ui = Script(FIRST, False)
-        self.wizard(ui).run()
-        self.assertIn(
-            "Where should YUYUTSAVA keep these settings?",
-            ui.questions,
-            "a person chooses the file before anything is put in one",
-        )
+    def test_with_a_settings_file_of_their_own_a_person_chooses_where_they_go(self) -> None:
+        theirs = self.home / "project.env"
+        theirs.write_text("SOMETHING=1\n")
+        ui = Script(str(theirs), True, "tvly-key", False, "")
+        self.wizard(ui, env_files=(EnvFile(theirs, "this project's", exists=True),)).run()
+        self.assertEqual(ui.questions[0], "Where should YUYUTSAVA keep these settings?")
+        self.assertEqual(env_source(theirs).values()["TAVILY_API_KEY"], "tvly-key")
 
     def test_a_first_run_is_a_model_and_web_search_and_nothing_else(self) -> None:
-        ui, containers = Script(FIRST, True, "tvly-key", False, ""), Containers(engine_ok=False)
+        ui, containers = Script(True, "tvly-key", False, ""), Containers(engine_ok=False)
         self.assertTrue(self.wizard(ui, containers=containers, fails=("postgres", "kroki")).run())
         self.assertEqual(ui.answers, [], "it asked less than a first run should")
         self.assertEqual(self.models_ran, 1)
-        self.assertEqual(self.written(), {"TAVILY_API_KEY": "tvly-key"})
+        self.assertEqual(env_source().values(), {"TAVILY_API_KEY": "tvly-key"})
         said = " ".join(ui.questions + ui.said).lower()
         for piece in ("docker", "postgres", "container", "kroki", "langfuse", "ollama"):
             with self.subTest(piece=piece):
                 self.assertNotIn(piece, said)
 
     def test_it_ends_by_saying_where_everything_is_kept(self) -> None:
-        ui = Script(FIRST, False)
+        ui = Script(False)
         self.wizard(ui).run()
         self.assertTrue(any("TODOs" in line and str(self.home) in line for line in ui.said))
 
@@ -309,7 +306,7 @@ class EveryQuestionNamesWhatItIsAbout(_Setup):
     VAGUE = ("that file", "this file", "those files", "that one")
 
     def test_no_question_points_at_something_unnamed(self) -> None:
-        ui = Script(FIRST, False, "sqlite", True, "", False)
+        ui = Script(False, "sqlite", True, "", False)
         setup = self.wizard(ui)
         setup.run()
         setup.run(SERVER_SECTIONS)

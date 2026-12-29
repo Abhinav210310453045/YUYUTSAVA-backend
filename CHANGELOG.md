@@ -263,6 +263,16 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   ignored, not rejected) and every keyword the watchers pass the SDK.
 
 ### Fixed
+- **A message left unanswered when YUYUTSAVA closed offers Retry** when you open the
+  chat again. The message was kept, but only typing `/retry` ran it.
+- **Setup no longer asks which file keeps your settings** on a first run. It uses
+  `~/.yuyutsava/.env`, which the app and the terminal both read; with a `.env` of
+  your own it still asks.
+- **Starting a chat with no model set up says so**, and names the command to run,
+  instead of ending in a crash report. The same goes for a missing key or a mistake in
+  `models.toml`.
+- **"Remember this" goes to long-term memory** when it is a fact, and to TODOs when it
+  is something to do. Agents were only told about TODOs.
 - **Reopened chats keep their charts and diagrams.** They were left out of the history,
   and a reopened voice chat also lost everything that wasn't spoken.
 - **A chat stays at its newest message** while a picture loads, and Voice lets you

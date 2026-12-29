@@ -12,7 +12,8 @@ the tests defaulted to the application's database, every run of the suite
 deleted the user's transcripts and artifacts. So:
 
 * the DSN is ``YUYUTSAVA_TEST_PG_DSN``, else the application's server with the
-  database ``yuyutsava_test``, created on first use;
+  database ``yuyutsava_test``, created on first use and brought up to the current
+  schema, so any test file runs on its own;
 * ``YUYUTSAVA_PG_DSN`` — the application's setting — never steers the tests;
 * a DSN naming the application's database (its default, or whatever
   ``YUYUTSAVA_PG_DSN`` names) is refused, and the tests skip saying why.
@@ -20,6 +21,7 @@ deleted the user's transcripts and artifacts. So:
 
 from __future__ import annotations
 
+import asyncio
 import os
 import socket
 import unittest
@@ -28,8 +30,9 @@ from urllib.parse import urlparse, urlunparse
 
 import pytest
 
-from yuyutsava.storage.backend import DEFAULT_PG_DSN
-from yuyutsava.storage.pg.pool import describe_dsn
+from yuyutsava.storage.backend import DEFAULT_PG_DSN, StorageSettings
+from yuyutsava.storage.pg import migrations
+from yuyutsava.storage.pg.pool import PgPool, describe_dsn
 
 T = TypeVar("T")
 
@@ -85,6 +88,16 @@ def _ensure_database(dsn: str) -> bool:
         return False
 
 
+async def _migrate(dsn: str) -> None:
+    """Bring *dsn*'s database to the current schema. Several runs may do so at once."""
+    pool = PgPool(StorageSettings(backend="postgres", pg_dsn=dsn))
+    await pool.open()
+    try:
+        await migrations.apply(pool)
+    finally:
+        await pool.close()
+
+
 def _unavailable() -> str | None:
     """Why the Postgres tests cannot run, or ``None`` when they can."""
     dsn = pg_dsn()
@@ -101,6 +114,7 @@ def _unavailable() -> str | None:
         return f"no Postgres reachable at {describe_dsn(dsn)}"
     if not _ensure_database(dsn):
         return f"cannot open or create the test database {describe_dsn(dsn)}"
+    asyncio.run(_migrate(dsn))
     return None
 
 

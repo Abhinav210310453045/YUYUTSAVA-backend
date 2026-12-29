@@ -25,7 +25,9 @@ from yuyutsava.cli.render.ansi_wrap import strip_ansi
 from yuyutsava.config.env import env_flag
 from yuyutsava.llm.config.detect import current_setup, where_set
 from yuyutsava.llm.config.leftovers import env_files, leftovers_on_disk, say_leftovers
+from yuyutsava.llm.config.loader import ModelsConfigError
 from yuyutsava.llm.config.messages import type_label
+from yuyutsava.llm.target import ModelNotSet, SecretMissing
 from yuyutsava.storage.paths import models_config_path, secrets_path
 
 #: Beside ``models.toml``: the owner chose the environment over a setup.
@@ -68,6 +70,20 @@ def offer_setup(
         path.write_text("models come from the environment until `yuyutsava models setup`\n")
         print(f"{DIM}ok — run `yuyutsava setup` any time.{RESET}", file=sys.stderr)
     return True
+
+
+#: What starting a chat raises when there is no model to talk to.
+NO_MODEL = (ModelNotSet, SecretMissing, ModelsConfigError)
+
+
+def report_no_model(exc: Exception, *, stderr: TextIO | None = None) -> int:
+    """Say why there is no model to talk to and how to get one; the command's exit code."""
+    if isinstance(exc, ModelNotSet) and not os.environ.get("LLM_PROVIDER", "").strip():
+        why, how = "No AI model is set up yet, so YUYUTSAVA can't chat.", "To set one up"
+    else:
+        why, how = f"YUYUTSAVA can't use its AI model.\n\n{exc}\n", "To set it up again"
+    print(f"{why}\n{how}, run: yuyutsava setup", file=stderr or sys.stderr)
+    return 2
 
 
 def warn_leftovers(*, stderr: TextIO | None = None) -> None:
@@ -166,8 +182,10 @@ def _run_setup() -> int:
 
 __all__ = [
     "DECLINED",
+    "NO_MODEL",
     "Offer",
     "offer_setup",
+    "report_no_model",
     "setup_declined_path",
     "setup_offer",
     "warn_leftovers",

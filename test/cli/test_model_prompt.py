@@ -218,6 +218,11 @@ class TheStatus(_Prompting):
         self.case.tries = 2
         self.assertRegex(waiting_line(self.case.wire()), r"again in [78]s · try 3$")
         self.case.next_try = None
+        self.assertEqual(
+            waiting_line(self.case.wire()),
+            "Tried 2 more times, with the same result · Waiting for your choice",
+        )
+        self.case.tries = 0
         self.assertEqual(waiting_line(self.case.wire()), "Waiting for your choice")
         self.case.trying = True
         self.assertEqual(waiting_line(self.case.wire()), "Trying Gemini 4 Hydrogen…")

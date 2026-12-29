@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import io
 import os
 import tempfile
@@ -9,17 +10,60 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from yuyutsava.cli import cli
 from yuyutsava.cli.first_run import (
     offer_setup,
+    report_no_model,
     setup_declined_path,
     setup_offer,
     warn_leftovers,
 )
+from yuyutsava.llm.target import ModelNotSet, SecretMissing
 
 
 class _Tty(io.StringIO):
     def isatty(self) -> bool:
         return True
+
+
+class NoModelToTalkTo(unittest.TestCase):
+    """Starting a chat without a usable model is a sentence and the command to run."""
+
+    def said(self, exc: Exception, **environ: str) -> str:
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, environ):
+            if not environ:
+                os.environ.pop("LLM_PROVIDER", None)
+            self.assertEqual(report_no_model(exc, stderr=err), 2)
+        return err.getvalue()
+
+    def test_nothing_set_up_names_no_provider(self) -> None:
+        self.assertEqual(
+            self.said(ModelNotSet("Set GROQ_API_KEY in the environment")),
+            "No AI model is set up yet, so YUYUTSAVA can't chat.\n"
+            "To set one up, run: yuyutsava setup\n",
+        )
+
+    def test_a_half_finished_setup_says_what_is_missing(self) -> None:
+        said = self.said(ModelNotSet("Set AZURE_OPENAI_ENDPOINT"), LLM_PROVIDER="azure")
+        self.assertIn("Set AZURE_OPENAI_ENDPOINT", said)
+        self.assertIn("yuyutsava setup", said)
+
+    def test_a_key_that_is_not_there_says_which(self) -> None:
+        self.assertIn("no secret named 'k'", self.said(SecretMissing("no secret named 'k'")))
+
+    def test_every_way_to_start_a_chat_reports_it(self) -> None:
+        with tempfile.TemporaryDirectory() as home:
+            Path(home, "models.toml").write_text("version = 1\n[defaults\n")
+            env = {"YUYUTSAVA_HOME": home, "YUYUTSAVA_SKIP_SETUP": "1"}
+            for argv in ([], ["chat"], ["what is on my desk?"]):
+                with (
+                    self.subTest(argv=argv),
+                    mock.patch.dict(os.environ, env),
+                    contextlib.redirect_stderr(io.StringIO()) as err,
+                ):
+                    self.assertEqual(cli.dispatch(argv), 2)
+                    self.assertIn("models.toml has 1 problem", err.getvalue())
 
 
 class TheOffer(unittest.TestCase):

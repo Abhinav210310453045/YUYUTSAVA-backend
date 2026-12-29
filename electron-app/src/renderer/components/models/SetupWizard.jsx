@@ -182,9 +182,8 @@ export default function SetupWizard({ status, mode = 'setup', onDone, onClose })
         {step === 'default' && (
           <ChooseDefault
             providers={providers}
-            busy={busy}
             onBack={() => setStep('review')}
-            onSave={pickDefault}
+            onNext={pickDefault}
           />
         )}
         {step === 'search' && (

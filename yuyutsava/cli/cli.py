@@ -33,7 +33,7 @@ from yuyutsava.cli.commands.options import ChatOptions
 from yuyutsava.cli.commands.prefs import run_prefs
 from yuyutsava.cli.commands.scenarios import format_scenario_list, get_scenario
 from yuyutsava.cli.commands.sessions import delete_session, print_sessions_table
-from yuyutsava.cli.first_run import offer_setup, warn_leftovers
+from yuyutsava.cli.first_run import NO_MODEL, offer_setup, report_no_model, warn_leftovers
 from yuyutsava.cli.startup_status import status as startup_status
 from yuyutsava.cli.tooling import (
     builtin_tools_reference_json,
@@ -189,6 +189,9 @@ def dispatch(raw: list[str], commands: tuple[Subcommand, ...] = SUBCOMMANDS) -> 
         return _quietly(lambda: cmd.run(rest)) if cmd.quiet_interrupt else cmd.run(rest)
     except PostgresUnavailable as exc:
         return _report_postgres_unavailable(exc)
+    except NO_MODEL as exc:
+        startup_status.done()
+        return report_no_model(exc)
 
 
 def _report_postgres_unavailable(exc: PostgresUnavailable) -> int:

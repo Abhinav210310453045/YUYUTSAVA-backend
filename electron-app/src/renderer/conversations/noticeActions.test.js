@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { commandAction, liveActions } from './noticeActions'
+import { commandAction, liveActions, unanswered } from './noticeActions'
 
 const RETRY = { id: 'retry', label: 'Retry' }
 const NEW = { id: 'new_chat', label: 'New chat' }
@@ -16,6 +16,24 @@ describe('typed commands', () => {
     expect(commandAction('/new chat please')).toBe(null)
     expect(commandAction('new')).toBe(null)
     expect(commandAction('')).toBe(null)
+  })
+})
+
+describe('a message nobody is answering', () => {
+  const idle = { hello: {}, busy: false }
+
+  it('offers to run it again', () => {
+    expect(unanswered([user], idle).actions).toEqual([RETRY])
+  })
+
+  it('is not one while a turn runs, or before the daemon has said so', () => {
+    expect(unanswered([user], { ...idle, busy: true })).toBe(null)
+    expect(unanswered([user], { ...idle, hello: null })).toBe(null)
+  })
+
+  it('is not one once anything follows it', () => {
+    expect(unanswered([user, notice([])], idle)).toBe(null)
+    expect(unanswered([], idle)).toBe(null)
   })
 })
 

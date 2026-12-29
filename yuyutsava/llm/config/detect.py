@@ -34,6 +34,7 @@ from dotenv import dotenv_values
 
 from yuyutsava.llm.config.leftovers import env_files
 from yuyutsava.llm.settings import env_setup
+from yuyutsava.llm.target import ModelNotSet
 from yuyutsava.storage.paths import models_config_path
 
 logger = logging.getLogger("yuyutsava.llm.config.detect")
@@ -119,7 +120,7 @@ def current_setup(environ: Mapping[str, str], dotenv_files: Sequence[Path] = ())
         return []
     try:
         setup = env_setup()  # reads os.environ, which *environ* is outside tests
-    except RuntimeError:
+    except ModelNotSet:
         return []
     return [
         Finding(

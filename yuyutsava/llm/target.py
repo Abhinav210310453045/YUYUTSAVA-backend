@@ -34,6 +34,10 @@ from yuyutsava.llm.thinking.levels import (
 )
 
 
+class ModelNotSet(RuntimeError):
+    """The environment describes no model, or only part of one; says what to set."""
+
+
 class SecretMissing(RuntimeError):
     """A provider needs a secret whose value could not be found."""
 

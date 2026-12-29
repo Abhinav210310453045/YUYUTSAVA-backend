@@ -161,7 +161,7 @@ class FullSetup:
     # --- section 0: which file holds the settings --------------------------
 
     def _where_settings_live(self) -> None:
-        """Ask once where settings go; the answer is which file holds them."""
+        """Settle which file holds the settings, asking only when there is one to choose."""
         current = self.s.source()
         if current.exists:
             self.ui.say(
@@ -169,6 +169,10 @@ class FullSetup:
                 "Move them with `yuyutsava config move --to settings` or `--to env`.",
                 tone="dim",
             )
+            return
+        env_files = self.s.env_files()
+        if not any(found.exists for found in env_files):
+            self._source = env_source()  # the one the app and the terminal both read
             return
         options = [
             Option(
@@ -179,7 +183,7 @@ class FullSetup:
         ]
         options += [
             Option(env_source(found.path), str(found.path), found.description)
-            for found in self.s.env_files()
+            for found in env_files
         ]
         chosen = self.ui.choose("Where should YUYUTSAVA keep these settings?", options)
         self._source = chosen

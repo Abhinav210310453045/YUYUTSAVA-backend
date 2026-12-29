@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { liveActions } from '../../conversations/noticeActions'
+import { liveActions, unanswered } from '../../conversations/noticeActions'
 import { voiceRows } from '../../conversations/turns'
 import { useConverse } from '../../hooks/useConverse'
 import { useSettings } from '../../hooks/useSettings'
@@ -14,6 +14,7 @@ import { CTX_MAX_W, CTX_MIN_W, useContextColumn } from '../chat/useContextColumn
 import { JumpToLatest } from '../chat/ThreadItems'
 import { useFollowOutput } from '../chat/useFollowOutput'
 import FloatingMic from './FloatingMic'
+import NoticeRow from '../chat/NoticeRow'
 import VoiceBubble from './VoiceBubble'
 import { Tile } from '../ui'
 import { EmptyVoiceThread, VoiceHeader, VoiceModeNotice, WakeWordNote } from './VoiceChrome'
@@ -34,6 +35,7 @@ export default function VoicePanel({
 }) {
   const {
     messages,
+    hello,
     busy,
     pendingAsk,
     trouble,
@@ -60,6 +62,7 @@ export default function VoicePanel({
     pendingAsk,
     trouble?.case,
   ])
+  const lost = unanswered(messages, { hello, busy: busy || !!pendingAsk })
   const panelRef = useRef(null)
 
   // Context column, shared with the chat screen.
@@ -184,6 +187,8 @@ export default function VoicePanel({
                 ),
               )}
             </AskAgent.Provider>
+
+            {lost && <NoticeRow m={lost} actions={lost.actions} onAction={onNoticeAction} />}
 
             {trouble && (
               <div className="voice-ask">

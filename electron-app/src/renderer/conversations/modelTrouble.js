@@ -16,12 +16,18 @@ export function offers(trouble) {
 
 const secondsUntil = (epoch, now) => Math.max(1, Math.round(epoch - now / 1000))
 
+// So pressing "Try again" is seen to have done something when the answer is the same.
+function tried(tries) {
+  if (!tries) return ''
+  return `Tried ${tries === 1 ? 'again' : `${tries} more times`}, with the same result`
+}
+
 // What is happening with the model right now, in one line. `now` is in milliseconds.
 export function progress(trouble, now) {
   const { label } = trouble.model
   if (trouble.state === 'switching') return `Asking ${label}`
   if (trouble.trying) return `Trying ${label} again`
-  if (trouble.next_try == null) return ''
+  if (trouble.next_try == null) return tried(trouble.tries)
   const seconds = secondsUntil(trouble.next_try, now)
   const wait = `Trying ${label} again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}`
   return trouble.tries ? `${wait}, try ${trouble.tries + 1}` : wait

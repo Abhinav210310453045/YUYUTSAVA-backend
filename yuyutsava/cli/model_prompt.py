@@ -51,7 +51,10 @@ def waiting_line(case: dict[str, Any]) -> str:
     if case["trying"]:
         return f"Trying {label}…"
     if case["next_try"] is None:
-        return "Waiting for your choice"
+        tried = {0: "", 1: "Tried again, with the same result · "}.get(
+            case["tries"], f"Tried {case['tries']} more times, with the same result · "
+        )
+        return f"{tried}Waiting for your choice"
     seconds = max(1, round(case["next_try"] - time.time()))
     again = f" · try {case['tries'] + 1}" if case["tries"] else ""
     return f"Trying {label} again in {seconds}s{again}"

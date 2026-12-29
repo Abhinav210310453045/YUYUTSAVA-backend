@@ -33,6 +33,15 @@ describe('what is happening with the model', () => {
     )
   })
 
+  it('says a try was made when it changed nothing', () => {
+    expect(progress(trouble({ next_try: null, tries: 1 }), NOW)).toBe(
+      'Tried again, with the same result',
+    )
+    expect(progress(trouble({ next_try: null, tries: 2 }), NOW)).toBe(
+      'Tried 2 more times, with the same result',
+    )
+  })
+
   it('is quiet when no try is planned', () => {
     expect(progress(trouble({ next_try: null }), NOW)).toBe('')
   })

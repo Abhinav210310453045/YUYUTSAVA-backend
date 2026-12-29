@@ -41,7 +41,7 @@ from yuyutsava.llm.config.schema import (
     ModelEntry,
 )
 from yuyutsava.llm.config.secrets import SecretResolver, parse_secret_ref
-from yuyutsava.llm.target import ModelTarget
+from yuyutsava.llm.target import ModelNotSet, ModelTarget
 
 #: The ``LLM_PROVIDER`` value of each provider type, in the order an error lists them.
 PROVIDER_TYPES: tuple[str, ...] = (
@@ -158,7 +158,7 @@ def env_setup(role: str | None = None) -> EnvSetup:
     requested = env("LLM_PROVIDER", effective, "groq").lower()
     provider_type = provider_type_of(requested)
     if provider_type is None:
-        raise RuntimeError(
+        raise ModelNotSet(
             f"Unknown LLM_PROVIDER={requested!r}; use one of: {', '.join(PROVIDER_TYPES)}."
         )
     connection, model, entry = _READERS[provider_type](effective)
@@ -169,7 +169,7 @@ def llm_settings_from_env(role: str | None = None) -> ModelTarget:
     """The model ``<ROLE>_LLM_PROVIDER`` (falls back to ``LLM_PROVIDER``) selects.
 
     ``role`` may be ``None`` or ``"main"`` (no prefix — the CLI), or a role name.
-    Raises :class:`RuntimeError` naming the variable to set when a required one
+    Raises :class:`ModelNotSet` naming the variable to set when a required one
     is missing, or the accepted values when ``LLM_PROVIDER`` names no provider.
     """
     setup = env_setup(role)
@@ -198,7 +198,7 @@ def _key(name: str, role: str | None, message: str) -> str:
         return f"env:{role.upper()}_{name}"
     if env(name):
         return f"env:{name}"
-    raise RuntimeError(message)
+    raise ModelNotSet(message)
 
 
 def _api_key(name: str, role: str | None, message: str) -> dict[str, str]:
@@ -282,7 +282,7 @@ def _openai(role: str | None) -> _Described:
 def _openai_compatible(role: str | None) -> _Described:
     base = env("OPENAI_COMPATIBLE_BASE_URL", role)
     if not base:
-        raise RuntimeError(
+        raise ModelNotSet(
             "Set OPENAI_COMPATIBLE_BASE_URL for LLM_PROVIDER=openai_compatible "
             "(e.g. https://api.x.ai/v1, https://api.deepseek.com/v1, "
             "https://api.together.xyz/v1)."
@@ -294,7 +294,7 @@ def _openai_compatible(role: str | None) -> _Described:
     )
     model = env("OPENAI_COMPATIBLE_MODEL", role)
     if not model:
-        raise RuntimeError("Set OPENAI_COMPATIBLE_MODEL for LLM_PROVIDER=openai_compatible.")
+        raise ModelNotSet("Set OPENAI_COMPATIBLE_MODEL for LLM_PROVIDER=openai_compatible.")
     return {"type": "openai_compatible", "auth": auth, "base_url": base.rstrip("/")}, model, None
 
 
@@ -305,7 +305,7 @@ def _google(role: str | None) -> _Described:
     )
     try:
         key = _key("GOOGLE_API_KEY", role, message)
-    except RuntimeError:
+    except ModelNotSet:
         key = _key("GEMINI_API_KEY", role, message)
     connection = {"type": "google", "auth": {"method": "api_key", "key": key}}
     return (
@@ -318,7 +318,7 @@ def _google(role: str | None) -> _Described:
 def _vertex(role: str | None) -> _Described:
     project = env("VERTEX_PROJECT", role) or env("GOOGLE_CLOUD_PROJECT", role)
     if not project:
-        raise RuntimeError(
+        raise ModelNotSet(
             "Set VERTEX_PROJECT (or GOOGLE_CLOUD_PROJECT) for LLM_PROVIDER=vertex, "
             "and run `gcloud auth application-default login`."
         )
@@ -354,13 +354,13 @@ def _azure(role: str | None) -> _Described:
     )
     endpoint = env("AZURE_OPENAI_ENDPOINT", role)
     if not endpoint:
-        raise RuntimeError(
+        raise ModelNotSet(
             "Set AZURE_OPENAI_ENDPOINT (e.g. https://<resource>.openai.azure.com) "
             "for LLM_PROVIDER=azure."
         )
     deployment = env("AZURE_OPENAI_DEPLOYMENT", role)
     if not deployment:
-        raise RuntimeError(
+        raise ModelNotSet(
             "Set AZURE_OPENAI_DEPLOYMENT (your model deployment name) for LLM_PROVIDER=azure."
         )
     connection = {
