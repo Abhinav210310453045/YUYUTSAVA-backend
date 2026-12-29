@@ -144,7 +144,9 @@ def thinking_text(content: object, additional_kwargs: dict[str, Any] | None = No
         for block in (content if isinstance(content, list) else ())
         if isinstance(block, dict)
     ]
-    parts += [_thought_of_host(delta) for delta in (additional_kwargs or {}).get(HOST_REASONING, ())]
+    parts += [
+        _thought_of_host(delta) for delta in (additional_kwargs or {}).get(HOST_REASONING, ())
+    ]
     return "".join(parts)
 
 

@@ -43,7 +43,6 @@ OPENAI_BASE_URL = "https://api.openai.com/v1"
 OLLAMA_BASE_URL = "http://localhost:11434"
 
 
-
 def _reference_only(value: str) -> str:
     try:
         parse_secret_ref(value)

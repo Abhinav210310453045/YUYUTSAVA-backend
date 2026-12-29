@@ -34,8 +34,8 @@ from yuyutsava.llm.config.schema import ModelsConfig
 from yuyutsava.llm.config.watch import ConfigSource, ConfigState
 from yuyutsava.llm.factory import model_handle
 from yuyutsava.llm.handle import ModelHandle
-from yuyutsava.llm.settings import llm_settings_from_env
 from yuyutsava.llm.providers.registry import provider_for
+from yuyutsava.llm.settings import llm_settings_from_env
 from yuyutsava.llm.target import ModelTarget, access_for, target_for
 from yuyutsava.llm.tasks import SUBAGENT_PREFIX, env_role, is_task
 from yuyutsava.llm.thinking import ThinkingLevel, known_thinking, learn_thinking

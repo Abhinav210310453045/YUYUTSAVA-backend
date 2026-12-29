@@ -53,9 +53,7 @@ class ThinkCommand:
         head, rest = args[0], args[1:]
         if head == "reset":
             await self.sessions.set_model_choice(session_id, replace(choice, thinking=""))
-            return [
-                f"  {OK}✓{RESET} this chat follows models.toml again, from your next message"
-            ]
+            return [f"  {OK}✓{RESET} this chat follows models.toml again, from your next message"]
         if head == "default":
             return self._make_default(rest[0] if rest else "")
         if head == "toggle":
@@ -93,13 +91,10 @@ class ThinkCommand:
             return [f"  {WARN}✗{RESET} no thinking level {name!r}", f"  {DIM}{USAGE}{RESET}"]
         await self.sessions.set_model_choice(session_id, replace(choice, thinking=level.value))
         return [
-            f"  {OK}✓{RESET} this chat thinks at {VALUE}{level.value}{RESET} "
-            "from your next message"
+            f"  {OK}✓{RESET} this chat thinks at {VALUE}{level.value}{RESET} from your next message"
         ]
 
-    async def _toggle(
-        self, session_id: str, choice: ModelChoice, target: ModelTarget
-    ) -> list[str]:
+    async def _toggle(self, session_id: str, choice: ModelChoice, target: ModelTarget) -> list[str]:
         """Off when it thinks; when it is off, back to what ``models.toml`` says."""
         if self.level_of(choice) is ThinkingLevel.OFF:
             await self.sessions.set_model_choice(session_id, replace(choice, thinking=""))

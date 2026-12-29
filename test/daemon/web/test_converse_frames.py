@@ -22,9 +22,9 @@ what the split has to preserve.
 
 from __future__ import annotations
 
-from fastapi.testclient import TestClient
-
 from types import SimpleNamespace
+
+from fastapi.testclient import TestClient
 
 from test.support.converse import FakeConversationManager
 from test.support.ws import collect_until

@@ -214,9 +214,7 @@ class ModelSwitchMiddleware(AgentMiddleware):  # type: ignore[misc]
     async def _begin(self, thread_id: str) -> _Pin:
         target = await self._chooser.choose(thread_id, self._task)
         level = await self._chooser.thinking(thread_id, self._task, target)
-        handle = self._chooser.models.pooled(
-            target, temperature=self._temperature, thinking=level
-        )
+        handle = self._chooser.models.pooled(target, temperature=self._temperature, thinking=level)
         pin = self._pins[thread_id] = _Pin(target, level, handle)
         logger.debug("%s turn on %s: %s at %s", self._task, thread_id, target.reference, level)
         self._pins.move_to_end(thread_id)

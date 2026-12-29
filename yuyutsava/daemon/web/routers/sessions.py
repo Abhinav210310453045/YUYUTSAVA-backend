@@ -76,7 +76,9 @@ def with_live_state(request: Request, sessions: list[SessionOut]) -> list[Sessio
     registry = getattr(state, "ask_registry", None)
     waiting = {ask.get("thread_id") for ask in registry.pending()} if registry else set()
     for session in sessions:
-        session.running = manager is not None and manager.turns.active(session.thread_id) is not None
+        session.running = (
+            manager is not None and manager.turns.active(session.thread_id) is not None
+        )
         session.needs_you = session.thread_id in waiting
     return sessions
 
@@ -243,9 +245,7 @@ def _transcript_history(rows: list, *, tools: bool = False) -> list[dict]:
         if m.type == "human" and pending:
             _flush(m.seq, m.created_ts)
         steps = (
-            [*_thinking_events(data), *_tool_call_events(data)]
-            if tools and m.type == "ai"
-            else []
+            [*_thinking_events(data), *_tool_call_events(data)] if tools and m.type == "ai" else []
         )
         if not text.strip() and not steps:
             continue  # tool-call-only ai turns carry no prose

@@ -107,7 +107,9 @@ class ModelRouter:
             return "standard"
         return "heavy"
 
-    def tier_model(self, tier: ModelTier, *, thinking: ThinkingLevel | None = None) -> BaseChatModel:
+    def tier_model(
+        self, tier: ModelTier, *, thinking: ThinkingLevel | None = None
+    ) -> BaseChatModel:
         """The chat model for one tier, for the running event loop.
 
         Raises when the tier's model cannot be built (e.g. a missing API key) —

@@ -53,7 +53,6 @@ from yuyutsava.storage.paths import WorkspaceLayout
 from yuyutsava.visuals.tools import make_visual_tools
 from yuyutsava.websearch.tools import make_search_tools
 
-
 # What a person sees of a subagent is what it writes. Left to itself one goes
 # straight from tool to tool and says nothing until its summary, so a task that
 # ran for minutes looked like a list of function calls.

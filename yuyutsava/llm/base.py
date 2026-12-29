@@ -36,6 +36,7 @@ from yuyutsava.llm.thinking import NO_THINKING, Style, ThinkingLevel
 if TYPE_CHECKING:
     from yuyutsava.llm.target import ModelTarget, ProviderAccess
 
+
 @dataclass(frozen=True)
 class BuildOptions:
     """How one call site wants its model, as opposed to which model it is."""

@@ -30,9 +30,7 @@ _SHAPES = {
     "standard": [{"type": "reasoning", "reasoning": "I think"}],
     "bedrock": [{"type": "reasoning_content", "reasoning_content": {"text": "I think"}}],
     "mistral": [{"type": "thinking", "thinking": [{"type": "text", "text": "I think"}]}],
-    "responses": [
-        {"type": "reasoning", "summary": [{"type": "summary_text", "text": "I think"}]}
-    ],
+    "responses": [{"type": "reasoning", "summary": [{"type": "summary_text", "text": "I think"}]}],
 }
 
 
@@ -88,7 +86,11 @@ def _chunk(model: ChatOpenAI, **delta) -> AIMessageChunk:
         "model": "m",
         "created": 1,
         "choices": [
-            {"index": 0, "delta": {"role": "assistant", "content": "", **delta}, "finish_reason": None}
+            {
+                "index": 0,
+                "delta": {"role": "assistant", "content": "", **delta},
+                "finish_reason": None,
+            }
         ],
     }
     return model._convert_chunk_to_generation_chunk(raw, AIMessageChunk, None).message

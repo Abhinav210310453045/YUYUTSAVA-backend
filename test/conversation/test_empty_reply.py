@@ -139,7 +139,9 @@ class EveryProviderSaysItsOwnWay(unittest.TestCase):
             content="",
             id="ai-cut",
             response_metadata={"stop_reason": "max_tokens"},
-            invalid_tool_calls=[{"name": "artifact_create", "args": '{"a', "id": "c1", "error": ""}],
+            invalid_tool_calls=[
+                {"name": "artifact_create", "args": '{"a', "id": "c1", "error": ""}
+            ],
         )
         self.assertIn("ai-cut", diagnose(_history(cut)).empty_assistant)
 

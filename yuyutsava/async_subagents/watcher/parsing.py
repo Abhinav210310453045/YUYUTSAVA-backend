@@ -14,8 +14,7 @@ import json
 from typing import Any
 
 from yuyutsava.async_subagents.mirror import TERMINAL_STATUSES
-from yuyutsava.text import flatten_content
-from yuyutsava.text import thinking_count, thinking_text
+from yuyutsava.text import flatten_content, thinking_count, thinking_text
 
 # Statuses we treat as "still running" for HITL/polling purposes.
 NON_TERMINAL = frozenset({"pending", "running"})

@@ -203,9 +203,7 @@ def openai_style(model: str) -> Style:
 
 def azure_style(model: str) -> Style:
     """Azure, on Chat Completions: the default ``api_version`` predates Responses."""
-    return _effort_style(
-        "azure-effort", model, _send_effort, temperature=False, shows_text=False
-    )
+    return _effort_style("azure-effort", model, _send_effort, temperature=False, shows_text=False)
 
 
 # ─── the other hosts ──────────────────────────────────────────────────────

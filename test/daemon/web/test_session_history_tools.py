@@ -95,7 +95,10 @@ class HistoryCarriesTheSteps(unittest.TestCase):
 
     def test_a_reopened_chat_keeps_what_the_model_thought(self) -> None:
         thoughtful = AIMessage(
-            content=[{"type": "thinking", "thinking": "Check the log"}, {"type": "text", "text": "Ok"}],
+            content=[
+                {"type": "thinking", "thinking": "Check the log"},
+                {"type": "text", "text": "Ok"},
+            ],
             usage_metadata={
                 "input_tokens": 1,
                 "output_tokens": 90,

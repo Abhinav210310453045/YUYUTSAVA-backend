@@ -91,15 +91,15 @@ class WhatAPersonReads(unittest.TestCase):
         return cls(raw, response=httpx.Response(status, request=request), body=body)
 
     def test_an_expired_key_says_what_to_do(self) -> None:
-        said = readable_failure(
-            self._openai(401, openai.AuthenticationError, "API key expired.")
-        )
+        said = readable_failure(self._openai(401, openai.AuthenticationError, "API key expired."))
         self.assertTrue(said.startswith("The provider did not accept this login"))
         self.assertIn("Settings", said)
         self.assertNotIn("{", said)
 
     def test_a_refusal_it_has_no_words_for_uses_the_providers_own(self) -> None:
-        said = readable_failure(self._openai(422, openai.UnprocessableEntityError, "Too many tools."))
+        said = readable_failure(
+            self._openai(422, openai.UnprocessableEntityError, "Too many tools.")
+        )
         self.assertEqual(said, "Too many tools.")
 
     def test_claude_nests_its_sentence_a_level_deeper(self) -> None:

@@ -61,10 +61,10 @@ from yuyutsava.daemon.web.schemas.models import (
 )
 from yuyutsava.daemon.web.services.models_service import ModelsService
 from yuyutsava.llm.config.edits import (
-    add_model,
     ConfigEditError,
-    default_thinking,
     Edit,
+    add_model,
+    default_thinking,
     follow_default,
     remove_model,
     remove_provider,
@@ -79,7 +79,6 @@ from yuyutsava.llm.providers.registry import provider_for
 from yuyutsava.llm.selection import reference_for
 from yuyutsava.llm.thinking import LEVELS, ThinkingLevel, level_named
 from yuyutsava.platform.user_presence import PresenceNotConfirmed
-from yuyutsava.storage.models import ModelChoice
 from yuyutsava.storage.sessions.store import SessionNotFound
 from yuyutsava.text import flatten_content
 
@@ -300,9 +299,7 @@ async def set_session_models(
     sessions = get_session_store(request)
     try:
         current = (await sessions.get(session_id)).models
-        choice = replace(
-            current, model=body.model, subagents=tuple(sorted(body.subagents.items()))
-        )
+        choice = replace(current, model=body.model, subagents=tuple(sorted(body.subagents.items())))
         await sessions.set_model_choice(session_id, choice)
     except SessionNotFound as exc:
         raise NotFoundError(f"no conversation {session_id!r}") from exc

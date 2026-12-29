@@ -51,9 +51,9 @@ from yuyutsava.context.config import ContextSettings
 from yuyutsava.context.meter import note_compaction
 from yuyutsava.context.summary_store import ThreadSummaryStore
 from yuyutsava.context.tokens import without_thinking
-from yuyutsava.text import thinking_count
 from yuyutsava.llm.overflow import is_context_overflow
 from yuyutsava.run_context import thread_id_from_runtime
+from yuyutsava.text import thinking_count
 
 logger = logging.getLogger("yuyutsava.context.compaction")
 

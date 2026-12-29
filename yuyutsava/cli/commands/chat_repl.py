@@ -43,7 +43,6 @@ from yuyutsava.cli.background_approvals import BackgroundApprovals
 from yuyutsava.cli.commands.options import ChatOptions
 from yuyutsava.cli.line_reader import read_line
 from yuyutsava.cli.model_command import ModelCommand
-from yuyutsava.cli.think_command import ThinkCommand
 from yuyutsava.cli.render import panels, reports, startup
 from yuyutsava.cli.render.console import make_console, rich_capable
 from yuyutsava.cli.render.dashboard import (
@@ -57,6 +56,7 @@ from yuyutsava.cli.render.plain import ChatRenderer
 from yuyutsava.cli.render.protocol import ChatRendererProtocol
 from yuyutsava.cli.render.renderer import RichChatRenderer
 from yuyutsava.cli.startup_status import status as startup_status
+from yuyutsava.cli.think_command import ThinkCommand
 from yuyutsava.cli.tool_notices import ToolNotices
 from yuyutsava.cli.tooling import cleanup_local_sandbox
 from yuyutsava.cli.usage import format_usage, session_usage

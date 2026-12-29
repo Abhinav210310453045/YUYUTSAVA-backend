@@ -51,9 +51,7 @@ _QUESTION = [HumanMessage("hello")]
 
 
 def target_of(provider_type: str, model: str) -> ModelTarget:
-    text = (
-        f'version = 1\n[defaults]\nmodel = "p/{model}"\n[providers.p]\n{_CONNECTIONS[provider_type]}\n'
-    )
+    text = f'version = 1\n[defaults]\nmodel = "p/{model}"\n[providers.p]\n{_CONNECTIONS[provider_type]}\n'
     return target_for(
         load_text(text), f"p/{model}", secrets={"secret:k": Secret("k")}, unavailable={}
     )
@@ -148,7 +146,9 @@ class Gemini(unittest.TestCase):
             self.assertIsNone(fields["thinking_level"])
 
     def test_25_takes_budgets(self) -> None:
-        self.assertEqual(sent(built("google", "gemini-2.5-flash", ThinkingLevel.OFF))["thinking_budget"], 0)
+        self.assertEqual(
+            sent(built("google", "gemini-2.5-flash", ThinkingLevel.OFF))["thinking_budget"], 0
+        )
         self.assertEqual(
             sent(built("google", "gemini-2.5-pro", ThinkingLevel.MAX))["thinking_budget"], 32_768
         )
@@ -159,7 +159,9 @@ class Gemini(unittest.TestCase):
         self.assertIsNone(fields["thinking_budget"])
 
     def test_it_keeps_its_temperature(self) -> None:
-        self.assertIsNotNone(sent(built("google", "gemini-3.5-flash", ThinkingLevel.HIGH))["temperature"])
+        self.assertIsNotNone(
+            sent(built("google", "gemini-3.5-flash", ThinkingLevel.HIGH))["temperature"]
+        )
 
 
 class Claude(unittest.TestCase):
@@ -229,8 +231,12 @@ class OpenAICompatible(unittest.TestCase):
         self.assertIn("temperature", gemini)
 
     def test_ollama(self) -> None:
-        self.assertEqual(sent(built("ollama", "qwen3", ThinkingLevel.OFF))["reasoning_effort"], "none")
-        self.assertEqual(sent(built("ollama", "qwen3", ThinkingLevel.MAX))["reasoning_effort"], "max")
+        self.assertEqual(
+            sent(built("ollama", "qwen3", ThinkingLevel.OFF))["reasoning_effort"], "none"
+        )
+        self.assertEqual(
+            sent(built("ollama", "qwen3", ThinkingLevel.MAX))["reasoning_effort"], "max"
+        )
 
     def test_openai_reasons_on_the_responses_api(self) -> None:
         model = built("openai", "gpt-5.5", ThinkingLevel.HIGH)
