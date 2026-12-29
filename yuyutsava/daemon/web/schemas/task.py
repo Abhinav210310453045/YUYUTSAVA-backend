@@ -97,6 +97,12 @@ class BackgroundTaskOut(BaseModel):
     summary: str | None = None
     error: str | None = None
     origin: str | None = None
+    waiting: str = Field("", description="Why its model is being waited for; empty when it isn't")
+    model_failed: bool = Field(False, description="It stopped because its model didn't answer")
+
+
+class ContinueTaskIn(BaseModel):
+    model: str = Field("", description="The model to carry on with; empty for the same one")
 
 
 class BackgroundTasksOut(BaseModel):

@@ -20,6 +20,19 @@ from yuyutsava.llm import pricing
 TARGET = anthropic_target("some-model")
 
 
+class TheTable(unittest.TestCase):
+    def test_a_smaller_model_is_not_priced_as_its_family(self) -> None:
+        million = 1_000_000
+        for model, cost in (
+            ("gemini-4-hydrogen", 9.0),
+            ("gemini-3.5-flash", 10.5),
+            ("gemini-3.5-flash-lite", 2.8),
+            ("gemini-2.5-flash-lite", 0.5),
+        ):
+            with self.subTest(model):
+                self.assertAlmostEqual(pricing.estimate_cost_usd(model, million, million), cost)
+
+
 class PriceCache(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()

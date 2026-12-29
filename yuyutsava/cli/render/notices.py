@@ -19,6 +19,10 @@ from yuyutsava.ansi import CHROME, RESET, WARN
 #: The REPL command that does each notice action.
 ACTION_COMMANDS: dict[str, str] = {"retry": "/retry", "new_chat": "/new"}
 
+#: Said when a reply stopped partway and is being written again: the half that was
+#: printed has scrolled by and can't be taken back.
+CUT_OFF = "That answer was cut off. Writing it again:"
+
 _MARKS = {"error": "✗", "warning": "⚠"}
 
 

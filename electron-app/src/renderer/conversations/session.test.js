@@ -37,6 +37,10 @@ vi.mock('../api/converse', () => ({
     answerAsk(text, id) {
       this.sent.push(['answer', text, id])
     }
+    chooseModel(caseId, what, model) {
+      this.sent.push(['choose', caseId, what, model])
+      return h.connected
+    }
     interrupt() {
       this.sent.push(['interrupt'])
     }
@@ -67,7 +71,7 @@ vi.mock('../audio/capture', () => ({ MicCapture: class {} }))
 
 const { acquireSession, _sessionsForTest } = await import('./sessions')
 const { ConversationSession } = await import('./session')
-const { isThreadVisible } = await import('./presence')
+const { isThreadVisible, subscribeSessionModels } = await import('./presence')
 
 let keyN = 0
 function session(opts = {}) {
@@ -482,5 +486,89 @@ describe('history and lifecycle', () => {
 
   it('is a class every surface can construct', () => {
     expect(typeof ConversationSession).toBe('function')
+  })
+})
+
+describe('a model that does not answer', () => {
+  const trouble = (more = {}) => ({
+    type: 'model_trouble',
+    case: 'c1',
+    state: 'asking',
+    outcome: '',
+    title: 'Hydrogen is busy',
+    model: { ref: 'vertex/hydrogen', label: 'Hydrogen' },
+    suggestions: [],
+    ...more,
+  })
+
+  it('shows the prompt as it stands, and takes it away when it is over', () => {
+    const { s } = session()
+    frame(s, trouble())
+    expect(s.getSnapshot().trouble.title).toBe('Hydrogen is busy')
+    frame(s, trouble({ state: 'trying', tries: 2 }))
+    expect(s.getSnapshot().trouble.tries).toBe(2)
+    frame(s, trouble({ state: 'over', outcome: 'answered' }))
+    expect(s.getSnapshot().trouble).toBeNull()
+  })
+
+  it('sends the choice for the prompt it was made on', () => {
+    const { s, client } = session()
+    frame(s, trouble())
+    s.actions.answerTrouble(s.getSnapshot().trouble, 'use', 'vertex/flash')
+    s.actions.answerTrouble(s.getSnapshot().trouble, 'keep')
+    expect(client.sent).toEqual([
+      ['choose', 'c1', 'use', 'vertex/flash'],
+      ['choose', 'c1', 'keep', ''],
+    ])
+  })
+
+  it('says when the chat has moved to another model', () => {
+    const { s } = session()
+    const heard = vi.fn()
+    const stop = subscribeSessionModels(heard)
+    frame(s, { type: 'hello', thread_id: 't', session_id: 'se-1' })
+    frame(s, trouble())
+    frame(s, trouble({ state: 'over', outcome: 'answered' }))
+    expect(heard).not.toHaveBeenCalled()
+    frame(s, trouble({ state: 'over', outcome: 'switched' }))
+    expect(heard).toHaveBeenCalledWith('se-1')
+    stop()
+  })
+
+  it.each([
+    ['the turn ends', { type: 'turn_end' }],
+    ['the turn fails', { type: 'error', message: 'x' }],
+    ['the daemon says nothing is running', { type: 'hello', thread_id: 't', run: null }],
+  ])('leaves no prompt behind when %s', (_when, last) => {
+    const { s } = session()
+    frame(s, { type: 'turn_start', text: 'hi' })
+    frame(s, trouble())
+    frame(s, last)
+    expect(s.getSnapshot().trouble).toBeNull()
+  })
+
+  it('clears a reply that broke off, and only that one', () => {
+    const { s } = session()
+    frame(s, { type: 'token', text: 'Looking' })
+    frame(s, { type: 'tool_call', id: 'c', name: 'tr_ls', args: {} })
+    frame(s, { type: 'tool_result', id: 'c', name: 'tr_ls', preview: 'a.txt' })
+    frame(s, { type: 'thinking', text: 'half a tho' })
+    frame(s, { type: 'token', text: 'The answ' })
+    frame(s, { type: 'restart' })
+    frame(s, { type: 'token', text: 'The answer is a.txt' })
+    frame(s, { type: 'turn_end' })
+    const [first, second] = msgs(s)
+    expect(first.text).toBe('Looking')
+    expect(first.events.map((e) => e.kind)).toEqual(['tool_call', 'tool_result'])
+    expect(second.text).toBe('The answer is a.txt')
+    expect(second.events).toEqual([])
+  })
+
+  it('clears only the helper whose reply broke off', () => {
+    const { s } = session()
+    frame(s, { type: 'token', text: 'half', ns: 'tools:1' })
+    frame(s, { type: 'restart', ns: 'tools:1' })
+    frame(s, { type: 'token', text: 'whole', ns: 'tools:1' })
+    expect(msgs(s)[0].events).toEqual([{ kind: 'subagent_text', ns: 'tools:1', text: 'whole' }])
   })
 })

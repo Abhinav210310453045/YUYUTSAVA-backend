@@ -145,6 +145,8 @@ Straight sides and small radii: 8–9px on controls, 11px on panels, 14px on art
 
 **Ask card.** One card for every question and permission, in Chat, the Inbox, Tasks and the overlay. In a chat it floats above the box as a popup, and hiding it is not an answer. Who is asking, the question, then keycap answers. Full detail sits behind Details. Consent choices keep every scope.
 
+**Model card.** What the ask card becomes when a model doesn't answer. The title says what happened to which model, the text says it in the provider's words where only it knows why, and the first tile is the model that works. Choosing to wait shrinks it to one line with a countdown, and the way out stays on it. Anywhere a model is picked, a second line says how it has done lately.
+
 **Tasks popup.** The same dialog from two doors: the top bar opens it on all chats, a chip in the chat box on that chat.
 
 **Menu.** What can be done to one thing, on a right-click or on dots that show on hover. It sits on the page, so nothing clips it, and only the list it opened from closes it by scrolling, because a chat scrolls itself while a reply streams. Each row has a letter key. A two-colour theme has no red, so a line above Delete sets it apart. Anything that can't be undone then asks: a small popup with the thing's name, what goes with it, and Keep or Delete.

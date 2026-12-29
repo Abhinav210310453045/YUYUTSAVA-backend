@@ -236,6 +236,41 @@
   }
 }
 
+/* A model that didn't answer. */
+.trouble__text {
+  color: var(--text-2);
+}
+.trouble__note {
+  color: var(--text-3);
+  font-size: 0.86em;
+}
+.trouble__line {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 18px;
+}
+.trouble__line p {
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trouble__others {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  margin: 0 -8px;
+  overflow-y: auto;
+}
+.trouble__others .ui-opt {
+  flex: none;
+  min-height: 46px;
+}
+.trouble__others .trouble__note {
+  padding: 8px;
+}
+
 /* A suggestion: what it wants to do, in full. */
 .ask-card__proposed {
   padding: 10px 12px;

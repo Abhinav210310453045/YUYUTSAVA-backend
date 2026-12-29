@@ -84,6 +84,7 @@ from yuyutsava.llm.config.detect import detect
 from yuyutsava.llm.config.leftovers import leftovers_on_disk, say_leftovers
 from yuyutsava.llm.config.store import ConfigStore
 from yuyutsava.llm.config.watch import ConfigSource, ConfigWatcher
+from yuyutsava.llm.health import model_health
 from yuyutsava.llm.providers.registry import discover as discover_models
 from yuyutsava.llm.selection import TaskModels
 from yuyutsava.llm.target import ModelTarget
@@ -1720,6 +1721,7 @@ async def build_web(
         boot.models.config_source,
         discover=discover_models,
         detect=detect,
+        health=model_health(),
     )
     broadcast_model_changes(boot.models.config_source, models_service, web_hub)
     app = create_app(

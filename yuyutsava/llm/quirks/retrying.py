@@ -26,12 +26,13 @@ import contextlib
 import logging
 import random
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache
 
 from yuyutsava.config.env import env_float, env_int
+from yuyutsava.llm.naming import model_label
 from yuyutsava.llm.trouble import Kind, Trouble, read_trouble
 from yuyutsava.run_context import thread_id_from_runtime
 
@@ -64,10 +65,15 @@ class Patience:
 
     retries: int
     seconds: float
+    #: Try again about a second later, whatever the provider asks for.
+    soon: bool = False
+    #: Awaited when the answer starts, which is long before a long one is finished, and
+    #: before any of it is passed on. For calls made with ``await``.
+    answering: Callable[[], Awaitable[None]] | None = None
 
 
 #: Someone is watching and will be asked: one more try, a second later.
-QUICK = Patience(1, 3.0)
+QUICK = Patience(1, 3.0, soon=True)
 #: Whoever called is doing the waiting.
 NONE = Patience(0, 0.0)
 #: An agent nobody is watching. Worth waiting out a busy spell for.
@@ -121,10 +127,14 @@ class Waiting:
     #: The conversation or task it holds up; ``""`` outside one.
     thread_id: str = ""
 
+    def why(self) -> str:
+        """What is wrong with it."""
+        wrong = "is busy" if self.trouble.kind is Kind.BUSY else "isn't answering"
+        return f"{model_label(self.model)} {wrong}"
+
     def line(self) -> str:
         """It in one line, for a status."""
-        why = "is busy" if self.trouble.kind is Kind.BUSY else "isn't answering"
-        return f"{self.model} {why} · trying again in {max(1, round(self.delay))}s"
+        return f"{self.why()} · trying again in {max(1, round(self.delay))}s"
 
 
 #: Called before every wait. The terminal shows it as spinner text. Best-effort: a
@@ -187,6 +197,11 @@ class _Ladder:
         self._started = _now()
         self._attempt = 0
 
+    async def answering(self) -> None:
+        """The provider answered, so nothing after this is tried again."""
+        if self._patience.answering is not None:
+            await self._patience.answering()
+
     def next_wait(self, exc: BaseException) -> float | None:
         """Seconds until the next attempt, or ``None`` to give up and raise *exc*.
 
@@ -217,7 +232,7 @@ class _Ladder:
         return delay
 
     def _delay(self, trouble: Trouble) -> float:
-        if self._patience is QUICK:
+        if self._patience.soon:
             return random.uniform(0.7, 1.3)
         wait = wait_before(self._attempt, trouble)
         # Spread out, so many callers don't come back together; never earlier than asked.
@@ -246,6 +261,7 @@ class _RetryingMixin:
                     raise
                 await _asleep(delay)
                 continue
+            await ladder.answering()
             yield first
             async for chunk in chunks:
                 yield chunk
@@ -280,7 +296,9 @@ class _RetryingMixin:
         while True:
             try:
                 with _attempt():
-                    return await super()._agenerate(messages, stop, run_manager, **kwargs)
+                    answer = await super()._agenerate(messages, stop, run_manager, **kwargs)
+                await ladder.answering()
+                return answer
             except Exception as exc:  # noqa: BLE001 — the ladder decides, and re-raises by default
                 delay = ladder.next_wait(exc)
                 if delay is None:

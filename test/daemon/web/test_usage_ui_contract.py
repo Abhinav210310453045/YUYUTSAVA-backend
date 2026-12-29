@@ -109,7 +109,7 @@ class LiveFrameContract(unittest.TestCase):
             "type": "usage",
             **ContextSnapshot(
                 thread_id="t1",
-                model="gemini-3.5-flash",
+                model="a-model-nobody-priced",
                 max_input_tokens=1_000_000,
                 system_tokens=4_000,
                 messages_tokens=29_200,
@@ -151,7 +151,7 @@ class EndpointContract(unittest.IsolatedAsyncioTestCase):
         for i, (thread, model, ts, cached) in enumerate(
             [
                 ("conv-a", "claude-sonnet-4-5", 1_700_000_000.0, 900),
-                ("conv-a", "gemini-3.5-flash", 1_700_000_100.0, 0),
+                ("conv-a", "a-model-nobody-priced", 1_700_000_100.0, 0),
                 ("conv-b", "claude-sonnet-4-5", 1_700_090_000.0, 50),
             ]
         ):
@@ -207,7 +207,7 @@ class EndpointContract(unittest.IsolatedAsyncioTestCase):
 
     async def test_an_unpriced_model_is_reported_in_both_places(self):
         body = (await self.client.get("/usage/summary")).json()
-        self.assertIn("gemini-3.5-flash", body["unpriced_models"])
+        self.assertIn("a-model-nobody-priced", body["unpriced_models"])
         rows = (await self.client.get("/usage/sessions")).json()["rows"]
         mixed = next(r for r in rows if r["thread_id"] == "conv-a")
         self.assertFalse(mixed["priced"], "a mixed session must not claim a price")

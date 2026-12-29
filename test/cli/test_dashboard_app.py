@@ -479,7 +479,7 @@ class Notices(_DashboardCase):
 
     async def test_a_retry_becomes_a_notice(self):
         self.dash.note_waiting(Waiting("m", 2, 4.0, Trouble(Kind.BUSY)))
-        self.assertTrue(any("m is busy" in n for n in self.dash.notices()))
+        self.assertTrue(any("M is busy" in n for n in self.dash.notices()))
 
 
 class AsksAreReadThroughTheApplication(_DashboardCase):

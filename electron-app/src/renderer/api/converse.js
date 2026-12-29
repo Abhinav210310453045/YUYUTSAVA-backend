@@ -161,6 +161,10 @@ export class ConverseClient {
   answerAsk(text, askId = null) {
     return this._send({ type: 'ask_response', text, ...(askId ? { ask_id: askId } : {}) })
   }
+  // The prompt about a model that didn't answer: `what` is one of modelTrouble.ANSWERS.
+  chooseModel(caseId, what, model = '') {
+    return this._send({ type: 'model_choice', case: caseId, do: what, model })
+  }
   interrupt() {
     return this._send({ type: 'interrupt' })
   }

@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { Check } from '@phosphor-icons/react'
-import { modelChoices, modelLabel, setSessionModels } from '../../api/models'
+import { modelLabel, setSessionModels } from '../../api/models'
+import { useModelOptions } from '../../hooks/useModelOptions'
 import { useModels } from '../../hooks/useModels'
 import { useSessionModels } from '../../hooks/useSessionModels'
 import { Popover, Tile } from '../ui'
+import ModelOptions from './ModelOptions'
 
 // Which model this chat runs on, by name. A change applies from the next message,
 // never mid-turn, and is kept with the chat, so it stays when the chat is resumed
@@ -15,6 +16,7 @@ export default function ModelTile({ sessionId, openSignal = 0 }) {
   const [open, setOpen] = useState(false)
   const [nudge, setNudge] = useState(null) // { model, behind }
   const [problem, setProblem] = useState('')
+  const options = useModelOptions(open)
   const close = useCallback(() => setOpen(false), [])
   useEffect(() => {
     if (openSignal) setOpen(true)
@@ -62,16 +64,7 @@ export default function ModelTile({ sessionId, openSignal = 0 }) {
       <Popover open={open} onClose={close} align="right">
         <h3>This chat runs on</h3>
         <div className="ui-pop__hint">A change applies from your next message.</div>
-        {modelChoices(status).map((ref) => (
-          <button key={ref} type="button" className="ui-opt" onClick={() => choose(ref)}>
-            {modelLabel(ref)}
-            {ref === effective && (
-              <em>
-                <Check aria-hidden />
-              </em>
-            )}
-          </button>
-        ))}
+        <ModelOptions models={options} current={effective} onPick={({ ref }) => choose(ref)} />
         {mine?.model && (
           <>
             <hr />

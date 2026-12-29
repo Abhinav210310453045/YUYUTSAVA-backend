@@ -18,6 +18,21 @@ export function chatsChanged() {
 }
 
 // ---------------------------------------------------------------------------
+// That a chat now runs on another model, by its session id
+// ---------------------------------------------------------------------------
+
+const modelListeners = new Set()
+
+export function subscribeSessionModels(fn) {
+  modelListeners.add(fn)
+  return () => modelListeners.delete(fn)
+}
+
+export function sessionModelsChanged(sessionId) {
+  for (const fn of modelListeners) fn(sessionId)
+}
+
+// ---------------------------------------------------------------------------
 // Who is currently speaking — read by the titlebar transport button
 // ---------------------------------------------------------------------------
 

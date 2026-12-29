@@ -124,6 +124,37 @@ class Addressing(WatcherCase):
         self.assertIsNone(self.mirror.get(fresh).parent_thread_id)
 
 
+class OverAtOnce(WatcherCase):
+    """A task can end between two looks, as one does whose model refuses it."""
+
+    async def test_it_is_still_reported(self) -> None:
+        self.host.thread_ids = []
+        await self.poll_all()
+        self.host.thread_ids = ["th-1"]
+        self.host.run_status, self.host.run_error = "error", "ValueError: no such folder"
+        await self.poll_all()
+        self.assertEqual(self.payloads(), ["AsyncTaskStartedPayload", "AsyncTaskCompletedPayload"])
+        self.assertEqual(self.completions[0][1:], (False, "ValueError: no such folder"))
+
+    async def test_one_no_chat_started_is_not(self) -> None:
+        self.host.thread_ids = []
+        await self.poll_all()
+        self.host.thread_ids, self.host.run_status = ["th-other"], "success"
+        for _ in range(LINK_ATTEMPTS + 2):
+            await self.poll_all()
+        self.assertEqual(self.payloads(), [])
+
+    async def test_one_from_an_earlier_session_is_not(self) -> None:
+        self.host.run_status = "success"
+        await self.poll_all()
+        await self.poll_all()
+        self.assertEqual(self.payloads(), [])
+
+    async def poll_all(self) -> None:
+        await self.watcher._poller.discover_new_threads()
+        await self.poll()
+
+
 class Instruction(WatcherCase):
     @staticmethod
     def _input(text: object) -> dict:

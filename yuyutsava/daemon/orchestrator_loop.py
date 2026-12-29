@@ -29,6 +29,8 @@ from yuyutsava.core.streaming import StreamEvent, astream_agent_iter
 from yuyutsava.daemon.channels import ChannelRouter
 from yuyutsava.daemon.triage_loop import OrchestratorTask
 from yuyutsava.llm.factory import model_name_of
+from yuyutsava.llm.failures import describe_model_failure
+from yuyutsava.llm.quirks.retrying import Waiting, WaitListener, add_wait_listener
 from yuyutsava.memory.agent_memory import AgentMemoryStore
 from yuyutsava.policy.interrupt_format import (
     body_for_interrupt,
@@ -49,6 +51,36 @@ from yuyutsava.storage.ids import mint_thread_id as _mint_thread_id
 from yuyutsava.storage.usage import UsageContext
 
 logger = logging.getLogger("yuyutsava.daemon.orchestrator_loop")
+
+
+_NOT_REPORTED = (
+    "A background task finished, but the model didn't answer, so its result isn't here. "
+    "Open Tasks to see it."
+)
+
+
+def _doing(task: OrchestratorTask) -> str:
+    """What the status bar says while *task* runs."""
+    if task.kind == "subagent_completed":
+        return "Reading a finished task's result"
+    return task.summary or "Working in the background"
+
+
+def _notice(text: str, *, level: str = "info") -> dict[str, Any]:
+    return {"type": "notice", "text": text, "level": level}
+
+
+def _say_once(chat: Any, thread_id: str) -> WaitListener:
+    """Tells *chat* that its model is being waited for, the first time it is."""
+    said = False
+
+    def heard(waiting: Waiting) -> None:
+        nonlocal said
+        if waiting.thread_id == thread_id and not said:
+            said = True
+            chat.emit(_notice(f"{waiting.why()}. Still trying."))
+
+    return heard
 
 
 def make_ask_handler(
@@ -371,7 +403,7 @@ class OrchestratorLoop:
         message = self._task_message(task, deps)
         await self._channels.post_event(
             ChannelEvent(
-                payload=LogPayload(text=f"[orch] task {task.event_id[:8]}…\n"),
+                payload=LogPayload(text=f"{_doing(task)}\n"),
                 task_id=task_id or None,
                 session_id=thread_id,
             )
@@ -475,6 +507,7 @@ class OrchestratorLoop:
         run_id = uuid.uuid4().hex[:12]
         chat.emit({"type": "turn_start", "run_id": run_id, "kind": "wake", "text": ""})
         status = "failed"
+        stop_listening = add_wait_listener(_say_once(chat, thread_id))
         try:
             final_text, cancelled = await self._stream_events(
                 graph,
@@ -487,7 +520,12 @@ class OrchestratorLoop:
             )
             status = "cancelled" if cancelled else "done"
             return final_text, cancelled
+        except Exception as exc:
+            if describe_model_failure(exc) is not None:
+                chat.emit(_notice(_NOT_REPORTED, level="error"))
+            raise
         finally:
+            stop_listening()
             chat.emit({"type": "turn_end", "run_id": run_id, "status": status})
 
     async def _stream_events(

@@ -90,12 +90,12 @@ def ping() -> str:
     return "pong"
 
 
-def _shape(events: list[Any]) -> list[str]:
+def shape(events: list[Any]) -> list[str]:
     kinds = [event.kind for event in events if event.kind in SHOWN]
     return [kind for i, kind in enumerate(kinds) if i == 0 or kinds[i - 1] != kind]
 
 
-class _Models:
+class Models:
     """Real models for real targets, built the way ``TaskModels`` builds them."""
 
     generation = 1
@@ -111,6 +111,15 @@ class _Models:
     def resolve(self, reference: str) -> Any:
         return self.target_of(reference)
 
+    def references(self) -> list[str]:
+        return [self.reference]
+
+    def accesses(self) -> list[Any]:
+        return []
+
+    def window(self, target: Any) -> int:
+        return self.pooled(target, temperature=0.1).context_window
+
     def pooled(self, target: Any, *, temperature: float, thinking: Any = None, plain: bool = False):
         key = (target.reference, thinking, plain)
         if key not in self.pool:
@@ -120,17 +129,21 @@ class _Models:
         return self.pool[key]
 
 
-class _Chooser:
+class Chooser:
     """The chat's model and level, as ``ModelChooser`` would read them from the session."""
 
-    def __init__(self, models: _Models) -> None:
+    def __init__(self, models: Models) -> None:
         self.models = models
+        self.remembered: list[str] = []
 
     async def choose(self, _thread_id: str, _task: str) -> Any:
         return self.models.target("chat")
 
     async def thinking(self, _thread_id: str, _task: str, _target: Any) -> ThinkingLevel:
         return ThinkingLevel.MEDIUM
+
+    async def remember(self, _thread_id: str, _task: str, reference: str) -> None:
+        self.remembered.append(reference)
 
 
 class Wired(unittest.TestCase):
@@ -165,7 +178,7 @@ class EveryRoute(Wired):
     def test_gives_the_same_turn(self) -> None:
         for route in ROUTES:
             with self.subTest(route=route):
-                self.assertEqual(_shape(self._one_turn(route)), TURN)
+                self.assertEqual(shape(self._one_turn(route)), TURN)
 
     def test_shows_what_was_thought_and_keeps_it_out_of_the_answer(self) -> None:
         for route in ROUTES:
@@ -226,10 +239,10 @@ class AChatThatMoves(Wired):
     PATH = ("vertex", "openrouter", "anthropic", "vertex")
 
     def _move(self) -> list[list[Any]]:
-        models = _Models(self.target_of)
+        models = Models(self.target_of)
         models.reference = ROUTES["vertex"]
         built = self.target_of(ROUTES["vertex"])
-        switch = ModelSwitchMiddleware(_Chooser(models), task="chat", built=built, temperature=0.1)
+        switch = ModelSwitchMiddleware(Chooser(models), task="chat", built=built, temperature=0.1)
         agent = create_agent(
             models.pooled(built, temperature=0.1).model,
             [ping],
@@ -244,7 +257,7 @@ class AChatThatMoves(Wired):
 
     def test_gives_the_same_turn_on_each_stop(self) -> None:
         for turn in self._move():
-            self.assertEqual(_shape(turn), TURN)
+            self.assertEqual(shape(turn), TURN)
 
     def test_never_shows_a_provider_what_another_wrote(self) -> None:
         self._move()

@@ -221,7 +221,7 @@ class WhoIsTold(_Retrying):
         self.assertEqual([w.attempt for w in heard], [1, 2])
         self.assertEqual([w.delay for w in heard], self.waits)
         self.assertEqual(heard[0].trouble.kind, Kind.BUSY)
-        self.assertRegex(heard[1].line(), r"^fake-gemini is busy · trying again in \ds$")
+        self.assertRegex(heard[1].line(), r"^Fake Gemini is busy · trying again in \ds$")
 
     def test_nothing_is_said_when_nothing_is_wrong(self) -> None:
         heard: list[Waiting] = []

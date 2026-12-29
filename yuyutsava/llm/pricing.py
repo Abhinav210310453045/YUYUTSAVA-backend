@@ -182,7 +182,22 @@ PRICES: dict[str, tuple[float, float]] = {
     # Cloud models reachable via the new providers (approximate list prices —
     # longest-prefix wins, so these override the generic local-Ollama zeros
     # below, e.g. "mistral-large-latest" → mistral-large, not mistral).
+    # Gemini: Google's standard global rates, read on 2026-12-29 (the 3.6 to 3.8
+    # Flash rates start on 2027-01-01, and are half that until then).
+    "gemini-4-carbon": (4.00, 20.00),
+    "gemini-4-neon": (3.00, 15.00),
+    "gemini-4-hydrogen": (1.50, 7.50),
+    "gemini-helium": (1.50, 7.50),
+    "gemini-3.8-flash": (1.50, 7.50),
+    "gemini-3.7-flash": (1.50, 7.50),
+    "gemini-3.6-flash": (1.50, 7.50),
+    "gemini-3.5-flash": (1.50, 9.00),
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+    "gemini-3.1-pro": (2.00, 12.00),
+    "gemini-3.1-flash-lite": (0.25, 1.50),
+    "gemini-3-flash": (0.50, 3.00),
     "gemini-2.5-flash": (0.30, 2.50),
+    "gemini-2.5-flash-lite": (0.10, 0.40),
     "gemini-2.5-pro": (1.25, 10.00),
     "mistral-large": (2.00, 6.00),
     "command-r-plus": (2.50, 10.00),

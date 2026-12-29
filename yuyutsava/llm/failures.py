@@ -11,6 +11,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from yuyutsava.llm.config.messages import type_label
+from yuyutsava.llm.naming import model_label, runs_here
+from yuyutsava.llm.target import ModelTarget
 from yuyutsava.llm.trouble import Kind, Trouble, provider_sentence, read_trouble
 
 
@@ -88,6 +91,16 @@ def in_words(
     )
 
 
+def failure_of(target: ModelTarget, trouble: Trouble) -> Words:
+    """*trouble* on *target*, naming it and its provider."""
+    return in_words(
+        trouble,
+        model=model_label(target.model),
+        provider=type_label(target.type),
+        local=runs_here(target),
+    )
+
+
 def describe_model_failure(exc: BaseException) -> str | None:
     """One line saying why a model call failed and what helps, or ``None`` for anything else."""
     if isinstance(exc, ModelGaveUp):
@@ -139,6 +152,7 @@ __all__ = [
     "ModelGaveUp",
     "Words",
     "describe_model_failure",
+    "failure_of",
     "in_words",
     "readable_failure",
     "refuses_thinking",

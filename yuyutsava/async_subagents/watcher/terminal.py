@@ -1,9 +1,9 @@
 """Deciding what a finished run actually says, and telling everyone once.
 
 A terminal run is not self-describing. Success means reading the last message
-off the thread; error means hunting the detail across three places, because
-``runs.list`` usually omits it, ``runs.get`` usually carries it, and a genuine
-tool failure is sometimes only recoverable from the thread's own messages.
+off the thread; error means hunting the detail across the run, its full record,
+the thread (where langgraph-api 0.15 keeps it) and, for a genuine tool failure,
+the thread's own messages.
 
 When none of them has anything, this says so plainly rather than surfacing the
 completion summary as the "error" — the launching agent acts on whatever it is
@@ -28,9 +28,13 @@ from yuyutsava.async_subagents.interrupt_middleware import (
 from yuyutsava.async_subagents.mirror import MirroredTask
 from yuyutsava.async_subagents.watcher import parsing
 from yuyutsava.async_subagents.watcher.context import WatcherContext
+from yuyutsava.llm.failures import ModelGaveUp
 from yuyutsava.ports.channels import AsyncTaskCompletedPayload
 
 logger = logging.getLogger("yuyutsava.async_subagents.watcher")
+
+#: How the host names a run that ended because its model didn't answer.
+_MODEL_FAILED = f"{ModelGaveUp.__name__}: "
 
 
 class TerminalReporter:
@@ -43,6 +47,7 @@ class TerminalReporter:
         assert self._ctx.client is not None
         summary = ""
         error_text: str | None = None
+        model_failed = False
         if status == "success":
             try:
                 thread = await self._ctx.client.threads.get(thread_id=task.sub_thread_id)
@@ -63,7 +68,8 @@ class TerminalReporter:
                 # "An internal error occurred").
                 raw = await self._fetch_run_error(task, run)
             if not raw:
-                # Still nothing — recover a genuine tool failure from the thread.
+                # The thread keeps how its last run ended; failing that, a
+                # genuine tool failure can be recovered from its messages.
                 try:
                     thread = await self._ctx.client.threads.get(thread_id=task.sub_thread_id)
                     values = (
@@ -71,7 +77,7 @@ class TerminalReporter:
                         if isinstance(thread, dict)
                         else getattr(thread, "values", None)
                     )
-                    raw = parsing.error_text_from_thread(values)
+                    raw = parsing.run_error_text(thread) or parsing.error_text_from_thread(values)
                 except Exception:
                     logger.debug("threads.get for terminal error failed", exc_info=True)
             if not raw:
@@ -83,7 +89,8 @@ class TerminalReporter:
                 )
             # Compact so it never bloats the launching agent's context; the full
             # text remains available via GET /tasks/{id}/logs.
-            error_text = parsing.compact_error(raw)
+            model_failed = raw.startswith(_MODEL_FAILED)
+            error_text = parsing.compact_error(raw.removeprefix(_MODEL_FAILED))
             summary = error_text
         else:  # cancelled / timeout
             summary = status
@@ -96,6 +103,7 @@ class TerminalReporter:
             status,
             summary=summary,
             error=error_text,
+            model_failed=model_failed,
         )
         await self._ctx.emit_task(
             task,
@@ -104,6 +112,7 @@ class TerminalReporter:
                 agent_name=task.agent_name,
                 ok=ok,
                 summary=summary[:300],
+                model_failed=model_failed,
                 duration_sec=duration,
                 ts=time.time(),
             ),

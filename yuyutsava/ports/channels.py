@@ -153,7 +153,7 @@ class AsyncTaskProgressPayload:
     """A status change or log line for a known background task.
 
     ``kind_hint`` distinguishes "status_change" (e.g. running->awaiting_user)
-    from "log" (free-form progress text). Free text avoids a second Literal
+    from "log" (free-form progress text) and "waiting" (for its model, and why). Free text avoids a second Literal
     explosion; the consumer can format accordingly.
     """
 
@@ -187,6 +187,8 @@ class AsyncTaskCompletedPayload:
     summary: str
     duration_sec: float
     ts: float
+    #: It stopped because its model didn't answer.
+    model_failed: bool = False
     kind: Literal["async_task_completed"] = "async_task_completed"
 
 

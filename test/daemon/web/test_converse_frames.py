@@ -23,6 +23,7 @@ what the split has to preserve.
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest import mock
 
 from fastapi.testclient import TestClient
 
@@ -31,8 +32,10 @@ from test.support.ws import collect_until
 from yuyutsava.daemon.turn_registry import ThreadChannel
 from yuyutsava.daemon.web.app import create_app
 from yuyutsava.daemon.web.app_deps import AppDeps
+from yuyutsava.daemon.web.services import converse_session
 from yuyutsava.daemon.web.services.converse_connection import hello_frame
 from yuyutsava.daemon.web.services.stream_service import WebHub
+from yuyutsava.llm.desk import Answer, Do
 
 _SPEC = SimpleNamespace(
     convo=SimpleNamespace(session_id="s", thread_id="t"),
@@ -264,3 +267,29 @@ def test_an_answered_ask_resumes_the_turn():
     # The agent resumed with the text, rather than the socket merely being told
     # the ask was resolved.
     assert any("[yes]" in f.get("text", "") for f in rest if f["type"] == "token")
+
+
+def test_a_choice_of_model_reaches_the_turn_that_asked():
+    """The prompt is raised deep in the model call, which waits on the desk, not the socket."""
+    app, _ = _app()
+    heard: list[Answer] = []
+
+    class _Desk:
+        def answer(self, thread_id, case, answer):
+            heard.append((thread_id, case, answer))
+            return True
+
+    with (
+        mock.patch.object(converse_session, "model_desk", _Desk),
+        TestClient(app).websocket_connect("/ws/converse") as ws,
+    ):
+        thread_id = ws.receive_json()["thread_id"]
+        ws.send_json({"type": "model_choice", "case": "c1", "do": "use", "model": "vertex/flash"})
+        ws.send_json({"type": "model_choice", "case": "c1", "do": "keep"})
+        ws.send_json({"type": "model_choice", "case": "c1", "do": "guess"})
+        refused = ws.receive_json()
+    assert heard == [
+        (thread_id, "c1", Answer(Do.USE, "vertex/flash")),
+        (thread_id, "c1", Answer(Do.KEEP)),
+    ]
+    assert refused["type"] == "error"

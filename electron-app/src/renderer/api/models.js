@@ -77,6 +77,9 @@ export function modelLabel(reference) {
     .join(' ')
 }
 
+// How each model has done lately: [{ reference, ok, refused, note }].
+export const getModelHealth = () => call('GET', '/models/health')
+
 // Every model a picker should offer: the aliases, then each reference the file
 // names (default, tasks), once each.
 export function modelChoices(status) {

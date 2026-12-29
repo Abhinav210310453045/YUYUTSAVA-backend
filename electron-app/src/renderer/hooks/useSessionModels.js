@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getSessionModels } from '../api/models'
+import { subscribeSessionModels } from '../conversations/presence'
 
 const listeners = new Set()
 
@@ -12,14 +13,19 @@ export function useSessionModels(sessionId, status) {
   useEffect(() => {
     if (!sessionId || !status?.configured) return undefined
     let stale = false
-    getSessionModels(sessionId)
-      .then((next) => !stale && setMine(next))
-      .catch(() => !stale && setMine(null))
+    const load = () =>
+      getSessionModels(sessionId)
+        .then((next) => !stale && setMine(next))
+        .catch(() => !stale && setMine(null))
+    load()
+    // Changed by the daemon: the user picked another model when this one failed.
+    const unsubscribe = subscribeSessionModels((id) => id === sessionId && load())
     const heard = (next) => next.session_id === sessionId && setMine(next)
     listeners.add(heard)
     return () => {
       stale = true
       listeners.delete(heard)
+      unsubscribe()
     }
   }, [sessionId, status])
 

@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { liveActions } from '../../conversations/noticeActions'
 import { groupTurns } from '../../conversations/turns'
 import { useConverse } from '../../hooks/useConverse'
-import AskPopup from '../asks/AskPopup'
+import ModelTroubleCard from '../asks/ModelTroubleCard'
+import { useWaitingAsks } from '../asks/useWaitingAsks'
 import AgentTurn from './AgentTurn'
 import ChatComposer from './ChatComposer'
 import ChatHeader from './ChatHeader'
@@ -11,7 +12,6 @@ import { ChatHello, ChatStarters } from './ChatHome'
 import ContextChips from './ContextChips'
 import { EmptyThread, JumpToLatest, ThreadRow } from './ThreadItems'
 import TaskChip from '../tasks/TaskChip'
-import { Tile } from '../ui'
 import { useComposerCommands } from './useComposerCommands'
 import { useFollowOutput } from './useFollowOutput'
 import { useGlide } from './useGlide'
@@ -77,6 +77,7 @@ export default function ChatPanel({
     connected,
     busy,
     pendingAsks,
+    trouble,
     hello,
     listening,
     speaking,
@@ -86,6 +87,7 @@ export default function ChatPanel({
     queued,
     send,
     answerAsk,
+    answerTrouble,
     interrupt,
     startVoice,
     stopVoice,
@@ -99,18 +101,7 @@ export default function ChatPanel({
   const [draft, setDraft] = useState('')
   const [fb, setFb] = useState({}) // messageId -> 'up' | 'down' (local selection)
   const wasBusyRef = useRef(false)
-  // Asks hidden for now. Hiding isn't an answer: they stay pending, and a chip in
-  // the box brings them back.
-  const [hiddenAsks, setHiddenAsks] = useState(() => new Set())
-  const shownAsks = pendingAsks.filter((a) => !hiddenAsks.has(a.ask_id))
-  const hideAsk = useCallback((ask) => setHiddenAsks((set) => new Set(set).add(ask.ask_id)), [])
-  const waitingChip = shownAsks.length < pendingAsks.length && (
-    <Tile size="s" onClick={() => setHiddenAsks(new Set())}>
-      {pendingAsks.length === 1
-        ? 'A question is waiting'
-        : `${pendingAsks.length} questions waiting`}
-    </Tile>
-  )
+  const asks = useWaitingAsks(pendingAsks, answerAsk)
 
   const firstUserText = messages.find((m) => m.role === 'user')?.text
   // Not `messages.length === 0`: that is also true of a resumed chat whose history
@@ -118,7 +109,11 @@ export default function ChatPanel({
   const isHome = home && !resumeId && !firstUserText
   const starters = useStarters(isHome && active)
   const { ref: boxRef, glide } = useGlide(isHome && active && connected)
-  const { scrollRef, atBottom, onScroll, jumpToLatest } = useFollowOutput([messages, pendingAsks])
+  const { scrollRef, atBottom, onScroll, jumpToLatest } = useFollowOutput([
+    messages,
+    pendingAsks,
+    trouble?.case,
+  ])
   const items = useMemo(() => groupTurns(messages), [messages])
 
   // Notify the host view when a turn finishes (busy true → false).
@@ -199,6 +194,11 @@ export default function ChatPanel({
   }
 
   const lastItem = items[items.length - 1]
+  const waiting = pendingAsks.length
+    ? 'Waiting for your answer'
+    : trouble
+      ? 'Waiting for the model'
+      : ''
   const showWorking = busy && lastItem?.kind !== 'turn'
 
   return (
@@ -221,7 +221,7 @@ export default function ChatPanel({
                 key={item.key}
                 turn={item}
                 live={busy && item === lastItem}
-                waiting={pendingAsks.length > 0}
+                waiting={waiting}
                 onOpenTasks={onOpenTasks && (() => onOpenTasks(hello?.thread_id))}
                 userText={precedingUserText(item.first)}
                 sessionId={hello?.session_id || null}
@@ -242,7 +242,7 @@ export default function ChatPanel({
               />
             ),
           )}
-          {showWorking && <Working />}
+          {showWorking && <Working label={waiting || undefined} />}
 
           {/* jump back to live, when the user has scrolled away */}
           {!atBottom && <JumpToLatest onClick={jumpToLatest} />}
@@ -257,7 +257,7 @@ export default function ChatPanel({
         usage={isHome ? null : usage}
         taskChip={
           <>
-            {waitingChip}
+            {asks.chip}
             {onOpenTasks && <TaskChip threadId={hello?.thread_id} onOpen={onOpenTasks} />}
           </>
         }
@@ -265,15 +265,8 @@ export default function ChatPanel({
         popup={
           <>
             <CommandPopups commands={commands} onSend={sendText} />
-            {shownAsks[0] && (
-              <AskPopup
-                ask={shownAsks[0]}
-                position={pendingAsks.length - shownAsks.length + 1}
-                count={pendingAsks.length}
-                onAnswer={(ask, response) => answerAsk(response, ask.ask_id)}
-                onHide={hideAsk}
-              />
-            )}
+            {trouble && <ModelTroubleCard trouble={trouble} onAnswer={answerTrouble} />}
+            {asks.popup}
           </>
         }
         draft={draft}

@@ -23,9 +23,16 @@ from pydantic import Field
 
 from yuyutsava.core.model_choice import BackgroundChooser, ModelChooser
 from yuyutsava.llm.config.loader import load_text
+from yuyutsava.llm.failures import ModelGaveUp
 from yuyutsava.llm.handle import ModelHandle
 from yuyutsava.llm.quirks.history_portable import STAMP, THINKING_REFUSED, writer_of
-from yuyutsava.llm.switch import THINKING_HEADER, ModelSwitchMiddleware, TurnThinkingHeader
+from yuyutsava.llm.switch import (
+    MODEL_HEADER,
+    THINKING_HEADER,
+    BackgroundSwitchMiddleware,
+    ModelSwitchMiddleware,
+    TurnThinkingHeader,
+)
 from yuyutsava.llm.target import target_for
 from yuyutsava.llm.thinking import (
     NO_THINKING,
@@ -366,7 +373,7 @@ class _Refuses(_Scripted):
     """A model that turns its request down, as a provider does."""
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
-        raise _Refused(self.message)
+        raise _Refused(self.message, getattr(self, "status_code", 400))
 
 
 def _refusing(message: str) -> tuple[_Models, Any]:
@@ -453,3 +460,50 @@ class Stamping(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ABackgroundTask(unittest.TestCase):
+    """Nobody watches it, so its failure is one line and it is continued by request."""
+
+    def setUp(self) -> None:
+        self.steps: list[str] = []
+        refuses = _Refuses(responses=[AIMessage("never")])
+        object.__setattr__(refuses, "message", "Your project is not allowed to use this model.")
+        object.__setattr__(refuses, "status_code", 403)
+        self.models = _Models(a=refuses, b=_says("answered by b"))
+        self.agent = create_agent(
+            self.models.models["a"],
+            tools=[],
+            middleware=[
+                BackgroundSwitchMiddleware(
+                    BackgroundChooser(self.models, _target("local/a")),
+                    task="subagent.researcher",
+                    built=_target("local/a"),
+                    temperature=0.1,
+                )
+            ],
+            checkpointer=InMemorySaver(),
+        )
+
+    def run_it(self, given: Any, **settings: str) -> list[BaseMessage]:
+        config = {"configurable": {"thread_id": "task-1", **settings}}
+        return asyncio.run(self.agent.ainvoke(given, config))["messages"]
+
+    def test_stops_with_a_reason_a_person_can_read(self) -> None:
+        with self.assertRaises(ModelGaveUp) as stopped:
+            self.run_it({"messages": [HumanMessage("hi")]})
+        self.assertEqual(
+            str(stopped.exception), "Your account can't use A. Waiting won't fix this."
+        )
+
+    def test_carries_on_where_it_stopped_on_the_model_asked_for(self) -> None:
+        with self.assertRaises(ModelGaveUp):
+            self.run_it({"messages": [HumanMessage("hi")]})
+        messages = self.run_it(None, **{MODEL_HEADER: "local/b"})
+        self.assertEqual([m.content for m in messages], ["hi", "answered by b"])
+
+    def test_asked_for_nothing_else_tries_its_own_again(self) -> None:
+        for given in ({"messages": [HumanMessage("hi")]}, None):
+            with self.assertRaises(ModelGaveUp):
+                self.run_it(given)
+        self.assertNotIn("local/b", self.models.built)

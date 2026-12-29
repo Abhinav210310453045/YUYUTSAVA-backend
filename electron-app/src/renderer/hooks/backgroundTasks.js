@@ -26,8 +26,11 @@ const STATUS_WORDS = {
   failed: 'Could not finish',
 }
 
-export const taskStatusWord = (task) =>
-  task.status === 'cancelled' ? 'Stopped' : STATUS_WORDS[taskGroup(task.status)]
+export function taskStatusWord(task) {
+  if (task.status === 'cancelled') return 'Stopped'
+  if (task.waiting) return 'Waiting for the model'
+  return STATUS_WORDS[taskGroup(task.status)]
+}
 
 export const TASK_GROUPS = [
   ['needs', 'Needs you'],
@@ -53,9 +56,13 @@ export function applyTaskEvent(prev, kind, data, event = {}) {
     parent_thread_id: event.session_id || task.parent_thread_id,
     started_at: task.started_at || ts,
     last_update_at: ts,
+    waiting: data.kind_hint === 'waiting' ? data.text : '',
   }
   if (kind === 'async_task_started') {
-    next.status = 'running'
+    // A task that stopped can be carried on, so this also clears how it ended.
+    Object.assign(next, { status: 'running', completed_at: null, error: null, summary: null })
+    next.model_failed = false
+    if (task.completed_at) next.started_at = ts
     next.instruction = data.instruction_preview || task.instruction
   } else if (kind === 'async_task_awaiting_user') {
     next.status = 'awaiting_user'
@@ -65,6 +72,7 @@ export function applyTaskEvent(prev, kind, data, event = {}) {
     next.summary = data.summary
     next.completed_at = ts
     next.pending_ask_id = null
+    next.model_failed = !!data.model_failed
   } else if (kind === 'async_task_progress' && task.status === 'awaiting_user') {
     // The daemon reports a resume as progress: the question has been answered.
     next.status = 'running'
@@ -114,6 +122,7 @@ export function taskLine(kind, data) {
     return data.ok ? 'Task finished' : `Task could not finish: ${data.summary || title}`
   }
   if (!data.text) return 'Task is working'
+  if (data.kind_hint === 'waiting') return `Task is waiting for the model: ${data.text}`
   if (data.kind_hint !== 'tool_call') return `Task: ${data.text}`
   const [name, ...rest] = data.text.split(' ')
   return `Task: ${[toolWord(name), ...rest].join(' ')}`
@@ -125,5 +134,7 @@ export function chipLabel(tasks) {
   const running = tasks.filter((t) => taskGroup(t.status) === 'running').length
   if (needs) return `${plural(needs, 'task')} ${needs === 1 ? 'needs' : 'need'} you`
   if (running) return `${plural(running, 'task')} running`
+  const failed = tasks.filter((t) => taskGroup(t.status) === 'failed').length
+  if (failed) return `${plural(failed, 'task')} could not finish`
   return `${plural(tasks.length, 'task')} finished`
 }

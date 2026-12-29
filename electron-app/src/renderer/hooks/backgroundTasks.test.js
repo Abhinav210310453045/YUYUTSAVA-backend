@@ -25,6 +25,43 @@ describe('taskStatusWord', () => {
     expect(taskStatusWord({ status: 'cancelled' })).toBe('Stopped')
     expect(taskStatusWord({ status: 'timeout' })).toBe('Could not finish')
   })
+
+  it('says when a task is only waiting for its model', () => {
+    const task = { status: 'running', waiting: 'Gemini 4 Hydrogen is busy' }
+    expect(taskStatusWord(task)).toBe('Waiting for the model')
+  })
+})
+
+describe('a task whose model does not answer', () => {
+  const said = (kind_hint, text) => started({ kind_hint, text, ts: 120 })
+
+  it('waits until it gets on', () => {
+    const why = 'Gemini 4 Hydrogen is busy'
+    const waiting = applyTaskEvent(begin(), 'async_task_progress', said('waiting', why))
+    expect(waiting).toMatchObject({ status: 'running', waiting: why })
+    expect(taskLine('async_task_progress', said('waiting', why))).toBe(
+      `Task is waiting for the model: ${why}`,
+    )
+    const on = applyTaskEvent(waiting, 'async_task_progress', said('text', 'Reading it'))
+    expect(on.waiting).toBe('')
+  })
+
+  it('can be carried on after it stopped', () => {
+    const stopped = applyTaskEvent(
+      begin(),
+      'async_task_completed',
+      started({ ok: false, summary: 'Busy.', model_failed: true, ts: 200 }),
+    )
+    expect(stopped).toMatchObject({ status: 'error', model_failed: true, summary: 'Busy.' })
+    const again = applyTaskEvent(stopped, 'async_task_started', started({ ts: 300 }))
+    expect(again).toMatchObject({
+      status: 'running',
+      model_failed: false,
+      summary: null,
+      completed_at: null,
+      started_at: 300,
+    })
+  })
 })
 
 describe('applyTaskEvent', () => {
@@ -141,5 +178,6 @@ describe('wording', () => {
     expect(chipLabel([r, n])).toBe('1 task needs you')
     expect(chipLabel([n, n])).toBe('2 tasks need you')
     expect(chipLabel([d, d])).toBe('2 tasks finished')
+    expect(chipLabel([d, { status: 'error' }])).toBe('1 task could not finish')
   })
 })

@@ -5,6 +5,7 @@ import { useConverse } from '../../hooks/useConverse'
 import { useSettings } from '../../hooks/useSettings'
 import WakeWordOnboarding from './WakeWordOnboarding'
 import AskPopup from '../asks/AskPopup'
+import ModelTroubleCard from '../asks/ModelTroubleCard'
 import ResizeHandle from '../common/ResizeHandle'
 import ContextAside from '../chat/ContextAside'
 import ToolRun from '../chat/ToolRun'
@@ -32,11 +33,13 @@ export default function VoicePanel({
     messages,
     busy,
     pendingAsk,
+    trouble,
     listening,
     speaking,
     playingId,
     usage,
     answerAsk,
+    answerTrouble,
     startVoice,
     stopVoice,
     interrupt,
@@ -186,6 +189,12 @@ export default function VoicePanel({
                 onNoticeAction={onNoticeAction}
               />
             ),
+          )}
+
+          {trouble && (
+            <div className="voice-ask">
+              <ModelTroubleCard trouble={trouble} onAnswer={answerTrouble} />
+            </div>
           )}
 
           {/* Asks raised on this conversation, and only those: anything from

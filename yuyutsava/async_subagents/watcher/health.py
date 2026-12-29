@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from collections.abc import Callable
 from typing import Literal
 
 from langgraph_sdk import get_client
@@ -37,10 +39,14 @@ from yuyutsava.async_subagents.watcher.context import (
 from yuyutsava.async_subagents.watcher.interrupts import InterruptHandler
 from yuyutsava.async_subagents.watcher.polling import TaskPoller, Verdict
 from yuyutsava.async_subagents.watcher.terminal import TerminalReporter
+from yuyutsava.llm.quirks.retrying import add_wait_listener
+from yuyutsava.llm.switch import MODEL_HEADER
+from yuyutsava.ports.channels import AsyncTaskStartedPayload
 
 logger = logging.getLogger("yuyutsava.async_subagents.watcher")
 
 CancelOutcome = Literal["cancelled", "finished", "unknown"]
+ContinueOutcome = Literal["started", "running", "unknown", "failed"]
 
 
 class AsyncTaskHealthWatcher:
@@ -77,6 +83,7 @@ class AsyncTaskHealthWatcher:
         self._terminal = TerminalReporter(self._ctx)
         self._stop = asyncio.Event()
         self._loop_task: asyncio.Task | None = None
+        self._stop_listening: Callable[[], None] = lambda: None
         #: Tasks waiting on a person, by task id. Each waits on its own: a question
         #: can stay unanswered for hours, and the others have to keep moving.
         self._asking: dict[str, asyncio.Task] = {}
@@ -90,10 +97,12 @@ class AsyncTaskHealthWatcher:
             return
         self._ctx.client = get_client(url=self._host_url, headers=self._headers)
         self._stop.clear()
+        self._stop_listening = add_wait_listener(self._ctx.note_wait)
         self._loop_task = asyncio.create_task(self._run_loop(), name="async-task-watcher")
 
     async def shutdown(self) -> None:
         self._stop.set()
+        self._stop_listening()
         if self._loop_task is not None:
             try:
                 await asyncio.wait_for(self._loop_task, timeout=5.0)
@@ -206,6 +215,41 @@ class AsyncTaskHealthWatcher:
         await self._cancel_runs(task)
         await self._terminal.report(task, {}, "cancelled")
         return "cancelled"
+
+    async def continue_task(self, task_id: str, model: str = "") -> ContinueOutcome:
+        """Run a task that stopped from where it stopped, on *model* if one is named.
+
+        The host kept its thread, so the steps it finished are not done again. It is
+        the same task: whoever asked for it is told when it ends, as the first time.
+        """
+        task = self._ctx.mirror.get(task_id)
+        if task is None or not task.sub_thread_id:
+            return "unknown"
+        if not task.is_terminal():
+            return "running"
+        try:
+            await self._poller.skip_what_was_reported(task)
+            await self._ctx.client.runs.create(
+                thread_id=task.sub_thread_id,
+                assistant_id=task.graph_id,
+                input=None,
+                headers={MODEL_HEADER: model} if model else None,
+                multitask_strategy="reject",
+            )
+        except Exception:  # noqa: BLE001 — told to the user, who can start it afresh
+            logger.exception("could not continue background task %s", task_id)
+            return "failed"
+        await self._ctx.mirror.start_again(task_id)
+        await self._ctx.emit_task(
+            task,
+            AsyncTaskStartedPayload(
+                task_id=task_id,
+                agent_name=task.agent_name,
+                instruction_preview=task.instruction[:200],
+                ts=time.time(),
+            ),
+        )
+        return "started"
 
     async def resume_interrupt(self, task_id: str, interrupt_id: str | None, reply: str) -> bool:
         """Push a reply into a task parked on an interrupt. Returns success."""

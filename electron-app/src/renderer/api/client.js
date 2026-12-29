@@ -103,6 +103,9 @@ export const listAllAttachments = (limit = 200) => _json('GET', `/todos/attachme
 export const getBackgroundTasks = () => _json('GET', '/tasks/background')
 export const cancelBackgroundTask = (id) =>
   _json('POST', `/tasks/background/${encodeURIComponent(id)}/cancel`)
+// Runs a task that stopped from where it stopped; `model` moves it to another one.
+export const continueBackgroundTask = (id, model = '') =>
+  _json('POST', `/tasks/background/${encodeURIComponent(id)}/continue`, { model })
 export const getTaskLogs = (taskId) => _json('GET', `/tasks/${encodeURIComponent(taskId)}/logs`)
 
 export const getStarters = () => _json('GET', '/starters')

@@ -37,7 +37,8 @@ from yuyutsava.context.tools import make_context_tools
 from yuyutsava.core.engine import context_middleware
 from yuyutsava.core.model_choice import BackgroundChooser
 from yuyutsava.llm.factory import chat_model
-from yuyutsava.llm.switch import ModelSwitchMiddleware
+from yuyutsava.llm.health import model_health
+from yuyutsava.llm.switch import BackgroundSwitchMiddleware
 from yuyutsava.llm.target import ModelTarget
 from yuyutsava.llm.thinking import ThinkingLevel
 from yuyutsava.ports.models import TaskModelSource
@@ -87,12 +88,13 @@ def build_async_host(
     """
     compaction_model = models.build("compaction", temperature=0.0, thinking=ThinkingLevel.OFF)
 
-    def switch(sa: Any) -> ModelSwitchMiddleware:
-        return ModelSwitchMiddleware(
+    def switch(sa: Any) -> BackgroundSwitchMiddleware:
+        return BackgroundSwitchMiddleware(
             BackgroundChooser(models, target),
             task=f"subagent.{sa.name}",
             built=target,
             temperature=_BACKGROUND_TEMPERATURE,
+            health=model_health(),
         )
 
     return AsyncSubagentHost.from_subagents(

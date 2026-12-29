@@ -1,6 +1,7 @@
 """``/model`` in a chat: which model this conversation runs on, and switching it.
 
-* ``/model`` — the models ``models.toml`` names, numbered; ● marks this chat's.
+* ``/model`` — the models ``models.toml`` names, numbered, each with how it has done
+  lately ("worked 4 minutes ago"); ● marks this chat's.
 * ``/model <n|name>`` — this conversation runs on it from your next message.
   The choice is the session's (``Session.models``), so it stays with the
   conversation when it is resumed, here or in the app.
@@ -20,13 +21,14 @@ in every view.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from yuyutsava.ansi import CHROME, DIM, KEY, OK, RESET, VALUE, WARN
 from yuyutsava.llm.config.edits import ConfigEditError, use
 from yuyutsava.llm.config.loader import ModelsConfigError
 from yuyutsava.llm.config.store import ConfigStore, StaleWrite
-from yuyutsava.llm.selection import TaskModels, reference_for
+from yuyutsava.llm.health import ModelHealth
+from yuyutsava.llm.selection import TaskModels, full_name, reference_for, references_in
 from yuyutsava.storage.models import ALL_SUBAGENTS, ModelChoice
 from yuyutsava.storage.sessions.store import SessionStore
 
@@ -45,6 +47,7 @@ class ModelCommand:
     store: ConfigStore
     #: The subagents a conversation's choice reaches (``AgentBundle.subagent_names``).
     subagents: tuple[str, ...] = ()
+    health: ModelHealth = field(default_factory=ModelHealth)
 
     async def run(self, session_id: str, args: list[str]) -> list[str]:
         """The lines to show for ``/model <args>``."""
@@ -65,10 +68,10 @@ class ModelCommand:
                     f"  {OK}✓{RESET} this chat follows models.toml again, from your next message"
                 ]
             if head == "default":
-                return self._make_default(self._reference(rest))
+                return self._make_default(self._reference(choice, rest))
             if head == "subagents":
                 return await self._subagents(session_id, choice, rest)
-            reference = self._reference(args)
+            reference = self._reference(choice, args)
         except ValueError as exc:
             return [f"  {WARN}✗{RESET} {exc}", f"  {DIM}{USAGE}{RESET}"]
         await self.sessions.set_model_choice(session_id, replace(choice, model=reference))
@@ -84,9 +87,7 @@ class ModelCommand:
         config = self.models.config
         seen: list[str] = []
         for reference in (
-            *config.models,
-            config.defaults.model,
-            *config.tasks.values(),
+            *references_in(config),
             choice.model,
             *dict(choice.subagents).values(),
         ):
@@ -103,7 +104,8 @@ class ModelCommand:
             notes = [n for n, on in (("default", reference == config.defaults.model),) if on]
             entry = config.models.get(reference)
             where = f"{entry.provider} · {entry.id}" if entry else ""
-            tail = " · ".join(p for p in (where, *notes) if p)
+            lately = self.health.of(full_name(config, reference)).in_words()
+            tail = " · ".join(p for p in (where, *notes, lately) if p)
             lines.append(
                 f"  {mark} {CHROME}{number}.{RESET} {reference}"
                 + (f"  {DIM}{tail}{RESET}" if tail else "")
@@ -113,13 +115,13 @@ class ModelCommand:
         lines.append(f"  {DIM}{USAGE}{RESET}")
         return lines
 
-    def _reference(self, args: list[str]) -> str:
-        """The model *args* names — by number from the listing, or by name — checked."""
+    def _reference(self, choice: ModelChoice, args: list[str]) -> str:
+        """The model *args* names — by its number in this chat's listing, or by name — checked."""
         if not args:
             raise ValueError("name a model, or its number from /model")
         wanted = args[0]
         if wanted.isdigit():
-            entries = self._entries(ModelChoice())
+            entries = self._entries(choice)
             if not 1 <= int(wanted) <= len(entries):
                 raise ValueError(f"there is no model {wanted} — /model lists 1 to {len(entries)}")
             return entries[int(wanted) - 1]
@@ -154,7 +156,7 @@ class ModelCommand:
             known = ", ".join(self.subagents) or "none here"
             raise ValueError(f"there is no subagent {who!r} in this chat ({known})")
         reference = (
-            self._reference(args[1:])
+            self._reference(choice, args[1:])
             if args[1:]
             else (choice.model or reference_for(self.models.config, "chat"))
         )

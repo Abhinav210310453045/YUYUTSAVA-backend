@@ -48,6 +48,8 @@ class TaskPoller:
 
     def __init__(self, ctx: WatcherContext) -> None:
         self._ctx = ctx
+        #: Whether what the host already had when the watcher started has been seen.
+        self._caught_up = False
 
     async def discover_new_threads(self) -> None:
         """List threads on the server and ingest any we don't know yet."""
@@ -63,15 +65,15 @@ class TaskPoller:
                 continue
             self._ctx.known_threads.add(tid)
             await self._ingest_thread_runs(tid)
+        self._caught_up = True
 
     async def _ingest_thread_runs(self, thread_id: str) -> None:
-        """For a freshly-discovered thread, mirror only its *still-running* runs.
+        """Mirror a freshly-discovered thread, unless it ended in an earlier session.
 
-        Threads whose latest run is already terminal are tasks from a previous
-        session that have finished — we mark them known (done in the caller) but
-        do NOT re-announce them as ``[bg started] (discovered)`` on every boot.
-        Only genuinely in-flight tasks are surfaced/tracked, so the orchestrator
-        and CLI still know about background work that is actually still running.
+        What the host already had when the watcher started, and has finished, is
+        known but not announced again on every boot. A thread that turns up later
+        and has already ended is a task that was over between two looks: it is
+        mirrored as running, and this cycle's poll reports how it ended.
         """
         assert self._ctx.client is not None
         try:
@@ -80,13 +82,13 @@ class TaskPoller:
             logger.debug("listing runs on %s failed", thread_id, exc_info=True)
             return
         # The latest run (newest-first) decides whether this thread is live.
-        latest = parsing.first_run_status(runs)
-        if latest not in parsing.NON_TERMINAL:
+        over = parsing.first_run_status(runs) not in parsing.NON_TERMINAL
+        if over and not self._caught_up:
             return
         for r in runs or []:
             run_dict = r if isinstance(r, dict) else r.__dict__
             run_id = run_dict.get("run_id")
-            status = run_dict.get("status") or "running"
+            status = "running" if over else run_dict.get("status") or "running"
             if not run_id:
                 continue
             # Use thread_id as the task_id (matches deepagents'
@@ -111,6 +113,8 @@ class TaskPoller:
             if rec is None and self._wait_for_launch_record(thread_id):
                 return
             self._ctx.link_attempts.pop(thread_id, None)
+            if over and rec is None:
+                return
             instruction = parsing.run_instruction(run_dict) or await self._fetch_instruction(
                 thread_id, run_id
             )
@@ -188,6 +192,26 @@ class TaskPoller:
         state = await self._ctx.client.threads.get_state(thread_id=thread_id)
         return state.get("values") if isinstance(state, dict) else getattr(state, "values", None)
 
+    async def report_wait(self, task: MirroredTask) -> None:
+        """Say that the task is waiting for its model, once per reason."""
+        why = self._ctx.waits.pop(task.task_id, "")
+        if not why or why == task.waiting:
+            return
+        await self._ctx.mirror.set_waiting(task.task_id, why)
+        await self._report(task, "waiting", why)
+
+    async def _report(self, task: MirroredTask, kind_hint: str, text: str) -> None:
+        await self._ctx.emit_task(
+            task,
+            AsyncTaskProgressPayload(
+                task_id=task.task_id,
+                agent_name=task.agent_name,
+                kind_hint=kind_hint,
+                text=text,
+                ts=time.time(),
+            ),
+        )
+
     async def emit_progress(self, task: MirroredTask) -> None:
         """Stream any new subagent steps as ``AsyncTaskProgressPayload`` events.
 
@@ -209,17 +233,15 @@ class TaskPoller:
         if total == seen:
             return
         self._ctx.progress_seen[task.task_id] = total
+        if task.waiting:
+            await self._ctx.mirror.set_waiting(task.task_id, "")
         for kind_hint, text in steps:
-            await self._ctx.emit_task(
-                task,
-                AsyncTaskProgressPayload(
-                    task_id=task.task_id,
-                    agent_name=task.agent_name,
-                    kind_hint=kind_hint,
-                    text=text,
-                    ts=time.time(),
-                ),
-            )
+            await self._report(task, kind_hint, text)
+
+    async def skip_what_was_reported(self, task: MirroredTask) -> None:
+        """Count the steps already on the task's thread as told, before it runs again."""
+        values = await self._live_values(task.sub_thread_id or "")
+        _steps, self._ctx.progress_seen[task.task_id] = parsing.new_progress_steps(values, 0)
 
     async def get_task_transcript(self, task_id: str) -> list[dict] | None:
         """Return a background task's full message transcript, or None.
@@ -258,6 +280,7 @@ class TaskPoller:
         if run_status in parsing.NON_TERMINAL:
             if task.status != run_status:
                 await self._ctx.mirror.set_status(task.task_id, run_status)
+            await self.report_wait(task)
             await self.emit_progress(task)
             return None
 

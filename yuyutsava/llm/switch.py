@@ -16,6 +16,18 @@ the next turn, never inside a tool loop: Anthropic requires the thinking block
 of the turn in progress to go back to the model that wrote it, and Gemini 3 its
 thought signature.
 
+One thing moves a turn that has started: its model failed, and the user picked
+another (below). There the thinking that cannot follow is left out, and the new
+model is asked nothing about thinking until the next turn.
+
+## When the model fails
+
+If someone is watching the turn (:mod:`yuyutsava.llm.desk`), they are asked, while
+the same model is tried again (:mod:`yuyutsava.llm.rescue`). If nobody is, the call
+waits out a busy spell by itself and then fails. Either way, what answered and what
+didn't is written down (:mod:`yuyutsava.llm.health`), so a suggestion can be one that
+worked.
+
 ## How the model is chosen
 
 By a :class:`Chooser` — in the running system
@@ -62,14 +74,21 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from langchain.agents.middleware import AgentMiddleware
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages.utils import count_tokens_approximately
 
-from yuyutsava.llm.failures import refuses_thinking
+from yuyutsava.llm.desk import model_desk
+from yuyutsava.llm.failures import ModelGaveUp, failure_of, refuses_thinking
 from yuyutsava.llm.handle import ModelHandle
+from yuyutsava.llm.health import ModelHealth
 from yuyutsava.llm.quirks.history_portable import THINKING_REFUSED, for_reader, stamped
+from yuyutsava.llm.quirks.retrying import LONG, patience
+from yuyutsava.llm.rescue import Calls, Rescue
+from yuyutsava.llm.suggest import Need, Suggester
 from yuyutsava.llm.thinking import ThinkingLevel, refused_thinking
+from yuyutsava.llm.trouble import Kind, read_trouble
 from yuyutsava.ports.models import TaskModelSource
-from yuyutsava.run_context import thread_id_from_runtime
+from yuyutsava.run_context import agent_position, run_setting, thread_id_from_runtime
 
 logger = logging.getLogger("yuyutsava.llm.switch")
 
@@ -77,6 +96,9 @@ logger = logging.getLogger("yuyutsava.llm.switch")
 #: The header a background task learns its chat's level from: deepagents starts one
 #: with no config of its own, but reads its headers afresh each time.
 THINKING_HEADER = "x-yuyutsava-thinking"
+#: The header that moves a background task to another model, when the user asks for
+#: one after its own stopped answering. Holds a ``models.toml`` reference.
+MODEL_HEADER = "x-yuyutsava-model"
 
 #: Each conversation's current level, for :class:`TurnThinkingHeader`.
 _turn_levels: OrderedDict[str, ThinkingLevel] = OrderedDict()
@@ -117,6 +139,10 @@ class Chooser(Protocol):
         """How hard *task*'s turn on *thread_id* thinks, on *target*."""
         ...
 
+    async def remember(self, thread_id: str, task: str, reference: str) -> None:
+        """The user moved *task* on *thread_id* to the model *reference* names."""
+        ...
+
 
 @dataclass(frozen=True)
 class _Pin:
@@ -128,6 +154,9 @@ class _Pin:
     #: mid-turn cannot swap even an identical model.
     handle: ModelHandle
 
+
+#: Failures that are about the message rather than the model, and say nothing of it.
+_ABOUT_THE_MESSAGE = frozenset({Kind.TOO_LONG, Kind.REJECTED})
 
 #: Conversations whose turn pins one agent keeps. A pin outlives its turn so an
 #: approval pause resumes on the same model; past this many, the least recent
@@ -143,7 +172,8 @@ class ModelSwitchMiddleware(AgentMiddleware):  # type: ignore[misc]
     keeps the graph's own model; otherwise it runs on the pinned target's model,
     built once per event loop by :class:`~yuyutsava.llm.selection.TaskModels`,
     and *retarget_prompt* rewrites the system prompt's model-specific parts from
-    the graph's model to it (``core/harness.retarget_prompt``).
+    the graph's model to it (``core/harness.retarget_prompt``). *health* is where it
+    notes which models answer.
     """
 
     name = "ModelSwitch"
@@ -156,6 +186,7 @@ class ModelSwitchMiddleware(AgentMiddleware):  # type: ignore[misc]
         built: Any,
         temperature: float,
         retarget_prompt: Callable[[Any, Any, Any], Any] | None = None,
+        health: ModelHealth | None = None,
     ) -> None:
         super().__init__()
         self._chooser = chooser
@@ -165,6 +196,8 @@ class ModelSwitchMiddleware(AgentMiddleware):  # type: ignore[misc]
         self._built_generation = chooser.models.generation
         self._temperature = temperature
         self._pins: OrderedDict[str, _Pin] = OrderedDict()
+        self._health = health or ModelHealth()
+        self._suggester = Suggester(chooser.models, self._health)
 
     def active(self, thread_id: str) -> ModelHandle | None:
         """The model *thread_id*'s current turn runs on; ``None`` before a turn starts.
@@ -184,6 +217,60 @@ class ModelSwitchMiddleware(AgentMiddleware):  # type: ignore[misc]
         # No pin: the turn started before this process did (an approval resumed
         # after a restart). Choose now; the turn keeps it from here.
         pin = self._pins.get(thread_id) or await self._begin(thread_id)
+
+        async def make(on: _Pin) -> Any:
+            return await self._call(request, handler, thread_id, on)
+
+        seat = model_desk().seat(thread_id)
+        if seat is None:
+            with patience(LONG):
+                return await make(pin)
+        calls = Calls(
+            make=make,
+            move=lambda on, reference: self._moved(request, thread_id, on, reference),
+            remember=lambda reference: self._chooser.remember(thread_id, self._task, reference),
+            need=lambda on, trouble: Need(
+                on.target,
+                trouble,
+                tokens=count_tokens_approximately(request.messages),
+                window=on.handle.context_window,
+            ),
+            suggester=self._suggester,
+        )
+        agent = agent_position(run_setting("checkpoint_ns"))
+        return await Rescue(seat, calls, pin, agent=agent).run()
+
+    async def _call(
+        self, request: Any, handler: Callable[[Any], Awaitable[Any]], thread_id: str, pin: _Pin
+    ) -> Any:
+        """One call on *pin*'s model, and a note of whether it answered."""
+        reference = pin.target.reference
+        try:
+            response = await self._answer(request, handler, thread_id, pin)
+        except Exception as exc:
+            trouble = read_trouble(exc)
+            if trouble is not None and trouble.kind not in _ABOUT_THE_MESSAGE:
+                await self._health.failed(reference, trouble)
+            raise
+        await self._health.worked(reference)
+        return response
+
+    def _moved(self, request: Any, thread_id: str, pin: _Pin, reference: str) -> _Pin:
+        """The turn carried on by the model *reference* names."""
+        target = self._chooser.models.resolve(reference)
+        # Partway through its tools, a turn has no thinking of the new model's own to
+        # show it, and Claude refuses to think from there.
+        plain = bool(request.messages) and isinstance(request.messages[-1], ToolMessage)
+        handle = self._chooser.models.pooled(
+            target, temperature=self._temperature, thinking=pin.level, plain=plain
+        )
+        moved = self._pins[thread_id] = _Pin(target, pin.level, handle)
+        return moved
+
+    async def _answer(
+        self, request: Any, handler: Callable[[Any], Awaitable[Any]], thread_id: str, pin: _Pin
+    ) -> Any:
+        """The model's answer; without thinking, if it refused what it was sent about that."""
         reference = pin.target.reference
         messages = for_reader(request.messages, reference)
         try:
@@ -227,6 +314,31 @@ class ModelSwitchMiddleware(AgentMiddleware):  # type: ignore[misc]
         return pin
 
 
+class BackgroundSwitchMiddleware(ModelSwitchMiddleware):
+    """The switch for a task nobody is watching.
+
+    It waits out a busy spell by itself. When that isn't enough, the reason is all
+    anyone will read of the failure, so it is one a person can read; and the user can
+    have the task carry on from where it stopped, on another model if they name one.
+    """
+
+    async def awrap_model_call(self, request: Any, handler: Callable[[Any], Awaitable[Any]]) -> Any:
+        thread_id = thread_id_from_runtime(default="")
+        pin = self._pins.get(thread_id) or await self._begin(thread_id)
+        wanted = run_setting(MODEL_HEADER)
+        if wanted and self._chooser.models.resolve(wanted).reference != pin.target.reference:
+            self._moved(request, thread_id, pin, wanted)
+        try:
+            return await super().awrap_model_call(request, handler)
+        except ModelGaveUp:
+            raise
+        except Exception as exc:
+            trouble = read_trouble(exc)
+            if trouble is None:
+                raise
+            raise ModelGaveUp(failure_of(self._pins[thread_id].target, trouble)) from exc
+
+
 def _stamp(response: Any, reference: str, note: dict[str, Any] | None = None) -> Any:
     """*response* with each answer naming the model that wrote it, and carrying *note*.
 
@@ -256,7 +368,9 @@ def _stamp(response: Any, reference: str, note: dict[str, Any] | None = None) ->
 
 
 __all__ = [
+    "MODEL_HEADER",
     "THINKING_HEADER",
+    "BackgroundSwitchMiddleware",
     "Chooser",
     "ModelSwitchMiddleware",
     "TurnThinkingHeader",

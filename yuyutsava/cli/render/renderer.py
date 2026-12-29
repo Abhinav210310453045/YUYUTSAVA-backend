@@ -42,12 +42,12 @@ from yuyutsava.cli.render import glyphs as gl
 from yuyutsava.cli.render import pulse, zones
 from yuyutsava.cli.render import tool_format as tf
 from yuyutsava.cli.render.markdown_stream import MarkdownStream
-from yuyutsava.cli.render.notices import action_hint, notice_mark
+from yuyutsava.cli.render.notices import CUT_OFF, action_hint, notice_mark
 from yuyutsava.cli.render.prose_frame import ProseFrame
+from yuyutsava.cli.render.protocol import Waiting
 from yuyutsava.cli.render.ring import PayloadRing
 from yuyutsava.cli.stream_smoother import TokenSmoother, configured_cps, smoothing_enabled
 from yuyutsava.core.streaming import StreamEvent
-from yuyutsava.llm.quirks.retrying import Waiting
 
 logger = logging.getLogger("yuyutsava.cli.render.renderer")
 
@@ -132,7 +132,7 @@ class RichChatRenderer:
         self._sub_activity = ""  # last line of nested subagent prose
         self._thought_tail = ""
         self._thought_chars = 0
-        self._retry_note = ""  # provider-busy banner while a 429 is retried
+        self._waiting: Waiting | None = None  # a model that isn't answering yet
         #: False under the chat dashboard, which draws the status itself: a
         #: transient Live region inside a full-screen application would fight
         #: its renderer for the cursor.
@@ -151,7 +151,7 @@ class RichChatRenderer:
 
     def note_waiting(self, waiting: Waiting) -> None:
         """Show it on the spinner: one line that names the wait, gone when output arrives."""
-        self._retry_note = waiting.line()
+        self._waiting = waiting
         self._refresh()
 
     def user_message(self, text: str, *, when: str = "") -> None:
@@ -198,7 +198,7 @@ class RichChatRenderer:
         self._stop_live()
         self._opened_prose = False
         self._sub_activity = ""
-        self._retry_note = ""
+        self._waiting = None
         self._in_flight.clear()
         self._in_turn = True
         if not self._use_live:
@@ -212,7 +212,7 @@ class RichChatRenderer:
         self._stop_live()
         self._in_flight.clear()
         self._sub_activity = ""
-        self._retry_note = ""
+        self._waiting = None
         self._in_turn = False
         self._notify()
 
@@ -275,8 +275,8 @@ class RichChatRenderer:
         status line — so they cannot drift apart. ``state`` is ``retry``,
         ``subagent``, ``tool``, ``writing`` or ``thinking``.
         """
-        if self._retry_note:
-            return "retry", self._retry_note
+        if self._waiting is not None:
+            return "retry", self._waiting.line()
         if self._in_flight:
             name = self._in_flight[-1]
             if name in _SUBAGENT_TOOLS:
@@ -335,13 +335,13 @@ class RichChatRenderer:
     # ------------------------------------------------------------------
 
     async def render(self, ev: StreamEvent) -> None:
-        # Any real output means the retried call got through; drop the banner.
-        if self._retry_note:
-            self._retry_note = ""
+        self._waiting = None  # any output means the model is answering
         data = ev.data
         match ev.kind:
             case "token":
                 self._on_token(data)
+            case "restart":
+                self._on_restart(data)
             case "thinking":
                 self._on_thinking(data)
             case "thinking_done":
@@ -380,6 +380,16 @@ class RichChatRenderer:
         self._md.flush()
         self._show_pending()
         self._frame.close_frame()
+
+    def _on_restart(self, data: dict) -> None:
+        """The reply broke off. What was printed has scrolled by, so say it starts over."""
+        self._thought_tail, self._thought_chars = "", 0
+        if self._is_subagent_token(data):
+            self._sub_activity = ""
+        elif self._frame.open:
+            self._close_prose()
+            self._console.print(Text(f"  {gl.NOTE} {CUT_OFF}", style="warn"))
+        self._refresh()
 
     def _on_thinking(self, data: dict) -> None:
         """Keep the last line of what the model is thinking, for the status line."""

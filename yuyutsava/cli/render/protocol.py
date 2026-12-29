@@ -20,7 +20,13 @@ from typing import Any, ContextManager, Protocol, runtime_checkable
 
 from yuyutsava.cli.render.ring import PayloadRing
 from yuyutsava.core.streaming import StreamEvent
-from yuyutsava.llm.quirks.retrying import Waiting
+
+
+class Waiting(Protocol):
+    """A model being waited for (``llm.quirks.retrying.Waiting``, or an open prompt)."""
+
+    def line(self) -> str:
+        """It in one line, as it stands now."""
 
 
 @runtime_checkable
@@ -100,4 +106,4 @@ class ChatRendererProtocol(Protocol):
         """
 
 
-__all__ = ["ChatRendererProtocol"]
+__all__ = ["ChatRendererProtocol", "Waiting"]

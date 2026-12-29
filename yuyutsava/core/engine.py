@@ -64,6 +64,7 @@ from yuyutsava.discovery.tool_registry import ToolRegistry
 from yuyutsava.docker_sandbox.backend import DockerSandboxBackend
 from yuyutsava.events.tools import make_recall_tool
 from yuyutsava.llm.factory import chat_model, model_name_of, provider_of
+from yuyutsava.llm.health import model_health
 from yuyutsava.llm.prompt_cache import PromptCacheMiddleware
 from yuyutsava.llm.switch import ModelSwitchMiddleware
 from yuyutsava.llm.target import ModelTarget
@@ -859,6 +860,7 @@ def _model_switch(
         built=built,
         temperature=_MASTER_TEMPERATURE,
         retarget_prompt=retarget_prompt,
+        health=model_health(),
     )
 
 

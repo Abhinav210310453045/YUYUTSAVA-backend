@@ -279,10 +279,10 @@ L5 cli/commands/models.py + cli/setup_wizard/ + /model in chat_repl · daemon/we
     - `gemini_parts` (zero-part messages);
     - `loop_affinity`;
     - `gemini_budget` (thinking on top of the answer);
-    - `first_chunk_retry` (owns the retry policy, the wall-clock budget and the CLI's "provider busy,
-      retrying" notices; the SDK's own retries are capped so the ladders don't nest);
+    - `retrying` (owns the retry policy and the wall-clock budget, for every provider and for streamed
+      and plain calls alike; the SDKs' own retries are capped so the ladders don't nest);
     - the tool-schema rewrite (`quirks/gemini_tool_schema`), so nullability survives;
-    - `classify_provider_busy`, extended to genai's `ClientError`/`ServerError`.
+    - `llm/trouble`, which reads every provider's errors into one set of kinds.
 
     Claude on Vertex keeps `ChatAnthropicVertex`, which is not deprecated.
 
@@ -325,6 +325,21 @@ L5 cli/commands/models.py + cli/setup_wizard/ + /model in chat_repl · daemon/we
     - **At runtime,** a per-base-model 429 that survives the retry ladder is reported as "quota
       exhausted for `<model>` on `<provider>` — request an increase: `<link>`", not as "provider
       busy". The picker then marks the model 🔒.
+
+16. **When a model doesn't answer, the user decides (2026-12-29).**
+
+    A model is never changed for its user. The turn stops inside `ModelSwitchMiddleware`, and three
+    things race: the user's answer, the same model tried again with growing waits, and Stop.
+
+    - `llm/trouble` says what kind of failure it is; `llm/failures` puts it in words.
+    - `llm/health` remembers for a day what worked and what refused, in `model_health.json`.
+    - `llm/suggest` picks what to offer: worked lately, fits the chat, another provider when the
+      whole provider is down, then what discovery says the login can use.
+    - `llm/desk` is where a surface says it is watching a conversation, shows the case and answers it;
+      `llm/rescue` runs the race. The terminal, the app and voice are three such surfaces.
+    - With nobody watching (background tasks, events, a pipe) the call waits by itself for up to
+      10 minutes. A background task that gives up ends in `ModelGaveUp`, and the watcher can run its
+      thread again from the last checkpoint, on another model through a header on the run.
 
 ### 2a. Cross-provider history: verified, not assumed (2026-10-02)
 

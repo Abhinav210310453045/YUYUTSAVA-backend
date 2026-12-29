@@ -169,11 +169,12 @@ BREAK_OFF = "break off"
 class FakeWire:
     """One server for every provider. *seen* is each request's path and body, in order.
 
-    *failures* are used up one per request, for requests whose path holds the key.
+    *failures* are used up one per request, for requests whose path holds the key; a
+    ``None`` among them is a request that goes well.
     """
 
     seen: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
-    failures: dict[str, list[Refusal | str]] = field(default_factory=dict)
+    failures: dict[str, list[Refusal | str | None]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         wire = self

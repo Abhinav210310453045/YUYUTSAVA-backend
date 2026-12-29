@@ -43,6 +43,7 @@ from yuyutsava.cli.background_approvals import BackgroundApprovals
 from yuyutsava.cli.commands.options import ChatOptions
 from yuyutsava.cli.line_reader import read_line
 from yuyutsava.cli.model_command import ModelCommand
+from yuyutsava.cli.model_prompt import ModelPrompt
 from yuyutsava.cli.render import panels, reports, startup
 from yuyutsava.cli.render.console import make_console, rich_capable
 from yuyutsava.cli.render.dashboard import (
@@ -68,7 +69,9 @@ from yuyutsava.core.agent_stack import build_agent_stack
 from yuyutsava.core.app_context import open_events_store
 from yuyutsava.core.deps import StackWiring
 from yuyutsava.llm.config.store import ConfigStore
+from yuyutsava.llm.desk import model_desk
 from yuyutsava.llm.failures import describe_model_failure
+from yuyutsava.llm.health import model_health
 from yuyutsava.llm.quirks.retrying import add_wait_listener
 from yuyutsava.prefs.runtime import UNDISABLEABLE, RuntimeSettings
 from yuyutsava.skills.injector import add_recall_listener
@@ -162,6 +165,7 @@ async def run_one_turn(
     The caller skips the cost summary on False — there is nothing to report for
     a turn that was cancelled or never reached the model.
     """
+    prompt = ModelPrompt(convo.thread_id, renderer=renderer)
     try:
         renderer.begin_turn()
         if dashboard is not None:
@@ -170,11 +174,12 @@ async def run_one_turn(
             dashboard.set_turn_task(asyncio.current_task())
         await convo.run_turn(
             text,
-            on_event=renderer.render,
+            on_event=prompt.on_event,
             ask_handler=ask_handler,
             run_name="cli-chat",
             keep_full_payloads=True,
             retry=retry,
+            attended=sys.stdin.isatty(),
         )
     except (KeyboardInterrupt, asyncio.CancelledError):
         # Ctrl+C during a turn does NOT arrive as KeyboardInterrupt here:
@@ -197,6 +202,8 @@ async def run_one_turn(
         await renderer.end_of_turn()
         _report_turn_failure(exc)
         return False
+    finally:
+        await prompt.close()
 
     await renderer.end_of_turn()
     if dashboard is not None:
@@ -1030,7 +1037,8 @@ def _install_wait_listener(renderer: Any, dashboard: Any) -> Callable[[], None]:
 
     def _on_wait(waiting):
         renderer.note_waiting(waiting)
-        if dashboard is not None:
+        # A turn being watched asks about it in a moment, if the second try fails too.
+        if dashboard is not None and model_desk().seat(waiting.thread_id) is None:
             dashboard.note_waiting(waiting)
 
     return add_wait_listener(_on_wait)
@@ -1239,6 +1247,7 @@ async def run_chat_repl(
                     sessions=store,
                     store=ConfigStore(models_config_path(), secrets_path()),
                     subagents=bundle.subagent_names,
+                    health=model_health(),
                 ),
             )
             await ReplLoop(

@@ -26,24 +26,29 @@ orchestrator exactly the way the CLI does.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import logging
 import time
 from pathlib import Path
-from typing import Awaitable, Callable
+from typing import Any, Awaitable, Callable
 
 from langchain_core.messages import BaseMessage
 
 from yuyutsava.conversation.recovery import (
     EventSink,
+    emit,
     recover_empty_turn,
     repair_before_turn,
     retry_last_turn,
+    stopped_waiting,
 )
 from yuyutsava.conversation.sessions import CoalescedTicker, count_memory_files, resolve_session
 from yuyutsava.conversation.titles import derive_session_title
 from yuyutsava.core.engine import AgentBundle
-from yuyutsava.core.streaming import astream_agent_iter
+from yuyutsava.core.streaming import StreamEvent, astream_agent_iter
+from yuyutsava.llm.desk import model_desk
+from yuyutsava.llm.failures import ModelGaveUp
 from yuyutsava.storage.models import Session
 from yuyutsava.storage.sessions import SessionStore
 
@@ -196,6 +201,7 @@ class ConversationService:
         modality: str = "text",
         resume_value: object | None = None,
         retry: bool = False,
+        attended: bool = True,
     ) -> str:
         """Run one user turn end-to-end, returning the final assistant text.
 
@@ -212,6 +218,10 @@ class ConversationService:
         ``retry`` is the user's Retry: nothing is sent, and the model runs again
         on the history as it stands (:func:`~.recovery.retry_last_turn`).
         ``text`` is ignored here too.
+
+        ``attended`` says whoever gets ``on_event`` can answer a ``model_trouble``
+        event. False for a front with no one at it, such as a piped terminal: a
+        failing model is then waited for, and fails the turn.
         """
         self._turns_ran += 1
         # Before the bundle, which can take seconds on a first turn: a chat is
@@ -277,17 +287,29 @@ class ConversationService:
                     await result
             return final_text, step_count
 
-        if retry:
-            # The empty-turn ladder included; the preview keeps the user's message.
-            final, steps = await retry_last_turn(bundle.agent, self.thread_id, on_event, _drive)
-            text = ""
-        else:
+        async def _answered() -> tuple[str, int]:
+            if retry:
+                # The empty-turn ladder included; the preview keeps the user's message.
+                return await retry_last_turn(bundle.agent, self.thread_id, on_event, _drive)
             final, steps = await _drive(text, resume_value)
             if not final:
                 final, extra = await recover_empty_turn(
                     bundle.agent, self.thread_id, on_event, _drive
                 )
                 steps += extra
+            return final, steps
+
+        async def _tell(case: dict[str, Any]) -> None:
+            await emit(on_event, StreamEvent("model_trouble", case))
+
+        watched = (
+            model_desk().attended(self.thread_id, _tell) if attended else contextlib.nullcontext()
+        )
+        with watched:
+            try:
+                final, steps = await _answered()
+            except ModelGaveUp as gave_up:
+                final, steps = await stopped_waiting(on_event, gave_up), 0
 
         if self._ticker is not None and resume_value is None:
             await self._count(steps)

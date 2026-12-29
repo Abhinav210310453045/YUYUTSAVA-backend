@@ -5,7 +5,8 @@
 
 import { alreadyShown, errorMessage, stripSelection, userMessage } from './messages'
 import { thoughtEnded, withThought } from './thoughts'
-import { chatsChanged, setThreadVisible } from './presence'
+import { isOver } from './modelTrouble'
+import { chatsChanged, sessionModelsChanged, setThreadVisible } from './presence'
 import { VOICE_HANDLERS } from './voiceFrames'
 
 // Consecutive tokens from one helper are one step, not one step per token.
@@ -14,6 +15,12 @@ function withHelperText(events, ns, text = '') {
   const same = last?.kind === 'subagent_text' && String(last.ns) === String(ns)
   if (same) return [...events.slice(0, -1), { ...last, text: last.text + text }]
   return [...events, { kind: 'subagent_text', ns, text }]
+}
+
+function withoutHelperText(events, ns) {
+  const last = events[events.length - 1]
+  const same = last?.kind === 'subagent_text' && String(last.ns) === String(ns)
+  return same ? events.slice(0, -1) : events
 }
 
 const HANDLERS = {
@@ -51,7 +58,7 @@ const HANDLERS = {
       s._flushSmoother()
       s._stopSmoother()
       s._finalizeStreaming()
-      s._set({ busy: false, pendingAsks: [] })
+      s._set({ busy: false, pendingAsks: [], trouble: null })
     }
   },
   turn_start(s, msg) {
@@ -164,6 +171,26 @@ const HANDLERS = {
       ],
     }))
   },
+  restart(s, msg) {
+    // The reply broke off partway and is being written again, so what it had said so
+    // far goes. Its bubble holds nothing else: a tool call closes the one before it.
+    if (msg.ns?.length) {
+      s._appendToStreaming((m) => ({ ...m, events: withoutHelperText(m.events, msg.ns) }))
+      return
+    }
+    s._stopSmoother()
+    s._appendToStreaming((m) => ({
+      ...m,
+      text: '',
+      events: m.events.filter((event) => event.kind !== 'thinking'),
+    }))
+  },
+  model_trouble(s, msg) {
+    // The model didn't answer, and the turn is waiting on it and on the user. The
+    // chat's model is changed by the daemon once the new one has answered.
+    s._set({ trouble: isOver(msg) ? null : msg })
+    if (msg.outcome === 'switched') sessionModelsChanged(s.state.hello?.session_id)
+  },
   log(s, msg) {
     // Attach to the block in flight when there is one; otherwise show it
     // as its own row. It used to be DROPPED in that case — which is how
@@ -225,7 +252,7 @@ const HANDLERS = {
     s._flushSmoother()
     s._stopSmoother()
     s._finalizeStreaming()
-    s._set({ busy: false, speaking: false, pendingAsks: [] })
+    s._set({ busy: false, speaking: false, pendingAsks: [], trouble: null })
     chatsChanged()
     // Anything typed during the turn goes now. Deferred a tick so `busy`
     // is observably false first — otherwise send() would re-queue it.
@@ -239,7 +266,7 @@ const HANDLERS = {
     s._stopPlayback()
     s._setMessages((cur) => [...cur, errorMessage(msg.message)])
     s._finalizeStreaming()
-    s._set({ busy: false, speaking: false })
+    s._set({ busy: false, speaking: false, trouble: null })
     chatsChanged()
   },
 }

@@ -47,6 +47,14 @@ def run_setting(name: str) -> str:
     return str((configurable or {}).get(name) or "")
 
 
+def agent_position(checkpoint_ns: str) -> str:
+    """Which agent of a run a node belongs to: ``""`` for the outermost one.
+
+    LangGraph names a node's place as ``<agent's place>|<node>:<task id>``.
+    """
+    return checkpoint_ns.rsplit("|", 1)[0] if "|" in checkpoint_ns else ""
+
+
 def thread_id_from_runtime(*, default: str = "unknown") -> str:
     """Best-effort thread id from the active LangGraph run config.
 

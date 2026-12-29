@@ -64,6 +64,8 @@ export class ConversationSession {
       // voice overlay, useConverse callers) need no change.
       pendingAsks: [],
       pendingAsk: null,
+      // The model that didn't answer, while the turn waits on it (modelTrouble.js).
+      trouble: null,
       // A message typed while a turn was running: held, then sent when the
       // turn ends. Never silently dropped, never allowed to kill a tool call.
       queued: null,
@@ -101,6 +103,7 @@ export class ConversationSession {
     this.actions = {
       send: this.send.bind(this),
       answerAsk: this.answerAsk.bind(this),
+      answerTrouble: this.answerTrouble.bind(this),
       sendNow: this.sendNow.bind(this),
       retry: this.retry.bind(this),
       discardQueued: this.discardQueued.bind(this),
@@ -250,7 +253,7 @@ export class ConversationSession {
             ...cur,
             errorMessage('This chat is no longer available. Start a new one.'),
           ])
-          this._set({ connected: false, busy: false, pendingAsks: [] })
+          this._set({ connected: false, busy: false, pendingAsks: [], trouble: null })
         },
       },
       { origin: this.origin, resumeId: this.resumeId, agent: this.agent, card: this.card },
@@ -503,6 +506,12 @@ export class ConversationSession {
     this._resolveAsk(id)
   }
 
+  // What to do about the model that didn't answer: `use` another, `keep` trying, or
+  // `stop`. The daemon answers with the prompt as it then stands.
+  answerTrouble(trouble, what, model = '') {
+    return !!this.client?.chooseModel(trouble.case, what, model)
+  }
+
   interrupt() {
     this.client?.interrupt()
     this._stopPlayback()
@@ -650,6 +659,7 @@ export class ConversationSession {
       // A message queued for the old conversation is not the new one's.
       queued: null,
       pendingAsks: [],
+      trouble: null,
       hello: null,
       listening: false,
       speaking: false,

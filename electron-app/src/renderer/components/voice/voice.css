@@ -207,6 +207,9 @@
     0 0 0 1px var(--line-strong),
     0 16px 40px -16px var(--shadow);
 }
+.voice-pill__trouble {
+  width: 100%;
+}
 .voice-pill__body {
   display: flex;
   flex: 1;

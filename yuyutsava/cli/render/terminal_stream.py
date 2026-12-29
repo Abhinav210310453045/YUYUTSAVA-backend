@@ -30,12 +30,18 @@ from langchain_core.messages import (
     AIMessage,
     AIMessageChunk,
     BaseMessage,
-    HumanMessage,
     ToolMessage,
 )
 
 from yuyutsava.ansi import BOLD_RED, CYAN, DIM, GREEN, MAGENTA, RED, RESET, YELLOW
-from yuyutsava.core.streaming import drive_graph, last_assistant_text, run_config
+from yuyutsava.cli.render.notices import CUT_OFF
+from yuyutsava.core.streaming import (
+    Restarts,
+    drive_graph,
+    last_assistant_text,
+    run_config,
+    turn_input,
+)
 from yuyutsava.core.tool_result import guard_tool_result, is_tool_error
 from yuyutsava.models.interrupts import (
     PermissionRequestInterrupt,
@@ -306,6 +312,12 @@ class _AiStreamLine:
             print("\n", file=sys.stderr)
             self.open = False
 
+    def start_over(self) -> None:
+        """What it said broke off, and is about to be written again."""
+        if self.open:
+            self.close()
+            print(f"{YELLOW}{CUT_OFF}{RESET}", file=sys.stderr)
+
 
 def _on_chunk(line: _AiStreamLine, chunk: Any) -> None:
     """Stream an AI chunk's text; a tool call or tool message ends the line."""
@@ -411,14 +423,6 @@ async def astream_agent(
     logger.info(_SEP)
 
     final_messages: list[Any] = []
-    # Explicit stable id so the message round-trips the checkpoint unchanged
-    # (see the note in core.streaming — prevents duplicate transcript rows).
-    if task is None:
-        first_input: Any = None
-    elif isinstance(task, BaseMessage):
-        first_input = {"messages": [task]}
-    else:
-        first_input = {"messages": [HumanMessage(content=task, id=str(uuid.uuid4()))]}
 
     async def _ask(value: Any) -> str:
         return await prompt_permission(
@@ -430,10 +434,11 @@ async def astream_agent(
         )
 
     line = _AiStreamLine()
+    restarts = Restarts(_tid)
     steps_last_pass = 0
     async for kind, item in drive_graph(
         agent,
-        first_input,
+        turn_input(task),
         cfg,
         ask=_ask,
         collected=final_messages,
@@ -441,6 +446,8 @@ async def astream_agent(
         if kind == "interrupt_seen":
             line.close()
         elif kind == "chunk":
+            if restarts.heard(*item) is not None:
+                line.start_over()
             _on_chunk(line, item[0])
         elif kind == "message":
             line.close()

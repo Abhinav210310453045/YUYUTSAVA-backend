@@ -3,6 +3,7 @@ import { cancelBackgroundTask, respondAsk } from '../../api/client'
 import { duration, isLive, taskGroup, taskStatusWord, taskTitle } from '../../hooks/backgroundTasks'
 import AskCard from '../asks/AskCard'
 import { Alert, Tile } from '../ui'
+import ContinueTask from './ContinueTask'
 import TaskActivity from './TaskActivity'
 
 // A chat is titled by its first message, which can run to a whole sentence.
@@ -37,7 +38,7 @@ export default function TaskDetail({ task, chatTitle, ask, onOpenChat, onRetry, 
             Cancel
           </Tile>
         )}
-        {group === 'failed' && task.instruction && (
+        {group === 'failed' && !task.model_failed && task.instruction && (
           <Tile size="s" variant="primary" onClick={() => onRetry(task)}>
             Try again
           </Tile>
@@ -53,7 +54,11 @@ export default function TaskDetail({ task, chatTitle, ask, onOpenChat, onRetry, 
           <Alert title={problem}>Try again in a moment.</Alert>
         </div>
       )}
-      {group === 'failed' && (
+      {task.waiting && (
+        <p className="tasks__meta">{task.waiting}. It keeps trying for up to 10 minutes.</p>
+      )}
+      {task.model_failed && <ContinueTask task={task} />}
+      {group === 'failed' && !task.model_failed && (
         <div className="tasks__block">
           <Alert title="This task could not finish.">{task.error || task.summary}</Alert>
         </div>
@@ -61,6 +66,7 @@ export default function TaskDetail({ task, chatTitle, ask, onOpenChat, onRetry, 
       <TaskActivity
         taskId={task.task_id}
         live={live}
+        stalled={!!task.waiting || task.model_failed}
         summary={task.summary}
         showAnswer={group === 'done' && task.status !== 'cancelled'}
       />

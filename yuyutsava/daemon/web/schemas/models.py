@@ -43,6 +43,16 @@ class AliasOut(BaseModel):
     settings: dict[str, Any] = Field(default_factory=dict)
 
 
+class ModelHealthOut(BaseModel):
+    reference: str
+    #: It answered, and nothing has gone wrong since.
+    ok: bool
+    #: It said no last time, for a reason waiting won't change.
+    refused: bool
+    #: "worked 4 minutes ago"; empty when nothing is known.
+    note: str = ""
+
+
 class MissingSecretOut(BaseModel):
     reference: str
     problem: str

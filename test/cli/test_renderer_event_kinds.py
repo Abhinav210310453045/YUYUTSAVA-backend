@@ -20,6 +20,7 @@ import unittest
 from pathlib import Path
 
 from yuyutsava.cli.render.console import make_console
+from yuyutsava.cli.render.notices import CUT_OFF
 from yuyutsava.cli.render.plain import ChatRenderer
 from yuyutsava.cli.render.renderer import RichChatRenderer
 from yuyutsava.core.streaming import StreamEvent
@@ -99,6 +100,26 @@ class EveryKindReachesEveryRenderer(unittest.TestCase):
                 renderer = self._renderers(console_buf)[name]
                 written = _drive(renderer, PROSE) + console_buf.getvalue()
                 self.assertIn("the reply", written)
+
+    def test_a_reply_that_broke_off_is_said_to_start_over(self) -> None:
+        """What was printed can't be taken back, so the second try has to be marked."""
+        half = ("token", {"text": "the rep"})
+        for name in ("plain", "rich"):
+            with self.subTest(renderer=name):
+                console_buf = io.StringIO()
+                renderer = self._renderers(console_buf)[name]
+                written = _drive(renderer, [half, ("restart", {}), *PROSE])
+                written += console_buf.getvalue()
+                self.assertIn(CUT_OFF, written)
+                self.assertGreater(written.index("the reply"), written.index(CUT_OFF))
+
+    def test_a_reply_that_broke_off_unseen_is_not_mentioned(self) -> None:
+        for name in ("plain", "rich"):
+            with self.subTest(renderer=name):
+                console_buf = io.StringIO()
+                renderer = self._renderers(console_buf)[name]
+                written = _drive(renderer, [("restart", {}), *PROSE]) + console_buf.getvalue()
+                self.assertNotIn(CUT_OFF, written)
 
     def test_the_image_kind_names_the_visual(self) -> None:
         """The regression this file was written for.

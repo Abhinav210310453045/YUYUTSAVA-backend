@@ -416,12 +416,31 @@ limit, the agent is asked once to work in smaller pieces.
 
 ## Switching models
 
-**One conversation.** In a CLI chat, `/model` lists the models with numbers;
+**One conversation.** In a CLI chat, `/model` lists the models with numbers and
+how each has done lately ("worked 4 minutes ago", "can't be used");
 `/model 2` or `/model sonnet` moves this conversation to it from your next
 message, never in the middle of an answer. `/model reset` puts it back on what
 `models.toml` says. In the app, the chip above the message box does the same.
 The choice belongs to the conversation: resume it later, here or in the app,
 and it is still on that model.
+
+**When a model doesn't answer.** After one quick retry you are asked what to do,
+above the message box or in the terminal, and nothing changes until you choose:
+
+- **Continue with** another model. The one offered worked lately if any did, and
+  otherwise is one your login can use. It carries on the same turn: your message
+  isn't sent twice, and finished steps aren't repeated. The change is for this chat.
+- **Keep trying** this one. The waits grow from 2 seconds to a minute, or last as
+  long as the provider asks, for up to 10 minutes. It is already being tried while
+  you decide, so if it comes back the question goes away by itself.
+- **Other models** lists the rest.
+
+When waiting can't help, such as a model your account may not use, it says so in the
+provider's own words and offers **Try again** instead of trying by itself.
+
+**Background tasks** wait by themselves, for up to 10 minutes, and Tasks says
+"Waiting for the model" meanwhile. A task that has to stop gives the reason, and can
+continue from where it stopped, on the same model or another.
 
 **Its subagents.** After a switch, if the subagents still use another model,
 you are offered to move them too — `/model subagents all`, or one by name with
@@ -482,8 +501,11 @@ Messages you may see in a chat:
 - **"no quota for … — request an increase"** — the account's quota for that
   model is zero (on Vertex, Claude starts that way). Resending does not help;
   the message carries the link to ask for more, or switch model.
-- **"provider busy (…) · retry 1/…"** — the provider is overloaded for a
-  moment, and YUYUTSAVA retries by itself. If the retries give up, resend.
+- **"… is busy"** or **"… isn't working right now"** — the provider is overloaded
+  or having trouble. Keep trying, or continue on another model (see
+  [Switching models](#switching-models)).
+- **"Your account can't use …"** — the provider refuses this model to your login,
+  and its own words say why. Waiting doesn't help; another model does.
 - **"the provider does not serve … where it was asked for"** — the model is
   not served in that location or region; give it its own (see ⌖ above).
 - **A login that fails** in the wizard, `verify` or Settings is said with its

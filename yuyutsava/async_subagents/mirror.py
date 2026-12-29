@@ -62,6 +62,10 @@ class MirroredTask:
     # completion wake-up). Keeps render_block() from re-reporting a finished task
     # that the master already acknowledged.
     notified: bool = False
+    #: Why its model is being waited for ("Gemini 4 Hydrogen is busy"); ``""`` when it isn't.
+    waiting: str = ""
+    #: It stopped because its model didn't answer, so it can carry on where it stopped.
+    model_failed: bool = False
 
     def is_terminal(self) -> bool:
         return self.status in TERMINAL_STATUSES
@@ -95,6 +99,7 @@ class AsyncTaskMirror:
         summary: str | None = None,
         error: str | None = None,
         pending_ask_id: str | None = None,
+        model_failed: bool = False,
     ) -> MirroredTask | None:
         async with self._lock:
             cur = self._tasks.get(task_id)
@@ -103,11 +108,41 @@ class AsyncTaskMirror:
             updated = replace(
                 cur,
                 status=status,
+                waiting="",
+                model_failed=model_failed,
                 last_update_at=time.time(),
                 summary=summary if summary is not None else cur.summary,
                 error=error if error is not None else cur.error,
                 pending_ask_id=pending_ask_id,
                 completed_at=time.time() if status in TERMINAL_STATUSES else cur.completed_at,
+            )
+            self._tasks[task_id] = updated
+            return updated
+
+    async def set_waiting(self, task_id: str, why: str) -> None:
+        """Its model is being waited for, and why; ``""`` once it answered."""
+        async with self._lock:
+            cur = self._tasks.get(task_id)
+            if cur is not None:
+                self._tasks[task_id] = replace(cur, waiting=why)
+
+    async def start_again(self, task_id: str) -> MirroredTask | None:
+        """A finished task is running again, with its next ending still to be told."""
+        async with self._lock:
+            cur = self._tasks.get(task_id)
+            if cur is None:
+                return None
+            now = time.time()
+            updated = replace(
+                cur,
+                status="running",
+                started_at=now,
+                last_update_at=now,
+                completed_at=None,
+                summary=None,
+                error=None,
+                notified=False,
+                model_failed=False,
             )
             self._tasks[task_id] = updated
             return updated

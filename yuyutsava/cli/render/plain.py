@@ -21,11 +21,11 @@ from yuyutsava.cli.render import artifact_view as av
 from yuyutsava.cli.render import glyphs as gl
 from yuyutsava.cli.render import tool_format as tf
 from yuyutsava.cli.render import zones
-from yuyutsava.cli.render.notices import action_hint, notice_mark
+from yuyutsava.cli.render.notices import CUT_OFF, action_hint, notice_mark
+from yuyutsava.cli.render.protocol import Waiting
 from yuyutsava.cli.render.ring import PayloadRing
 from yuyutsava.cli.stream_smoother import TokenSmoother, configured_cps, smoothing_enabled
 from yuyutsava.core.streaming import StreamEvent
-from yuyutsava.llm.quirks.retrying import Waiting
 
 #: Cells the skills row may use for names. This renderer writes to a stream it
 #: cannot measure — piped output has no width — so it assumes the conventional
@@ -158,12 +158,15 @@ class ChatRenderer:
         # smoother first so buffered prose lands before the tool/log line.
         if self._smoother is not None:
             await self._smoother.drain()
+        cut_off = self._in_ai_stream
         if self._in_ai_stream:
             print(flush=True)
             self._in_ai_stream = False
 
         data = ev.data
         match ev.kind:
+            case "restart" if cut_off:
+                _err(f"  {WARN}{gl.NOTE} {CUT_OFF}{RESET}")
             case "thinking_done":
                 _err(f"  {CHROME}› {tf.thought_line(data)}{RESET}")
             case "tool_call":

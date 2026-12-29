@@ -33,10 +33,16 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 
+from prompt_toolkit import PromptSession
+from prompt_toolkit.patch_stdout import patch_stdout
+
 logger = logging.getLogger("yuyutsava.cli.line_reader")
 
 #: Takes the prompt to show, returns the line, or ``None`` if unanswerable.
 Reader = Callable[[str], Awaitable[str | None]]
+
+#: How often a status that counts seconds is redrawn.
+_REFRESH_SEC = 0.5
 
 _reader: Reader | None = None
 
@@ -87,10 +93,31 @@ async def read_line(prompt: str) -> str | None:
     return line.strip()
 
 
+async def read_line_or_leave(prompt: str, status: Callable[[], str]) -> str | None:
+    """Like :func:`read_line`, for a question that may be over before it is answered.
+
+    Cancelling it gives the terminal back at once. ``input()`` cannot do that: its thread
+    would sit on stdin and take the next line typed. *status* is drawn under the line
+    and kept current; a front with its own status line shows it there instead.
+    """
+    if _reader is not None:
+        return await read_line(prompt)
+    session: PromptSession[str] = PromptSession(erase_when_done=True)
+    try:
+        with patch_stdout(raw=True):
+            line = await session.prompt_async(
+                prompt, bottom_toolbar=status, refresh_interval=_REFRESH_SEC
+            )
+    except (EOFError, KeyboardInterrupt):
+        return None
+    return line.strip()
+
+
 __all__ = [
     "Reader",
     "clear_line_reader",
     "has_line_reader",
     "read_line",
+    "read_line_or_leave",
     "set_line_reader",
 ]

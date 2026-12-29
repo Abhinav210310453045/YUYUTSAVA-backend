@@ -30,7 +30,8 @@ from yuyutsava.llm.config.secrets import read_secrets_file
 from yuyutsava.llm.config.store import ABSENT, ConfigStore
 from yuyutsava.llm.config.watch import ConfigSource, snapshot_of
 from yuyutsava.llm.discovery import Discovery
-from yuyutsava.llm.selection import reference_for
+from yuyutsava.llm.health import ModelHealth
+from yuyutsava.llm.selection import full_name, reference_for, references_in
 from yuyutsava.llm.target import ProviderAccess, access_for
 from yuyutsava.llm.tasks import TASKS
 from yuyutsava.llm.thinking import DEFAULT_LEVEL
@@ -48,12 +49,14 @@ class ModelsService:
         detect: Callable[[], list[Finding]],
         setup_mode: bool = False,
         leftovers: Callable[[], Sequence[Leftover]] | None = None,
+        health: ModelHealth | None = None,
     ) -> None:
         self.store = store
         self.source = source
         self._discover = discover
         self._detect = detect
         self.setup_mode = setup_mode
+        self._health = health or ModelHealth()
         self._leftovers = leftovers or (
             lambda: leftovers_on_disk(store.models_path, store.secrets_path)
         )
@@ -153,6 +156,24 @@ class ModelsService:
             for leftover in self._leftovers()
         ]
         return base
+
+    def health(self) -> list[dict[str, Any]]:
+        """How each model ``models.toml`` names has done lately, by the name it is chosen by."""
+        snapshot = self.source.current().snapshot
+        if snapshot is None:
+            return []
+        found = []
+        for reference in references_in(snapshot.config):
+            health = self._health.of(full_name(snapshot.config, reference))
+            found.append(
+                {
+                    "reference": reference,
+                    "ok": health.ok,
+                    "refused": health.refused,
+                    "note": health.in_words(),
+                }
+            )
+        return found
 
     def remove_leftovers(self, names: Sequence[str]) -> dict[str, Any]:
         """The leftovers named removed from their ``.env`` files and this process; the status.

@@ -83,6 +83,18 @@ class BackgroundTasks(unittest.IsolatedAsyncioTestCase):
         again = await self.client.post("/v1/tasks/background/th-1/cancel")
         self.assertEqual(again.status_code, 409)
 
+    async def test_a_stopped_task_can_be_continued_on_another_model(self) -> None:
+        running = await self.client.post("/v1/tasks/background/th-1/continue", json={})
+        self.assertEqual(running.status_code, 409, "it has not stopped")
+        await self.client.post("/v1/tasks/background/th-1/cancel")
+        url = "/v1/tasks/background/th-1/continue"
+        self.assertEqual((await self.client.post(url, json={"model": "flash"})).status_code, 200)
+        self.assertEqual(self.host.resumed[-1]["headers"], {"x-yuyutsava-model": "flash"})
+        listed = (await self.client.get("/v1/tasks/background")).json()["tasks"][0]
+        self.assertEqual((listed["status"], listed["waiting"]), ("running", ""))
+        missing = await self.client.post("/v1/tasks/background/nope/continue", json={})
+        self.assertEqual(missing.status_code, 404)
+
     async def test_stopping_something_unknown(self) -> None:
         response = await self.client.post("/v1/tasks/background/nope/cancel")
         self.assertEqual(response.status_code, 404)

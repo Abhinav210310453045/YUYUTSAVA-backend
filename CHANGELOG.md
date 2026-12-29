@@ -9,6 +9,17 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- **When a model doesn't answer, you are asked, not left waiting.** After one quick
+  retry the app, the terminal and Voice offer a model that works, to keep trying this
+  one, or the others you have. Your choice carries on the same turn, and your model is
+  never changed for you. See
+  [Switching models](docs/guides/models.md#switching-models).
+- **Background tasks say when they are waiting for the model**, and one that stops
+  because of it can continue from where it stopped, on the same model or another
+  (`POST /tasks/background/{id}/continue`).
+- **How each model has done lately**, in the model picker, in `/model` and at
+  `GET /models/health`.
+- **Prices for Gemini 3 and 4.**
 - **Nothing to install but YUYUTSAVA.** Long-term memory, recall of a chat's earlier
   turns, `ctx_recall` over saved results and `todo_recall` now work without Docker,
   Postgres or an embedding model. Things are found by their words, helped by synonyms
@@ -246,6 +257,14 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   ignored, not rejected) and every keyword the watchers pass the SDK.
 
 ### Fixed
+- **A background task that failed didn't say why.** The reason is read from where the
+  task server now keeps it.
+- **A background task that ended within a second or two was never reported** to the
+  chat that started it.
+- **`/model 3` picks what the list shows as 3**, also when this chat uses a model
+  nothing else does.
+- **A summary that could not be written no longer replaces the conversation** with an
+  error message.
 - **A file search could list files outside the folder it was allowed**, with `..` in its
   pattern. Such a pattern is refused.
 - **Settings showed "Remember across chats" as off** when it was on.

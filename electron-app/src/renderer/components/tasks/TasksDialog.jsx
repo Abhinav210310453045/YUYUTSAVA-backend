@@ -46,6 +46,7 @@ export default function TasksDialog({ request, onClose, onOpenChat, onRetry }) {
 
   useEffect(() => {
     if (request) setScope(request.scope)
+    else setPicked(null)
   }, [request])
 
   const threadId = request?.threadId || null
@@ -59,6 +60,12 @@ export default function TasksDialog({ request, onClose, onOpenChat, onRetry }) {
     tasks.find((t) => taskGroup(t.status) === key),
   ).find(Boolean)
   const task = tasks.find((t) => t.task_id === picked) || firstInGroup
+
+  // The task on show stays on show when it finishes or stops and changes group.
+  const shownId = task?.task_id
+  useEffect(() => {
+    if (open && shownId) setPicked(shownId)
+  }, [open, shownId])
 
   return (
     <Dialog open={open} onClose={onClose} label="Tasks">

@@ -36,7 +36,7 @@ from yuyutsava.llm.factory import model_handle
 from yuyutsava.llm.handle import ModelHandle
 from yuyutsava.llm.providers.registry import provider_for
 from yuyutsava.llm.settings import llm_settings_from_env
-from yuyutsava.llm.target import ModelTarget, access_for, target_for
+from yuyutsava.llm.target import ModelTarget, ProviderAccess, access_for, target_for
 from yuyutsava.llm.tasks import SUBAGENT_PREFIX, env_role, is_task
 from yuyutsava.llm.thinking import ThinkingLevel, known_thinking, learn_thinking
 
@@ -60,6 +60,17 @@ def reference_for(config: ModelsConfig, task: str) -> str:
     if task.startswith(SUBAGENT_PREFIX) and "subagent" in config.tasks:
         return config.tasks["subagent"]
     return config.defaults.model
+
+
+def references_in(config: ModelsConfig) -> list[str]:
+    """Every model *config* names, once each: the aliases, the default, then the tasks'."""
+    return list(dict.fromkeys([*config.models, config.defaults.model, *config.tasks.values()]))
+
+
+def full_name(config: ModelsConfig, reference: str) -> str:
+    """``<provider>/<model id>`` for *reference*, which may be an alias."""
+    entry = config.models.get(reference)
+    return f"{entry.provider}/{entry.id}" if entry is not None else reference
 
 
 @dataclass(frozen=True)
@@ -130,6 +141,28 @@ class TaskModels:
         """``models.toml`` as last loaded; ``None`` on the environment route or before it loads."""
         snapshot = self._state().snapshot
         return snapshot.config if snapshot is not None else None
+
+    def references(self) -> list[str]:
+        """Every model ``models.toml`` names, once each; none on the environment route."""
+        config = self.config
+        if config is None:
+            return []
+        return references_in(config)
+
+    def accesses(self) -> list[ProviderAccess]:
+        """How to reach each provider in ``models.toml``."""
+        snapshot = self._state().snapshot
+        if snapshot is None:
+            return []
+        return [
+            access_for(
+                snapshot.config,
+                name,
+                secrets=snapshot.secrets,
+                unavailable=snapshot.unavailable,
+            )
+            for name in snapshot.config.providers
+        ]
 
     def reload(self) -> None:
         """Read ``models.toml`` again now — for a process that changed it and keeps no watcher."""
@@ -208,24 +241,17 @@ class TaskModels:
         threading.Thread(target=self._ask_providers, name="thinking-facts", daemon=True).start()
 
     def _ask_providers(self) -> None:
-        snapshot = self._state().snapshot
-        if snapshot is None:
-            return
-        for name, connection in snapshot.config.providers.items():
-            if connection.type not in _SAY_WHAT_THEY_THINK:
+        for access in self.accesses():
+            if access.type not in _SAY_WHAT_THEY_THINK:
                 continue
-            access = access_for(
-                snapshot.config,
-                name,
-                secrets=snapshot.secrets,
-                unavailable=snapshot.unavailable,
-            )
             try:
                 found = provider_for(access).discover(access)
             except Exception:  # noqa: BLE001 — the map answers without it
-                logger.debug("could not ask %s about thinking", name, exc_info=True)
+                logger.debug("could not ask %s about thinking", access.provider, exc_info=True)
                 continue
-            learn_thinking(name, ((m.id, m.thinking) for m in found.models if m.thinking))
+            learn_thinking(
+                access.provider, ((m.id, m.thinking) for m in found.models if m.thinking)
+            )
 
     def _state(self) -> ConfigState:
         return self._source.current() if self._source is not None else ConfigState()
@@ -244,4 +270,4 @@ class TaskModels:
             self.learn_thinking()
 
 
-__all__ = ["TaskModels", "reference_for"]
+__all__ = ["TaskModels", "full_name", "reference_for", "references_in"]

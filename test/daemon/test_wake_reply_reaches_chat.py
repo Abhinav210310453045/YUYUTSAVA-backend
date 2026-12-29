@@ -22,6 +22,9 @@ from yuyutsava.daemon.channels import ChannelRouter
 from yuyutsava.daemon.orchestrator_loop import LoopServices, OrchestratorLoop
 from yuyutsava.daemon.triage_loop import OrchestratorTask
 from yuyutsava.daemon.turn_registry import TurnRegistry
+from yuyutsava.llm.failures import ModelGaveUp, Words
+from yuyutsava.llm.quirks.retrying import Waiting
+from yuyutsava.llm.trouble import Kind, Trouble
 from yuyutsava.storage.task_registry import TaskRegistry
 from yuyutsava.storage.task_store_unified import sqlite_task_store
 
@@ -102,6 +105,43 @@ class WakeReply(unittest.IsolatedAsyncioTestCase):
         frames = self._frames()
         self.assertEqual(frames[-1]["type"], "turn_end")
         self.assertEqual(frames[-1]["status"], "failed")
+
+    async def test_a_model_that_never_answers_is_said_in_the_chat(self) -> None:
+        self._run(raises=ModelGaveUp(Words("Gemini is busy", "Too many requests.")))
+        with self.assertRaises(ModelGaveUp):
+            await self.loop._run_task(_task())
+        notice = next(f for f in self._frames() if f["type"] == "notice")
+        self.assertEqual(notice["level"], "error")
+        self.assertIn("A background task finished", notice["text"])
+        self.assertIn("Tasks", notice["text"])
+
+    async def test_waiting_for_the_model_is_said_once(self) -> None:
+        listeners: list = []
+        stop = mock.Mock()
+
+        async def slow(graph, message, **_kw):
+            for thread_id in ("T-chat", "T-chat", "T-other"):
+                waiting = Waiting(
+                    model="gemini-4-hydrogen",
+                    trouble=Trouble(Kind.BUSY),
+                    delay=2.0,
+                    attempt=1,
+                    thread_id=thread_id,
+                )
+                for heard in listeners:
+                    heard(waiting)
+            yield StreamEvent(kind="final", data={"text": "ok"})
+
+        self._run()
+        loop = "yuyutsava.daemon.orchestrator_loop"
+        with (
+            mock.patch(f"{loop}.astream_agent_iter", slow),
+            mock.patch(f"{loop}.add_wait_listener", lambda heard: listeners.append(heard) or stop),
+        ):
+            await self.loop._run_task(_task())
+        stop.assert_called_once()
+        notices = [f["text"] for f in self._frames() if f["type"] == "notice"]
+        self.assertEqual(notices, ["Gemini 4 Hydrogen is busy. Still trying."])
 
     async def test_the_wake_prompt_is_kept_out_of_the_chat_history(self) -> None:
         self._run(StreamEvent(kind="final", data={"text": "ok"}))

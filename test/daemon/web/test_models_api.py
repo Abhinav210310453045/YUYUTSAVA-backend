@@ -25,7 +25,9 @@ from yuyutsava.llm.config.detect import Finding
 from yuyutsava.llm.config.store import ConfigStore
 from yuyutsava.llm.config.watch import ConfigSource
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
+from yuyutsava.llm.health import ModelHealth
 from yuyutsava.llm.selection import TaskModels
+from yuyutsava.llm.trouble import Kind, Trouble
 from yuyutsava.platform.user_presence import PresenceNotConfirmed
 from yuyutsava.storage.sessions import SqliteSessionStore
 
@@ -91,6 +93,7 @@ class _Api(unittest.IsolatedAsyncioTestCase):
         self.source.reload()
         self.sessions = SqliteSessionStore(self.dir / "sessions.db")
         self.gate = _Gate()
+        self.health = ModelHealth()
         self.service = ModelsService(
             ConfigStore(
                 self.dir / "models.toml", self.dir / "secrets.toml", presence=lambda: self.gate
@@ -105,6 +108,7 @@ class _Api(unittest.IsolatedAsyncioTestCase):
                     {"type": "groq", "auth": {"method": "api_key", "key": "env:GROQ_API_KEY"}},
                 )
             ],
+            health=self.health,
         )
         self.hub = WebHub(store=_RecordingStore())
         app = create_app(
@@ -140,6 +144,19 @@ class Reading(_Api):
         chat = next(t for t in body["tasks"] if t["name"] == "chat")
         self.assertEqual((chat["reference"], chat["follows_default"]), ("flash", True))
         self.assertEqual(len(body["revision"]), 64)
+
+    async def test_health_is_by_the_name_a_model_is_chosen_by(self) -> None:
+        async def flash() -> dict:
+            (row,) = (await self.client.get("/models/health")).json()
+            return row
+
+        nothing = {"reference": "flash", "ok": False, "refused": False, "note": ""}
+        self.assertEqual(await flash(), nothing)
+        await self.health.worked("work/gemini-3.5-flash")
+        self.assertEqual(await flash(), {**nothing, "ok": True, "note": "worked just now"})
+        await self.health.failed("work/gemini-3.5-flash", Trouble(Kind.REFUSED))
+        refused = {**nothing, "refused": True, "note": "can't be used, tried just now"}
+        self.assertEqual(await flash(), refused)
 
     async def test_the_catalog_has_every_provider_type_and_its_logins(self) -> None:
         catalog = (await self.client.get("/v1/models/catalog")).json()

@@ -110,6 +110,9 @@
 .tasks__block {
   margin-bottom: 16px;
 }
+.tasks__continue {
+  padding: 12px 0 6px;
+}
 .tasks__result {
   margin-bottom: 16px;
   padding: 14px 16px;

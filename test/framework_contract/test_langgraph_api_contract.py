@@ -26,7 +26,11 @@ SDK_CALLS = (
     ("threads", "get", ("thread_id",)),
     ("threads", "search", ("limit",)),
     ("threads", "update_state", ("thread_id", "values")),
-    ("runs", "create", ("thread_id", "assistant_id", "command", "multitask_strategy")),
+    (
+        "runs",
+        "create",
+        ("thread_id", "assistant_id", "input", "command", "headers", "multitask_strategy"),
+    ),
     ("runs", "list", ("thread_id", "limit")),
     ("runs", "get", ("thread_id", "run_id")),
     ("runs", "cancel", ("thread_id", "run_id")),
@@ -152,10 +156,16 @@ class TheCheckFails(unittest.TestCase):
         )
 
     def test_a_renamed_sdk_keyword_is_named(self) -> None:
-        def method(
-            self, *, thread_id, run_id, assistant_id, command, multitask_strategy, limit, values
-        ):
+        def method(self, **_):
             pass
+
+        method.__signature__ = inspect.Signature(
+            [inspect.Parameter("self", inspect.Parameter.POSITIONAL_OR_KEYWORD)]
+            + [
+                inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY)
+                for name in sorted({k for _, _, keywords in SDK_CALLS for k in keywords})
+            ]
+        )
 
         def renamed_get(self, thread, run_id):
             pass

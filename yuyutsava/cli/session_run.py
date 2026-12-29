@@ -16,13 +16,16 @@ uses (R-BUG-06).
 
 from __future__ import annotations
 
+import contextlib
 import sys
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 from langchain_core.messages import BaseMessage
 from langgraph.graph.state import CompiledStateGraph
 
 from yuyutsava.ansi import CHROME, ERR, RESET, WARN
+from yuyutsava.cli.model_prompt import ModelPrompt
 from yuyutsava.cli.render import startup
 from yuyutsava.cli.render.notices import notice_mark
 from yuyutsava.cli.render.terminal_stream import astream_agent
@@ -34,6 +37,8 @@ from yuyutsava.conversation.sessions import (
     resolve_session,
 )
 from yuyutsava.core.streaming import StreamEvent
+from yuyutsava.llm.desk import model_desk
+from yuyutsava.llm.quirks.retrying import add_wait_listener
 from yuyutsava.storage.interrupts import InterruptsStore
 from yuyutsava.storage.interrupts_unified import sqlite_interrupts_store
 from yuyutsava.storage.models import Session
@@ -63,6 +68,29 @@ def _print_notice(ev: StreamEvent) -> None:
     level = ev.data.get("level", "info")
     colour = {"error": ERR, "warning": WARN}.get(level, CHROME)
     print(f"  {colour}{notice_mark(level)} {ev.data.get('text', '')}{RESET}", file=sys.stderr)
+
+
+@contextlib.asynccontextmanager
+async def _asks_about_the_model(thread_id: str) -> AsyncIterator[None]:
+    """If the model doesn't answer, ask whoever is at the terminal what to do.
+
+    Nobody is behind a pipe, so there it is waited for, with a line for each wait.
+    """
+    if not sys.stdin.isatty():
+        stop = add_wait_listener(
+            lambda waiting: print(f"  {CHROME}{waiting.line()}{RESET}", file=sys.stderr)
+        )
+        try:
+            yield
+        finally:
+            stop()
+        return
+    prompt = ModelPrompt(thread_id)
+    try:
+        with model_desk().attended(thread_id, prompt.show):
+            yield
+    finally:
+        await prompt.close()
 
 
 def _print_start_banner(session: Session, *, resuming: bool) -> None:
@@ -180,9 +208,10 @@ async def run_session(
         # No turn starts from a history the model will not continue from — the
         # same guarantee every other front gets from ConversationService.
         await repair_before_turn(agent, session.thread_id, _print_notice)
-        final, _ = await _drive(task, None)
-        if not final:
-            final, _ = await recover_empty_turn(agent, session.thread_id, _print_notice, _drive)
+        async with _asks_about_the_model(session.thread_id):
+            final, _ = await _drive(task, None)
+            if not final:
+                final, _ = await recover_empty_turn(agent, session.thread_id, _print_notice, _drive)
         completed = True
         return final
     finally:

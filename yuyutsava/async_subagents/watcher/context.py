@@ -2,13 +2,14 @@
 
 The units below never call each other. That works because the things they would
 call each other for are here — the client, the mirror, the event sink, the
-completion sink, and the four per-task sets that must be shared or an
+completion sink, and the per-task records that must be shared or an
 "exactly once" stops being once:
 
 * ``known_threads`` — a thread is ingested once, not on every discovery pass;
 * ``handled_interrupts`` — an interrupt is asked once, not again while a slow
   resume is still in flight;
 * ``progress_seen`` — only steps newer than the last cycle are reported;
+* ``waits`` — a wait for a model is reported once per reason, not on every try;
 * ``healed_threads`` — a wedged thread is patched once, not on every poll.
 
 Routing between the units — what a poll verdict means — is the watcher's job,
@@ -24,6 +25,7 @@ from typing import Any
 
 from yuyutsava.async_subagents.launch_index import LaunchIndex
 from yuyutsava.async_subagents.mirror import AsyncTaskMirror, MirroredTask
+from yuyutsava.llm.quirks.retrying import Waiting
 from yuyutsava.ports.channels import AskPrompt, ChannelEvent
 
 logger = logging.getLogger("yuyutsava.async_subagents.watcher")
@@ -55,6 +57,8 @@ class WatcherContext:
     known_threads: set[str] = field(default_factory=set)
     handled_interrupts: dict[str, set[str]] = field(default_factory=dict)
     progress_seen: dict[str, int] = field(default_factory=dict)
+    #: Why each task's model is being waited for, until the poller reports it.
+    waits: dict[str, str] = field(default_factory=dict)
     healed_threads: set[str] = field(default_factory=set)
     #: Polls spent waiting for a new thread's launch record, by thread id.
     link_attempts: dict[str, int] = field(default_factory=dict)
@@ -82,6 +86,11 @@ class WatcherContext:
             await self.completion_sink(cur, ok, summary)
         except Exception:
             logger.exception("completion_sink failed for %s", task.task_id)
+
+    def note_wait(self, waiting: Waiting) -> None:
+        """A model call is waiting to be tried again. Heard only from this process."""
+        if self.mirror.get(waiting.thread_id) is not None:
+            self.waits[waiting.thread_id] = waiting.why()
 
     def forget(self, task_id: str) -> None:
         """Drop the per-task bookkeeping for a task that has finished."""

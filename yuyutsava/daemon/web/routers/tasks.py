@@ -24,6 +24,7 @@ from yuyutsava.daemon.web.schemas.proposal import OkOut
 from yuyutsava.daemon.web.schemas.task import (
     BackgroundTaskOut,
     BackgroundTasksOut,
+    ContinueTaskIn,
     TaskEventsOut,
     TaskListOut,
     TaskLogMessage,
@@ -104,6 +105,26 @@ async def cancel_background_task(task_id: str, watcher=Depends(get_async_watcher
         raise NotFoundError(f"no background task {task_id!r}")
     if outcome == "finished":
         raise ConflictError("task already finished")
+    return OkOut(ok=True)
+
+
+@router.post(
+    "/tasks/background/{task_id}/continue",
+    response_model=OkOut,
+    summary="Run a background task that stopped, from where it stopped",
+)
+async def continue_background_task(
+    task_id: str, body: ContinueTaskIn, watcher=Depends(get_async_watcher)
+) -> OkOut:
+    if watcher is None:
+        raise ServiceUnavailableError("background subagents are not enabled")
+    outcome = await watcher.continue_task(task_id, body.model)
+    if outcome == "unknown":
+        raise NotFoundError(f"no background task {task_id!r}")
+    if outcome == "running":
+        raise ConflictError("task is already running")
+    if outcome == "failed":
+        raise ConflictError("task could not be continued")
     return OkOut(ok=True)
 
 

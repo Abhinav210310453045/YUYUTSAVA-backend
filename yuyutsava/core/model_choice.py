@@ -15,6 +15,7 @@ sits below storage.
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import Any
 
 from yuyutsava.llm.switch import THINKING_HEADER
@@ -67,6 +68,23 @@ class ModelChooser:
         choice = await self._choice(thread_id)
         return level_named(choice.thinking) or target.thinking
 
+    async def remember(self, thread_id: str, task: str, reference: str) -> None:
+        """Keep *reference* as the conversation's own choice for *task*."""
+        if self._sessions is None:
+            return
+        try:
+            choice = (await self._sessions.get(thread_id)).models
+            if task.startswith(SUBAGENT_PREFIX):
+                own = {**dict(choice.subagents), task.removeprefix(SUBAGENT_PREFIX): reference}
+                choice = replace(choice, subagents=tuple(sorted(own.items())))
+            else:
+                choice = replace(choice, model=reference)
+            await self._sessions.set_model_choice(thread_id, choice)
+        except SessionNotFound:
+            return
+        except Exception:  # noqa: BLE001 — the answer has arrived; only the next turn asks again
+            logger.exception("could not keep conversation %s's model choice", thread_id)
+
     async def _chosen(self, thread_id: str, task: str) -> str:
         """The reference the session chose for *task*, or ``""`` to follow the task."""
         choice = await self._choice(thread_id)
@@ -103,6 +121,9 @@ class BackgroundChooser:
 
     async def thinking(self, thread_id: str, task: str, target: Any) -> ThinkingLevel:
         return level_named(run_setting(THINKING_HEADER)) or target.thinking
+
+    async def remember(self, thread_id: str, task: str, reference: str) -> None:
+        """Nothing to keep: one task is one turn, and the host's model serves them all."""
 
 
 __all__ = ["BackgroundChooser", "ModelChooser"]

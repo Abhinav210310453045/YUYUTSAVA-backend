@@ -37,6 +37,7 @@ from yuyutsava.conversation.repair import (
     stop_reason_of,
 )
 from yuyutsava.core.streaming import StreamEvent
+from yuyutsava.llm.failures import ModelGaveUp
 
 logger = logging.getLogger("yuyutsava.conversation.recovery")
 
@@ -94,6 +95,8 @@ NOTICE_ACTIONS = (RETRY, NEW_CHAT)
 
 #: The ``code`` of the notice that ends an unanswerable turn.
 EMPTY_TURN = "empty_turn"
+#: The ``code`` of the notice for a turn the user stopped because its model didn't answer.
+MODEL_STOPPED = "model_stopped"
 
 
 def repair_summary(found: Any, *, close_turn: bool = True) -> str:
@@ -312,6 +315,8 @@ async def recover_empty_turn(
         try:
             final, taken = await drive(retry_input, None)
             steps += taken
+        except ModelGaveUp:
+            raise  # the user said stop
         except Exception:  # noqa: BLE001 — a failed rung falls through to the next, then to the notice
             logger.exception("empty-turn retry (%s) failed on thread=%s", rung, thread_id)
             final = ""
@@ -436,6 +441,13 @@ async def retry_last_turn(
         return final, steps
     final, extra = await recover_empty_turn(agent, thread_id, on_event, drive)
     return final, steps + extra
+
+
+async def stopped_waiting(on_event: EventSink, gave_up: ModelGaveUp) -> str:
+    """The user stopped a turn whose model didn't answer: say where that leaves them."""
+    text = f"Stopped. {gave_up.words.title}. Your message is still in this conversation."
+    await notice(on_event, "info", text, code=MODEL_STOPPED, actions=(RETRY, NEW_CHAT))
+    return ""
 
 
 async def notice(

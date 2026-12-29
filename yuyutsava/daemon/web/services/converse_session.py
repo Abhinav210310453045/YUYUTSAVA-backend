@@ -25,6 +25,7 @@ from fastapi import WebSocket
 from starlette.websockets import WebSocketDisconnect
 
 from yuyutsava.aio.tasks import cancel_and_reap, reap
+from yuyutsava.llm.desk import Answer, Do, State, model_desk
 from yuyutsava.ports.channels import AskPrompt, DecisionConflictError
 from yuyutsava.voice.sentence import SentenceChunker
 
@@ -215,6 +216,14 @@ class TurnPlumbing:
     meter_frames: Callable[[Any], Any]
 
 
+@dataclass(frozen=True)
+class _Line:
+    """Something to say. An aside is not part of the reply, so it isn't kept with it."""
+
+    text: str
+    aside: bool = False
+
+
 class SpokenReply:
     """One turn whose prose is streamed back as audio while it is written.
 
@@ -240,7 +249,9 @@ class SpokenReply:
         self._plumbing = plumbing
         self._persist = persist
         self._chunker = SentenceChunker()
-        self._queue: asyncio.Queue[str | None] = asyncio.Queue()
+        self._queue: asyncio.Queue[_Line | None] = asyncio.Queue()
+        #: The model's trouble that was said aloud last.
+        self._told = ("", "")
         self._cancel = asyncio.Event()
         # Buffered so a clean turn persists as one replayable row; a barge-in
         # leaves a partial clip, which is dropped.
@@ -267,18 +278,18 @@ class SpokenReply:
     async def _tts_worker(self) -> None:
         spoke = False
         while True:
-            sentence = await self._queue.get()
+            line = await self._queue.get()
             try:
-                if sentence is None:
+                if line is None:
                     break
                 if self._cancel.is_set():
                     continue
-                pcm, rate = await self._voice.synthesize(sentence)
+                pcm, rate = await self._voice.synthesize(line.text)
                 if not pcm:
                     logger.warning(
                         "voice[%s]: TTS produced no audio for %r — check PIPER_MODEL / `say`",
                         self._plumbing.origin,
-                        sentence[:80],
+                        line.text[:80],
                     )
                 if pcm and not self._cancel.is_set():
                     if not spoke:
@@ -288,8 +299,9 @@ class SpokenReply:
                         self._state.speaking_since = time.monotonic()
                         self._voice.set_speaking(True)
                     await self._send_audio(pcm, rate)
-                    self._pcm_parts.append(pcm)
-                    self._rate = rate
+                    if not line.aside:
+                        self._pcm_parts.append(pcm)
+                        self._rate = rate
             finally:
                 self._queue.task_done()
         if spoke:
@@ -302,12 +314,39 @@ class SpokenReply:
         await sink(ev)
         if ev.kind == "token":
             for sentence in self._chunker.feed(ev.data.get("text", "")):
-                await self._queue.put(sentence)
+                self._queue.put_nowait(_Line(sentence))
         elif ev.kind == "final":
             self._final_text = ev.data.get("text", "") or self._final_text
             rest = self._chunker.flush()
             if rest:
-                await self._queue.put(rest)
+                self._queue.put_nowait(_Line(rest))
+        elif ev.kind == "restart" and not ev.data.get("ns"):
+            self._start_over()
+        elif ev.kind == "model_trouble":
+            self._say_the_trouble(ev.data)
+
+    def _start_over(self) -> None:
+        """The reply broke off and is being written again: drop what wasn't said yet."""
+        self._chunker = SentenceChunker()
+        while not self._queue.empty():
+            self._queue.get_nowait()
+            self._queue.task_done()
+        if self._pcm_parts:
+            self._pcm_parts.clear()
+            self._queue.put_nowait(_Line("Sorry, let me start that again.", aside=True))
+
+    def _say_the_trouble(self, case: dict[str, Any]) -> None:
+        """One sentence, once for each thing that goes wrong. The screen has the rest."""
+        trouble = (case["case"], case["title"])
+        if case["state"] != State.ASKING or trouble == self._told:
+            return
+        self._told = trouble
+        choose = (
+            "I'll keep trying, or you can choose another model on the screen."
+            if case["can_wait"]
+            else "You can choose another model on the screen."
+        )
+        self._queue.put_nowait(_Line(f"{case['title']}. {choose}", aside=True))
 
     async def run(self) -> None:
         """Body for a spoken turn — the shape ``TurnRegistry`` expects."""
@@ -685,6 +724,7 @@ class ConverseFrames:
         handlers: dict[str, Callable[[dict[str, Any]], Awaitable[None]]] = {
             "ping": self._on_ping,
             "ask_response": self._on_ask_response,
+            "model_choice": self._on_model_choice,
             "interrupt": self._on_interrupt,
             "user_text": self._on_user_text,
             "retry": self._on_retry,
@@ -766,6 +806,20 @@ class ConverseFrames:
                 # Someone answered it elsewhere first — that's the design, not
                 # an error. Tell this socket so it clears.
                 await self._d.send({"type": "ask_resolved", "ask_id": ask_id})
+
+    async def _on_model_choice(self, msg: dict[str, Any]) -> None:
+        """What the user picked on the prompt about a model that didn't answer.
+
+        Too late is not an error: the model answered first, and the prompt is going.
+        """
+        try:
+            answer = Answer(Do(msg.get("do")), str(msg.get("model") or ""))
+        except ValueError:
+            await self._d.send(
+                {"type": "error", "message": f"unknown model choice {msg.get('do')!r}"}
+            )
+            return
+        model_desk().answer(self._d.thread_id, str(msg.get("case") or ""), answer)
 
     async def _on_audio(self, msg: dict[str, Any]) -> None:
         b64 = msg.get("pcm")

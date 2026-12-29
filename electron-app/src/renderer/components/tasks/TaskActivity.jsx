@@ -6,8 +6,15 @@ import Working from '../chat/Working'
 import { useTaskTranscript } from './useTaskTranscript'
 
 // What a background task has said and done, as it happens: its result once it has
-// one, then its own words and its tools in the order they came.
-export default function TaskActivity({ taskId, live, summary = '', showAnswer = true }) {
+// one, then its own words and its tools in the order they came. `stalled`: its model
+// isn't answering, which is said above this.
+export default function TaskActivity({
+  taskId,
+  live,
+  stalled = false,
+  summary = '',
+  showAnswer = true,
+}) {
   const transcript = useTaskTranscript(taskId, live)
   if (!transcript) return <p className="tasks__empty">Loading its steps</p>
   const { steps, answer } = transcript
@@ -28,8 +35,8 @@ export default function TaskActivity({ taskId, live, summary = '', showAnswer = 
           </div>
         )
       })}
-      {live && <Working />}
-      {!live && !result && steps.length === 0 && (
+      {live && !stalled && <Working />}
+      {!live && !stalled && !result && steps.length === 0 && (
         <p className="tasks__empty">Its steps are no longer available.</p>
       )}
     </div>

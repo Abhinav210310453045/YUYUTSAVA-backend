@@ -42,7 +42,8 @@ function TurnText({ message: m, playing, paused, onReplay, onTogglePause }) {
 export default function AgentTurn({
   turn,
   live,
-  waiting = false,
+  // What the turn is waiting on, in words, when it is not the agent's work.
+  waiting = '',
   onOpenTasks,
   userText,
   sessionId,
@@ -83,7 +84,7 @@ export default function AgentTurn({
           />
         )
       })}
-      {live && waiting && <Working label="Waiting for your answer" />}
+      {live && waiting && <Working label={waiting} />}
       {live && !waiting && isBetweenSteps(turn) && <Working />}
       {!live && turn.reply && (
         <div className="turn__actions" data-rated={!!feedback}>

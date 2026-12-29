@@ -14,6 +14,7 @@ from yuyutsava.cli.render.ansi_wrap import strip_ansi
 from yuyutsava.llm.config.store import ConfigStore
 from yuyutsava.llm.config.watch import ConfigSource
 from yuyutsava.llm.selection import TaskModels
+from yuyutsava.llm.trouble import Kind, Trouble
 from yuyutsava.storage.models import ALL_SUBAGENTS, ModelChoice
 from yuyutsava.storage.sessions import SqliteSessionStore
 
@@ -68,6 +69,20 @@ class Listing(_Chat):
         self.assertIn("● 1. flash  work · gemini-3.5-flash · default", shown)
         self.assertIn("○ 2. lite  work · gemini-3.5-flash-lite", shown)
         self.assertIn("this chat follows models.toml", shown)
+
+    async def test_says_how_each_has_done_lately(self) -> None:
+        await self.command.health.worked("work/gemini-3.5-flash")
+        await self.command.health.failed("work/gemini-3.5-flash-lite", Trouble(Kind.BUSY))
+        shown = await self.model()
+        self.assertIn("flash  work · gemini-3.5-flash · default · worked just now", shown)
+        self.assertIn("lite  work · gemini-3.5-flash-lite · didn't answer just now", shown)
+
+    async def test_a_number_means_what_the_listing_shows(self) -> None:
+        """A model only this chat uses is listed too, and has its own number."""
+        await self.model("work/gemini-3.1-pro")
+        self.assertIn("● 3. work/gemini-3.1-pro", await self.model())
+        await self.model("3")
+        self.assertEqual((await self.choice()).model, "work/gemini-3.1-pro")
 
 
 class Switching(_Chat):

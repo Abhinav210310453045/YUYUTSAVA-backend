@@ -461,7 +461,10 @@ class PolicyPublishing(unittest.TestCase):
         self.assertLessEqual(self.seen[-1].used_tokens, estimated * 2 + 1)
 
     def test_an_unpriced_model_says_so_instead_of_showing_a_confident_zero(self):
-        run(self.policy.after_model(self._turn(usage=Usage(input_tokens=100))))
+        policy = ContextMeterPolicy(
+            settings=self.settings, role="cli", model_name="a-model-nobody-priced"
+        )
+        run(policy.after_model(self._turn(usage=Usage(input_tokens=100))))
         self.assertFalse(self.seen[-1].priced)
         self.assertEqual(self.seen[-1].est_cost_usd, 0.0)
 

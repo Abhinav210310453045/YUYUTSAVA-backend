@@ -37,6 +37,7 @@ class FakeThreads:
             "values": {"messages": [] if self._h.run_is_live() else list(self._h.messages)},
             "interrupts": state["interrupts"],
             "metadata": {},
+            **({"error": self._h.thread_error} if self._h.thread_error else {}),
         }
 
     async def get_state(self, thread_id: str) -> dict:
@@ -109,6 +110,8 @@ class FakeHost:
         self.assistant_id = "file-organizer"
         self.run_error: Any = None
         self.full_run_error: Any = None
+        #: How the last run ended, where the host keeps it now: on the thread.
+        self.thread_error: Any = None
         self.thread_status = ""
         self.messages: list[dict] = [{"role": "assistant", "content": "done the thing"}]
         self.interrupts: dict[str, list[dict]] = {}

@@ -37,10 +37,12 @@ from langgraph.types import Command
 
 from yuyutsava.artifacts.events import ARTIFACT_EVENT
 from yuyutsava.core.tool_result import guard_tool_result, is_tool_error, tool_preview
+from yuyutsava.llm.desk import model_desk
 from yuyutsava.llm.quirks.history_portable import THINKING_REFUSED
 from yuyutsava.llm.tracing import get_callback, trace_metadata
 from yuyutsava.ports.agent import Agent
 from yuyutsava.ports.tool_events import ToolEventRegistry
+from yuyutsava.run_context import agent_position
 from yuyutsava.text import (
     flatten_content,
     sanitize_message_metadata,
@@ -91,6 +93,10 @@ class StreamEvent:
       - ``thinking_done`` data={"text": str, "tokens": int, "exact": bool,
                         "seconds": float}, one per model call that thought. All of
                         it, so a viewer who missed the deltas still has it.
+      - ``restart``     data={}, before a reply that replaces one that broke off partway:
+                        what that one said so far is to be cleared.
+      - ``model_trouble`` data=``llm.desk.Case.wire()``, each time the prompt about a
+                        failed model changes. Sent by the call itself, not the graph.
       - ``tool_call``   data={"name": str, "args": dict, "id": str}
       - ``tool_result`` data={"name": str, "preview": str, "id": str, "error": bool}
       - ``image``       data={"visual_id","url","kind","title","mime"}
@@ -320,6 +326,11 @@ async def _first_input(
             "resume requested for thread %s but no checkpoint state found; starting a fresh run",
             cfg["configurable"]["thread_id"],
         )
+    return turn_input(task)
+
+
+def turn_input(task: str | BaseMessage | None) -> Any:
+    """What a graph is given for a new message, or ``None`` to go on from the checkpoint."""
     if task is None:
         return None
     if isinstance(task, BaseMessage):
@@ -354,9 +365,7 @@ def _position(meta: Any) -> dict[str, str]:
     ns = ""
     if isinstance(meta, dict):
         node = str(meta.get("langgraph_node") or "")
-        raw_ns = str(meta.get("langgraph_checkpoint_ns") or "")
-        if "|" in raw_ns:
-            ns = raw_ns.rsplit("|", 1)[0]
+        ns = agent_position(str(meta.get("langgraph_checkpoint_ns") or ""))
     return {"node": node, "ns": ns}
 
 
@@ -374,6 +383,33 @@ def _thinking_event(chunk: Any, meta: Any) -> StreamEvent | None:
         return None
     text = thinking_text(chunk.content, chunk.additional_kwargs)
     return StreamEvent("thinking", {"text": text, **_position(meta)}) if text else None
+
+
+class Restarts:
+    """Spots a reply being written again after it broke off, before its first words."""
+
+    def __init__(self, thread_id: str) -> None:
+        self._thread_id = thread_id
+        #: The reply each agent of the run is writing, by its place in the run.
+        self._writing: dict[str, str | None] = {}
+
+    def heard(self, chunk: Any, meta: Any) -> StreamEvent | None:
+        """The ``restart`` this chunk calls for, if it does.
+
+        The last words of the broken reply can still arrive after it broke, under its
+        own id, so it is the next id that starts over.
+        """
+        if not _is_the_agent(chunk, meta):
+            return None
+        at = _position(meta)
+        before = self._writing.get(at["ns"])
+        self._writing[at["ns"]] = chunk.id
+        if before == chunk.id:
+            return None
+        seat = model_desk().seat(self._thread_id)
+        if seat is None or not seat.starts_over(at["ns"]):
+            return None
+        return StreamEvent("restart", at)
 
 
 class _Thoughts:
@@ -541,8 +577,9 @@ async def astream_agent_iter(
 
     Yields events; the final yielded event is always ``StreamEvent("final", {"text": ...})``.
     """
+    thread_id = thread_id or str(uuid.uuid4())
     cfg = run_config(
-        thread_id=thread_id or str(uuid.uuid4()),
+        thread_id=thread_id,
         recursion_limit=recursion_limit,
         agent_path=agent_path,
         modality=modality,
@@ -554,6 +591,7 @@ async def astream_agent_iter(
     final_messages: list[Any] = []
     steps_last_pass = 0
     thoughts = _Thoughts()
+    restarts = Restarts(thread_id)
     async for kind, item in drive_graph(
         agent,
         first_input,
@@ -563,7 +601,11 @@ async def astream_agent_iter(
     ):
         if kind == "chunk":
             thoughts.heard(*item)
-            for event in (_thinking_event(*item), _token_event(*item)):
+            for event in (
+                restarts.heard(*item),
+                _thinking_event(*item),
+                _token_event(*item),
+            ):
                 if event is not None:
                     yield event
         elif kind == "message":

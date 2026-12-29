@@ -2,6 +2,7 @@
 
 GET    /models                          — status, and the revision to change it from
 GET    /models/catalog                  — how each provider type is set up
+GET    /models/health                   — how each model has done lately
 GET    /models/detected                 — what this machine already has
 POST   /models/check                    — log in to a provider before saving it (free)
 GET    /models/providers/{name}/models  — what a saved provider lists now (free)
@@ -45,6 +46,7 @@ from yuyutsava.daemon.web.schemas.models import (
     DefaultThinkingIn,
     DiscoveryOut,
     FindingOut,
+    ModelHealthOut,
     ModelsStatusOut,
     NewAliasIn,
     ProviderFormOut,
@@ -112,6 +114,11 @@ async def models_status(service: ModelsService = Depends(get_models_service)) ->
 @router.get("/catalog", response_model=list[ProviderFormOut], summary="How each provider is set up")
 async def models_catalog(service: ModelsService = Depends(get_models_service)) -> list[Any]:
     return service.catalog()
+
+
+@router.get("/health", response_model=list[ModelHealthOut], summary="How each has done lately")
+async def models_health(service: ModelsService = Depends(get_models_service)) -> list[Any]:
+    return await asyncio.to_thread(service.health)
 
 
 @router.get("/detected", response_model=list[FindingOut], summary="What this machine already has")

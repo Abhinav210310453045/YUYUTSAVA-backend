@@ -226,6 +226,8 @@ class _StubRenderer:
 class _RaisingConvo:
     """A conversation whose turn fails however the test asks it to."""
 
+    thread_id = "t"
+
     def __init__(self, exc: BaseException | None) -> None:
         self._exc = exc
 

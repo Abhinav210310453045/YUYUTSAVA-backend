@@ -140,7 +140,7 @@ def compact_error(raw: str | None) -> str:
 
 
 def run_error_text(run: Any) -> str:
-    """Extract an error string from a run object across SDK shapes.
+    """Extract an error string from a run or thread object across SDK shapes.
 
     langgraph-api serializes a run failure as
     ``{"error": <ExceptionType>, "message": <detail>}`` and masks the message to

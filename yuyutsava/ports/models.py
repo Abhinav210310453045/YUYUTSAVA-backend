@@ -41,6 +41,14 @@ class TaskModelSource(Protocol):
         """*target*'s model for the running event loop (a ``ModelHandle``)."""
         ...
 
+    def references(self) -> list[str]:
+        """Every model ``models.toml`` names, once each; none on the environment route."""
+        ...
+
+    def accesses(self) -> list[Any]:
+        """How to reach each provider in ``models.toml`` (``ProviderAccess``)."""
+        ...
+
     @property
     def generation(self) -> int:
         """Which load of ``models.toml`` is in use; ``0`` on the environment route."""

@@ -404,12 +404,18 @@ button.ui-row:hover {
   color: var(--text-3);
   cursor: default;
 }
+.ui-opt:has(small) {
+  padding-block: 6px;
+}
 .ui-opt small {
   display: block;
   margin-top: 1px;
   color: var(--text-3);
   font-size: 0.86em;
   font-weight: 450;
+}
+.ui-opt small::first-letter {
+  text-transform: uppercase;
 }
 .ui-opt em {
   margin-left: auto;

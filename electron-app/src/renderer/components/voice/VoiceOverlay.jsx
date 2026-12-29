@@ -5,6 +5,7 @@ import { useRuntimeSettings } from '../../hooks/useRuntimeSettings'
 import { audioPlayer } from '../../audio'
 import ArtifactModal from '../artifacts/ArtifactModal'
 import { subscribeAskShowing, isAskShowing } from '../asks/overlayState'
+import ModelTroubleCard from '../asks/ModelTroubleCard'
 import { Tile } from '../ui'
 import './voice.css'
 
@@ -133,9 +134,17 @@ function OverlayMic({ listening, speaking, busy }) {
 }
 
 export default function VoiceOverlay() {
-  const { messages, listening, speaking, busy, startVoice, stopVoice, interrupt } = useConverse({
-    origin: 'voice',
-  })
+  const {
+    messages,
+    listening,
+    speaking,
+    busy,
+    trouble,
+    answerTrouble,
+    startVoice,
+    stopVoice,
+    interrupt,
+  } = useConverse({ origin: 'voice' })
   // Own subscription — this renderer has none of the main window's plumbing.
   const { voice } = useRuntimeSettings()
   const [phase, setPhase] = useState('in') // 'in' | 'out'
@@ -223,7 +232,7 @@ export default function VoiceOverlay() {
   // Any conversational activity keeps the overlay alive.
   useEffect(() => {
     if (!closingRef.current) resetIdle()
-  }, [messages, speaking, listening, resetIdle])
+  }, [messages, speaking, listening, trouble, resetIdle])
 
   // A spoken stop phrase closes the overlay.
   useEffect(() => {
@@ -255,13 +264,19 @@ export default function VoiceOverlay() {
       style={{
         height: '100vh',
         display: 'flex',
-        alignItems: 'flex-end',
-        justifyContent: 'center',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
         padding: 12,
         boxSizing: 'border-box',
         background: 'transparent',
       }}
     >
+      {trouble && (
+        <div className="voice-pill__trouble">
+          <ModelTroubleCard trouble={trouble} onAnswer={answerTrouble} />
+        </div>
+      )}
       <div
         className="voice-pill"
         style={{
