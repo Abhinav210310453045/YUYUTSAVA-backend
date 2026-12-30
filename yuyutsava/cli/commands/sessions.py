@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from yuyutsava.ansi import BOLD, CYAN, DIM, GREEN, RED, RESET, YELLOW
+from yuyutsava.config.installation import installation
 from yuyutsava.core.app_context import open_app_context
 from yuyutsava.core.purge import purge_session
 from yuyutsava.storage.sessions import (
@@ -68,7 +69,7 @@ async def print_sessions_table(workspace_filter: Path | None = None) -> int:
     """
     rows = await session_store_for().list(workspace=workspace_filter, limit=100)
     if not rows:
-        print("(no sessions yet — start one with `uv run yuyutsava <task>`)")
+        print(f"(no sessions yet — start one with `{installation().run_command} <task>`)")
         return 0
 
     reset = _ansi(f"{RESET}")
@@ -88,7 +89,7 @@ async def print_sessions_table(workspace_filter: Path | None = None) -> int:
         status_str = f"{status_colour}{s.status}{reset}"
         ws_quoted = shlex.quote(str(s.workspace))
         resume_cmd = (
-            f"uv run yuyutsava --verbose --workspace {ws_quoted} "
+            f"{installation().run_command} --verbose --workspace {ws_quoted} "
             f'--resume {s.id} "<your next message>"'
         )
 

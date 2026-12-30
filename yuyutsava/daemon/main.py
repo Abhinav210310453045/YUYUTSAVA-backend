@@ -29,19 +29,15 @@ from pathlib import Path
 
 import uvicorn
 
-try:
-    from dotenv import load_dotenv
-except ImportError:  # pragma: no cover
-    load_dotenv = None  # type: ignore[assignment]
-
 from yuyutsava import platform as yplatform
 from yuyutsava.aio import run as aio_run
 from yuyutsava.aio.tasks import cancel_and_reap
 from yuyutsava.async_subagents.host_lock import release_host_lock
 from yuyutsava.config.dependencies import check_install
 from yuyutsava.config.env import env_flag
+from yuyutsava.config.installation import installation
 from yuyutsava.config.logs import quiet_grpc_fork_logs, silence_plumbing_loggers
-from yuyutsava.config.settings_file import apply_settings, shell_keys
+from yuyutsava.config.settings_file import load_settings
 from yuyutsava.daemon.bootstrap import DaemonOptions, DaemonSubsystems, build_daemon
 from yuyutsava.daemon.lifecycle import install_reload_handler, install_signal_handlers
 from yuyutsava.daemon.options import build_parser
@@ -56,7 +52,7 @@ from yuyutsava.daemon.singleton import (
 )
 from yuyutsava.daemon.wake_bridge import run_wake_bridge
 from yuyutsava.mcp.config import MCPConfig
-from yuyutsava.storage.paths import ensure_state_dirs, state_dir
+from yuyutsava.storage.paths import ensure_state_dirs
 
 # After the imports and before any model is built — see the function, which
 # explains why that window is the whole requirement.
@@ -168,7 +164,11 @@ async def _open_electron_when_ready(
         except OSError as exc:
             logger.warning("Could not launch Electron app (%s); visit %s manually", exc, url)
     else:
-        logger.warning("Electron app not found at %s; visit %s manually", electron_app_dir, url)
+        logger.warning(
+            "The desktop app is not part of this install. The service itself is running at %s; "
+            "chat from a terminal with `yuyutsava`, stop it with `yuyutsava daemon --stop`.",
+            url,
+        )
 
 
 def _shutdown_ui(holder: dict[str, subprocess.Popen]) -> None:
@@ -274,34 +274,11 @@ def _log_install_check() -> None:
     logger.info("  deps      : %s", ", ".join(f"{n} {v}" for n, v in report.versions.items()))
     if report.drifted:
         logger.warning(
-            "this install does not match the project's locked dependencies: %s. "
-            "Reinstall with `python scripts/install.py` (README → Installing), "
-            "or run the daemon with `uv run yuyutsava daemon` from the checkout.",
+            "this install does not have the library versions YUYUTSAVA was tested with: %s. "
+            "Install it again: %s",
             "; ".join(report.out_of_range + report.off_lock),
+            installation().repair_command(),
         )
-
-
-def _load_env() -> None:
-    """Load the project ``.env``, then the app-managed one, then ``settings.toml``.
-
-    The snapshot comes first: ``~/.yuyutsava/.env`` is loaded with
-    ``override=True``, so without it a value from that file would beat both the
-    shell and ``settings.toml``. The order kept is
-    *shell > settings.toml > .env > the default*.
-    """
-    shell = shell_keys()
-    if not load_dotenv:
-        apply_settings(protect=shell)
-        return
-    load_dotenv()  # project-dir .env (developer defaults)
-    # ~/.yuyutsava/.env is the app-managed config the Settings UI writes;
-    # it is authoritative, so load it last with override=True. This is what
-    # lets a self-reexec reload (which inherits the previous process's stale
-    # environment) pick up freshly-changed values.
-    home_env = state_dir() / ".env"
-    if home_env.is_file():
-        load_dotenv(home_env, override=True)
-    apply_settings(protect=shell)
 
 
 def _acquire_singleton() -> int | None:
@@ -487,7 +464,7 @@ async def _teardown(
 
 
 async def _async_main(argv: list[str] | None = None) -> int:
-    _load_env()
+    load_settings()
     args = build_parser().parse_args(argv)
     _setup_logging(args.verbose, debug_plumbing=args.debug_plumbing)
 

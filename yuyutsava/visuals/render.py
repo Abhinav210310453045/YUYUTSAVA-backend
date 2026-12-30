@@ -9,6 +9,8 @@ from __future__ import annotations
 from importlib import import_module
 from typing import Any, Callable
 
+from yuyutsava.config.installation import installation
+
 from .types import RenderResult, VisualError
 
 #: Each renderable kind, and the module and function that draw it. Named rather
@@ -48,6 +50,7 @@ def render(kind: str, spec: dict[str, Any]) -> RenderResult:
         fn = _load(kind)
     except ImportError as exc:
         raise VisualError(
-            f"visual rendering needs the 'visuals' extra (uv pip install -e '.[visuals]'): {exc}"
+            "charts, tables and images of code need one more part of YUYUTSAVA. "
+            f"Add it with: {installation().add_command('visuals')} ({exc})"
         ) from exc
     return fn(spec)

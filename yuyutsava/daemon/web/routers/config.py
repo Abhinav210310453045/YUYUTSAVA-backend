@@ -42,6 +42,8 @@ async def get_schema() -> ConfigSchemaOut:
         groups=[
             ConfigGroupDTO(
                 name=g.name,
+                title=g.title,
+                about=g.about,
                 vars=[ConfigVarDTO(**dataclasses.asdict(v)) for v in g.vars],
             )
             for g in config_groups()

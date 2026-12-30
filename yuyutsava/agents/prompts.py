@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from yuyutsava.config.search import WHEN_NOT_SET_UP
 from yuyutsava.platform import host_profile
 from yuyutsava.storage.paths import (
     CONTAINER_STATE_MOUNT,
@@ -67,6 +68,7 @@ NEVER tell the user you "can't browse the web", "can't access the internet", or
 something, FIRST run tool_search('select:ws_tavily_search,ws_exa_search') (or
 tool_search('web search')) to load the search tools, then use them. Only say a
 capability is missing after a tool_search confirms no matching tool exists.
+{WHEN_NOT_SET_UP}
 
 Writing a file: Do not attempt write_file. If you find yourself
 about to call write_file / read_file / edit_file / execute / grep / ls / glob,

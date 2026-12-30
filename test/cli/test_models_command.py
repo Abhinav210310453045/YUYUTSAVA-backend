@@ -44,7 +44,7 @@ class _Home(unittest.TestCase):
         for patch in (
             mock.patch.dict(os.environ, {"YUYUTSAVA_HOME": str(self.home)}),
             # Only this home's .env: never the checkout's own.
-            mock.patch("yuyutsava.llm.config.leftovers.find_dotenv", return_value=""),
+            mock.patch("yuyutsava.config.env_file.find_dotenv", return_value=""),
         ):
             patch.start()
             self.addCleanup(patch.stop)

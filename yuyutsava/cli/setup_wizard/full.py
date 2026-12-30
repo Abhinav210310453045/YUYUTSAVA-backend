@@ -172,7 +172,7 @@ class FullSetup:
             return
         env_files = self.s.env_files()
         if not any(found.exists for found in env_files):
-            self._source = env_source()  # the one the app and the terminal both read
+            self._source = settings_source()
             return
         options = [
             Option(
@@ -392,8 +392,7 @@ class FullSetup:
             where = sorted(set(self._written.values()))
             self.ui.say(f"✓ Settings written to {', '.join(where)}", tone="ok")
             self.ui.say(
-                "Change any of it later with `yuyutsava config set <name> <value>`, "
-                "or run `yuyutsava setup` again.",
+                "Everything else has a default. Change anything later with `yuyutsava config`.",
                 tone="dim",
             )
         for service, command in self._declined:

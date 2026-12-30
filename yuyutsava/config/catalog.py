@@ -33,7 +33,7 @@ overlays the user's current values (read from ``~/.yuyutsava/.env``).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from yuyutsava.config.network import DEFAULT_DAEMON_PORT
 
@@ -68,12 +68,26 @@ class ConfigVar:
     #: The container service this needs before it can work, by name: ``postgres``,
     #: ``kroki`` or ``langfuse`` (:mod:`yuyutsava.setup.containers`).
     service: str = ""
+    #: What each of :attr:`options` is called to a person.
+    option_words: dict[str, str] = field(default_factory=dict)
+    #: Fine tuning most people never touch: one step further away on every surface.
+    #: Set from :data:`_EVERYDAY`, so a new setting starts out of the way.
+    advanced: bool = True
+
+    def words(self, value: str) -> str:
+        """*value* as a person would say it; never use it on a secret."""
+        if self.type == "toggle" and value:
+            return "On" if value.strip().lower() in ("1", "true", "yes", "on") else "Off"
+        return self.option_words.get(value, value)
 
 
 @dataclass(frozen=True)
 class ConfigGroup:
     name: str
     vars: list[ConfigVar]
+    #: What it is called on screen, and what it is for. ``name`` when there is no title.
+    title: str = ""
+    about: str = ""
 
     @property
     def slug(self) -> str:
@@ -150,6 +164,25 @@ _GROUPS: list[ConfigGroup] = [
                 secret=True,
                 help="Optional bearer token; required for non-loopback binds.",
             ),
+            ConfigVar(
+                "YUYUTSAVA_DAEMON_URL",
+                "Daemon address",
+                placeholder="http://127.0.0.1:7654",
+                help="Where `yuyutsava attach` finds the daemon. Empty finds the one on this computer.",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_CORS_ORIGINS",
+                "Other websites allowed to connect",
+                placeholder="https://example.com",
+                help="Comma-separated. This computer is always allowed.",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_DB_API_ENABLED",
+                "Database viewer",
+                "toggle",
+                default="true",
+                help="Lets the app show what is stored. It can only read.",
+            ),
             ConfigVar("YUYUTSAVA_OUTPUT_DIR", "Output directory"),
         ],
     ),
@@ -186,8 +219,8 @@ _GROUPS: list[ConfigGroup] = [
                 default="http://localhost:8000",
                 placeholder="http://localhost:8000",
                 help="Only for diagrams written in PlantUML or D2. The app draws "
-                "flowcharts, charts and tables itself. Run it yourself with "
-                "docker-compose.kroki.yml, or use https://kroki.io, which sends your "
+                "flowcharts, charts and tables itself. `yuyutsava setup --section "
+                "diagrams` starts one, or use https://kroki.io, which sends your "
                 "diagrams to a public server.",
                 question="Where should PlantUML and D2 diagrams be drawn?",
                 check="kroki",
@@ -204,6 +237,26 @@ _GROUPS: list[ConfigGroup] = [
                 "select",
                 default="local",
                 options=["local", "docker"],
+            ),
+            ConfigVar(
+                "YUYUTSAVA_BASH_TIMEOUT",
+                "Longest command in the app (seconds)",
+                "number",
+                default="300",
+                placeholder="300",
+                help="In the terminal, use `--bash-timeout`.",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_MCP_START_TIMEOUT_SEC",
+                "Wait for an MCP server to start (seconds)",
+                "number",
+                default="60",
+                placeholder="60",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_SANDBOX_DIR",
+                "Scratch folder",
+                help="Where agents keep temporary files. Empty uses .yuyutsava/sandbox in the folder you work in.",
             ),
             ConfigVar(
                 "YUYUTSAVA_DOCKER_IMAGE",
@@ -324,6 +377,26 @@ _GROUPS: list[ConfigGroup] = [
                 placeholder="5",
             ),
             ConfigVar(
+                "YUYUTSAVA_MEMORY_MIN_SCORE",
+                "Closeness needed to recall a memory",
+                "number",
+                default="0.3",
+                placeholder="0.3",
+                help="From 0 to 1. Higher recalls fewer, closer ones.",
+                depends_key="YUYUTSAVA_STORAGE_BACKEND",
+                depends_value="postgres",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_MEMORY_DEDUP",
+                "Closeness that counts as the same memory",
+                "number",
+                default="0.97",
+                placeholder="0.97",
+                help="From 0 to 1. A new memory this close to an old one is not saved twice.",
+                depends_key="YUYUTSAVA_STORAGE_BACKEND",
+                depends_value="postgres",
+            ),
+            ConfigVar(
                 "YUYUTSAVA_EMBEDDINGS",
                 "Search by meaning",
                 "toggle",
@@ -361,6 +434,21 @@ _GROUPS: list[ConfigGroup] = [
             ConfigVar(
                 "EMBED_API_KEY",
                 "Embedder API key",
+                "password",
+                secret=True,
+                depends_key="YUYUTSAVA_STORAGE_BACKEND",
+                depends_value="postgres",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_EMBED_CLOUD_URL",
+                "Backup embedder address",
+                help="Used when the embedder above does not answer. It must serve the same model.",
+                depends_key="YUYUTSAVA_STORAGE_BACKEND",
+                depends_value="postgres",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_EMBED_CLOUD_KEY",
+                "Backup embedder API key",
                 "password",
                 secret=True,
                 depends_key="YUYUTSAVA_STORAGE_BACKEND",
@@ -495,6 +583,23 @@ _GROUPS: list[ConfigGroup] = [
                 "Heavy-task hint keywords",
                 placeholder="comma-separated keywords",
             ),
+            ConfigVar(
+                "YUYUTSAVA_MAX_HEAVY_TASKS",
+                "Heavy tasks at the same time",
+                "number",
+                default="1",
+                placeholder="1",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_RES_EMIT_SEC",
+                "Refresh the usage display every (s)",
+                "number",
+                default="10.0",
+                placeholder="10.0",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_RES_DOCKER_STATS", "Count what containers use", "toggle", default="0"
+            ),
         ],
     ),
     ConfigGroup(
@@ -512,6 +617,15 @@ _GROUPS: list[ConfigGroup] = [
                 "faster-whisper model",
                 default="base",
                 placeholder="base",
+                depends_key="STT_PROVIDER",
+                depends_value="faster_whisper",
+            ),
+            ConfigVar(
+                "FASTER_WHISPER_LANGUAGE",
+                "Language you speak",
+                default="en",
+                placeholder="en",
+                help="A language code such as en, hi or de.",
                 depends_key="STT_PROVIDER",
                 depends_value="faster_whisper",
             ),
@@ -544,6 +658,21 @@ _GROUPS: list[ConfigGroup] = [
                 "PIPER_MODEL", "Piper model", depends_key="TTS_PROVIDER", depends_value="piper"
             ),
             ConfigVar(
+                "PIPER_MODEL_CONFIG",
+                "Piper model settings file",
+                help="Only when it is not beside the model.",
+                depends_key="TTS_PROVIDER",
+                depends_value="piper",
+            ),
+            ConfigVar(
+                "MAC_SAY_VOICE",
+                "Mac voice",
+                placeholder="Samantha",
+                help="Used on a Mac when no Piper model is set. `say -v ?` lists them.",
+                depends_key="TTS_PROVIDER",
+                depends_value="piper",
+            ),
+            ConfigVar(
                 "ELEVENLABS_API_KEY",
                 "ElevenLabs API key",
                 "password",
@@ -569,6 +698,36 @@ _GROUPS: list[ConfigGroup] = [
             ),
             ConfigVar("WAKE_THRESHOLD", "Wake threshold", default="0.5", placeholder="0.5"),
             ConfigVar(
+                "YUYUTSAVA_VOICE_BARGE_IN",
+                "Interrupt by talking",
+                "toggle",
+                default="0",
+                help="Off, the microphone waits while a reply is spoken and the Stop button interrupts it.",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_VAD_SILENCE_MS",
+                "Silence that ends your turn (ms)",
+                "number",
+                default="2000",
+                placeholder="2000",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_VAD_ENERGY",
+                "Quietest speech to listen to",
+                "number",
+                default="1000",
+                placeholder="1000",
+                help="Raise it in a noisy room.",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_VOICE_POST_SPEAK_GRACE_SEC",
+                "Wait after a reply before listening (s)",
+                "number",
+                default="1.2",
+                placeholder="1.2",
+                help="Raise it if YUYUTSAVA hears itself. Not used with interrupting by talking.",
+            ),
+            ConfigVar(
                 "YUYUTSAVA_MIC_TUNE_LOG",
                 "Mic tune score logging",
                 "toggle",
@@ -576,6 +735,56 @@ _GROUPS: list[ConfigGroup] = [
                 help="Log periodic wake-word peak scores to the voice log for "
                 "tuning the mic threshold. Off by default; these lines "
                 "flood the log when enabled.",
+            ),
+        ],
+    ),
+    ConfigGroup(
+        "Terminal",
+        [
+            ConfigVar(
+                "YUYUTSAVA_THEME",
+                "Terminal colours",
+                "select",
+                options=["dark", "light"],
+                help="Which background your terminal has. Worked out for you unless you choose.",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_REPL_DASHBOARD",
+                "Split view with the context panel",
+                "toggle",
+                default="1",
+                help="Off, a chat keeps the terminal's own scrolling and selection.",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_REPL_RICH",
+                "Formatted replies",
+                "toggle",
+                default="1",
+                help="Off prints plain text.",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_REPL_SMOOTH", "Show replies as steady typing", "toggle", default="1"
+            ),
+            ConfigVar(
+                "YUYUTSAVA_REPL_SMOOTH_CPS",
+                "Typing speed (characters a second)",
+                "number",
+                default="180",
+                placeholder="180",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_REPL_RING",
+                "Tool results kept for /expand",
+                "number",
+                default="50",
+                placeholder="50",
+            ),
+            ConfigVar(
+                "YUYUTSAVA_REPL_RING_ENTRY_KB",
+                "Largest kept result (KB)",
+                "number",
+                default="100",
+                placeholder="100",
             ),
         ],
     ),
@@ -633,9 +842,134 @@ _GROUPS: list[ConfigGroup] = [
 ]
 
 
-def config_groups() -> list[ConfigGroup]:
-    """The ordered config-variable catalog (metadata only, no values)."""
-    return _GROUPS
+#: The settings people do change. Everything else is ``advanced``: it works as it is,
+#: and nobody should have to read past it.
+_EVERYDAY = frozenset(
+    {
+        "ELEVENLABS_API_KEY",
+        "ELEVENLABS_VOICE_ID",
+        "EXA_API_KEY",
+        "FASTER_WHISPER_LANGUAGE",
+        "LANGFUSE_ENABLED",
+        "LANGFUSE_HOST",
+        "LANGFUSE_PUBLIC_KEY",
+        "LANGFUSE_SECRET_KEY",
+        "MAC_SAY_VOICE",
+        "PIPER_MODEL",
+        "STT_PROVIDER",
+        "TAVILY_API_KEY",
+        "TTS_PROVIDER",
+        "WAKE_WORDS",
+        "YUYUTSAVA_ASYNC_SUBAGENTS",
+        "YUYUTSAVA_BASH_TIMEOUT",
+        "YUYUTSAVA_DAEMON_PORT",
+        "YUYUTSAVA_EMBEDDINGS",
+        "YUYUTSAVA_EXECUTION",
+        "YUYUTSAVA_KROKI_URL",
+        "YUYUTSAVA_MEMORY_ENABLED",
+        "YUYUTSAVA_MODEL_ROUTING",
+        "YUYUTSAVA_OUTPUT_DIR",
+        "YUYUTSAVA_PG_DSN",
+        "YUYUTSAVA_REPL_DASHBOARD",
+        "YUYUTSAVA_REPL_SMOOTH",
+        "YUYUTSAVA_STORAGE_BACKEND",
+        "YUYUTSAVA_TELEGRAM_BOT_TOKEN",
+        "YUYUTSAVA_TELEGRAM_CHAT_IDS",
+        "YUYUTSAVA_THEME",
+        "YUYUTSAVA_VOICE_BARGE_IN",
+    }
+)
+
+#: What each choice is called, by variable.
+_OPTION_WORDS: dict[str, dict[str, str]] = {
+    "STT_PROVIDER": {
+        "faster_whisper": "Faster Whisper, on this computer",
+        "groq": "Groq, online",
+    },
+    "TTS_PROVIDER": {"piper": "On this computer", "elevenlabs": "ElevenLabs, online"},
+    "YUYUTSAVA_EXECUTION": {"local": "On this computer", "docker": "In a Docker sandbox"},
+    "YUYUTSAVA_DOCKER_NETWORK": {
+        "bridge": "Allow network access",
+        "none": "No network access",
+    },
+    "YUYUTSAVA_STORAGE_BACKEND": {"sqlite": "A file on this computer", "postgres": "Postgres"},
+    "YUYUTSAVA_THEME": {"dark": "Dark", "light": "Light"},
+}
+
+#: Each group's title and what it is for.
+_GROUP_TEXT: dict[str, tuple[str, str]] = {
+    "Daemon": ("Service settings", "How the background service runs."),
+    "Search": ("Web search", "Keys for the search services."),
+    "Diagrams": ("Diagrams", "The service that draws PlantUML, D2 and similar."),
+    "Execution & Docker": ("Running commands", "Where agents run commands."),
+    "Context": ("Long chats", "How a long chat is kept within what a model can read."),
+    "Memory & Embeddings": ("Memory", "Lets it recall earlier work across chats."),
+    "Model Routing": ("Automatic model choice", "Sends simple requests to a cheaper model."),
+    "Storage": ("Storage", "Where your chats and memory are kept."),
+    "Resources": ("Busy computer", "When to hold back heavy work."),
+    "Voice": ("Speech", "How it hears you and how it sounds."),
+    "Terminal": ("Terminal", "How a chat looks when you run it in a terminal."),
+    "Notifications": ("Telegram alerts", "Hear from YUYUTSAVA when you are away."),
+    "Observability": ("Tracing", "Keeps a record of each run in Langfuse."),
+}
+
+
+def _finished(found: ConfigGroup) -> ConfigGroup:
+    title, about = _GROUP_TEXT.get(found.name, ("", ""))
+    shown = [
+        replace(v, advanced=v.key not in _EVERYDAY, option_words=_OPTION_WORDS.get(v.key, {}))
+        for v in found.vars
+    ]
+    return replace(found, vars=shown, title=title or found.name, about=about)
+
+
+_GROUPS = [_finished(found) for found in _GROUPS]
+
+
+_PATH = "moves one file; YUYUTSAVA_HOME moves all of them"
+_TUNING = "a measured value for one detector, not a preference"
+_DEBUG = "for finding faults in YUYUTSAVA itself; set it in the shell for one run"
+_PLUMBING = "set by YUYUTSAVA for its own processes"
+
+#: Variables the code reads that are not offered as settings, each with the reason.
+#: ``test/config/test_every_setting_is_declared.py`` fails on one that is in neither
+#: list, so a new setting cannot be reachable only by reading the source.
+INTERNAL: dict[str, str] = {
+    "YUYUTSAVA_ALLOW_BLOCKING": _DEBUG,
+    "YUYUTSAVA_DEBUG_PLUMBING": _DEBUG,
+    "YUYUTSAVA_DEBUG_PROMPT": _DEBUG,
+    "YUYUTSAVA_DEBUG_PROMPT_DUMP": _DEBUG,
+    "YUYUTSAVA_VOICE_LOG_LEVEL": _DEBUG,
+    "YUYUTSAVA_BLOBS_DIR": _PATH,
+    "YUYUTSAVA_CHANNELS_CONFIG": _PATH,
+    "YUYUTSAVA_CHECKPOINTS_DB": _PATH,
+    "YUYUTSAVA_EARCONS_DIR": _PATH,
+    "YUYUTSAVA_EVENTS_CONFIG": _PATH,
+    "YUYUTSAVA_INTERRUPTS_DB": _PATH,
+    "YUYUTSAVA_SESSIONS_DB": _PATH,
+    "YUYUTSAVA_STATE_DB": _PATH,
+    "FASTER_WHISPER_VAD_FILTER": _TUNING,
+    "FASTER_WHISPER_VAD_THRESHOLD": _TUNING,
+    "YUYUTSAVA_BARGE_GRACE_SEC": _TUNING,
+    "YUYUTSAVA_VAD_AGGRESSIVENESS": _TUNING,
+    "YUYUTSAVA_VAD_BARGE_ENERGY": _TUNING,
+    "YUYUTSAVA_VAD_BARGE_FRAMES": _TUNING,
+    "YUYUTSAVA_VAD_MIN_UTTERANCE_MS": _TUNING,
+    "YUYUTSAVA_LOADED_SETTINGS": _PLUMBING,
+    "YUYUTSAVA_PRESENCE_ONLY_ASK_IF_POSSIBLE": _PLUMBING,
+    "YUYUTSAVA_PRESENCE_REASON": _PLUMBING,
+    "YUYUTSAVA_WORKSPACE": "a placeholder in mcp_config.json, not a variable to set",
+    "YUYUTSAVA_CLI_LABEL": "the --label option of `yuyutsava attach`",
+    "YUYUTSAVA_DAEMON_OPEN_BROWSER": "from the browser interface, which is gone",
+    "YUYUTSAVA_EMBED_PREFIXES": "follows from the embedding model",
+    "YUYUTSAVA_SESSIONS_BACKEND": "follows from YUYUTSAVA_STORAGE_BACKEND, the one to set",
+    "YUYUTSAVA_SESSIONS_BUSY_TIMEOUT_MS": "a database lock wait, not a preference",
+    "YUYUTSAVA_SKIP_SETUP": "for scripts, which set it in the shell",
+    "LANGFUSE_TIMEOUT": "a network wait, not a preference",
+    "VERTEX_MAX_RETRIES": "when a provider stays busy the chat asks what to do",
+    "VERTEX_RETRY_BUDGET_SEC": "when a provider stays busy the chat asks what to do",
+    "WAKE_PROVIDER": "there is one, openwakeword",
+}
 
 
 def config_groups() -> list[ConfigGroup]:

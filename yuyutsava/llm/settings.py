@@ -218,7 +218,7 @@ def _groq(role: str | None) -> _Described:
     auth = _api_key(
         "GROQ_API_KEY",
         role,
-        "Set GROQ_API_KEY in the environment (or .env loaded by the CLI). "
+        "Set GROQ_API_KEY in the environment, or run `yuyutsava models setup`. "
         "See https://console.groq.com/docs/overview",
     )
     connection = {
@@ -233,7 +233,7 @@ def _openrouter(role: str | None) -> _Described:
     auth = _api_key(
         "OPENROUTER_API_KEY",
         role,
-        "Set OPENROUTER_API_KEY in the environment (or .env loaded by the CLI). "
+        "Set OPENROUTER_API_KEY in the environment, or run `yuyutsava models setup`. "
         "See https://openrouter.ai/docs/quickstart",
     )
     connection = {
@@ -268,7 +268,7 @@ def _openai(role: str | None) -> _Described:
     auth = _api_key(
         "OPENAI_API_KEY",
         role,
-        "Set OPENAI_API_KEY in the environment (or .env loaded by the CLI). "
+        "Set OPENAI_API_KEY in the environment, or run `yuyutsava models setup`. "
         "See https://platform.openai.com/api-keys",
     )
     connection = {

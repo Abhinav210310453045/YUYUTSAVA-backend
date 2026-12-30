@@ -151,7 +151,9 @@ def main(argv: list[str] | None = None) -> None:
         import numpy as np  # type: ignore  # noqa: F401, PLC0415 — optional dependency, checked here
         import sounddevice as sd  # type: ignore  # noqa: PLC0415 — optional dependency
     except ImportError:
-        _fatal("sounddevice / numpy missing — run: uv pip install 'yuyutsava[voice]'")
+        from yuyutsava.voice.optional import install_hint  # noqa: PLC0415 — error path only
+
+        _fatal(f"sounddevice / numpy missing — {install_hint()}")
         return
 
     try:

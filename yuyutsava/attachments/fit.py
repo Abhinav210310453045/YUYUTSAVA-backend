@@ -380,7 +380,8 @@ def _shrink_audio(source: Path, copy: Path, seconds: float | None, report: Repor
 
 
 def _say(message: dict) -> None:
-    print(json.dumps(message), flush=True)
+    sys.stdout.write(f"{json.dumps(message)}\n")
+    sys.stdout.flush()
 
 
 def main(source: str, folder: str) -> None:

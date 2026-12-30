@@ -102,7 +102,7 @@ class _Wizard(unittest.TestCase):
         self._tmp.cleanup()
 
     def wizard(
-        self, script, *, found=(), discover=_lists("m1"), environ=None, leftovers=()
+        self, script, *, found=(), discover=_lists("m1"), environ=None, leftovers=(), missing=""
     ) -> SetupWizard:
         self.removed: list[str] = []
         return SetupWizard(
@@ -112,6 +112,7 @@ class _Wizard(unittest.TestCase):
                 detect=lambda: list(found),
                 discover=discover,
                 environ=environ or {},
+                missing=lambda kind: missing if kind == "vertex" else "",
                 leftovers=lambda: list(leftovers),
                 remove_leftovers=lambda items: (
                     self.removed.extend(i.name for i in items) or [self.dir / ".env"]
@@ -301,6 +302,14 @@ class AProviderByHand(_Wizard):
         self.assertEqual(seen["key"], "sk-ant-1")
         self.assertEqual(self.config().providers["anthropic"].auth.key, "secret:anthropic")
         self.assertNotIn("sk-ant-1", self.store.read().text)
+
+    def test_one_this_install_cannot_use_yet_says_what_to_add_before_asking_for_keys(self) -> None:
+        script = Script("Google Vertex AI", True, "Anthropic", "sk-1", False, "anthropic/m1", True)
+        add = 'uv tool install --force "yuyutsava[vertex]"'
+        self.assertTrue(self.wizard(script, missing=add).setup())
+        self.assertIn(f"    {add}", script.said)
+        self.assertEqual(set(self.config().providers), {"anthropic"})
+        self.assertFalse([q for q in script.questions if "project" in q.lower()])
 
     def test_a_dropped_provider_leaves_nothing_to_write(self) -> None:
         script = Script("Groq", "gsk-x", "drop", False)

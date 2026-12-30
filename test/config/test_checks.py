@@ -110,7 +110,7 @@ class WhatTheySay(unittest.TestCase):
     def test_an_unreachable_kroki_names_the_command_that_starts_it(self) -> None:
         with patch.object(httpx, "post", side_effect=httpx.ConnectError("refused")):
             found = checks.check_kroki("http://localhost:8000")
-        self.assertIn("docker compose", found.fix)
+        self.assertIn("yuyutsava setup --section diagrams", found.fix)
         self.assertIn("http://localhost:8000", found.name)
 
     def test_langfuse_warns_about_the_port_everything_else_wants(self) -> None:

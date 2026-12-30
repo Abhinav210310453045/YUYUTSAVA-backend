@@ -85,7 +85,7 @@ _COUNT_URL = "https://{host}/v1/projects/{project}/locations/{location}/publishe
 _PROBE = {"contents": [{"role": "user", "parts": [{"text": "hi"}]}]}
 #: Model Garden is listed one publisher at a time; these run at once.
 _LISTING_WORKERS = 6
-_INSTALL = "'yuyutsava[vertex]'"
+_EXTRA = "vertex"
 
 
 #: Locations that span several regions. Google serves these at a host of their own.
@@ -107,10 +107,10 @@ def google_credentials(target: ProviderAccess) -> Any:
     if auth.method == "adc":
         return _adc_credentials(_adc_file_version())
     if auth.method == "service_account":
-        accounts = require("google.oauth2.service_account", provider="Vertex AI", install=_INSTALL)
+        accounts = require("google.oauth2.service_account", provider="Vertex AI", extra=_EXTRA)
         path = Path(auth.key_file).expanduser()
         return accounts.Credentials.from_service_account_file(str(path), scopes=_SCOPES)
-    oauth = require("google.oauth2.credentials", provider="Vertex AI", install=_INSTALL)
+    oauth = require("google.oauth2.credentials", provider="Vertex AI", extra=_EXTRA)
     return oauth.Credentials(token=target.secret(auth.token))
 
 
@@ -138,7 +138,7 @@ def _adc_credentials(version: tuple[str, float]) -> Any:
     own token, and :func:`token_source` serialises refreshes. A new login
     (``gcloud auth application-default login``) changes the file, and so the key.
     """
-    google_auth = require("google.auth", provider="Vertex AI", install=_INSTALL)
+    google_auth = require("google.auth", provider="Vertex AI", extra=_EXTRA)
     with warnings.catch_warnings():
         # A gcloud user login carries no quota project, and google-auth warns
         # about it on every lookup. Vertex bills the project in the request URL
@@ -151,7 +151,7 @@ def _adc_credentials(version: tuple[str, float]) -> Any:
 
 def token_source(credentials: Any) -> Callable[[], str]:
     """A function returning a valid access token, refreshing it only when needed."""
-    transport = require("google.auth.transport.requests", provider="Vertex AI", install=_INSTALL)
+    transport = require("google.auth.transport.requests", provider="Vertex AI", extra=_EXTRA)
     lock = threading.Lock()
 
     def token() -> str:
@@ -171,6 +171,7 @@ def maas_endpoint(project: str, location: str) -> str:
 
 class VertexProvider(Provider):
     types: ClassVar[tuple[str, ...]] = ("vertex",)
+    needs: ClassVar[tuple[str, str] | None] = ("langchain_google_vertexai", _EXTRA)
     # Gemini's client binds to the loop that first drives it; every family is kept
     # one-instance-per-loop for one rule — see quirks/loop_affinity.
     capabilities = frozenset({Capability.LOOP_AFFINE})
@@ -217,7 +218,7 @@ class VertexProvider(Provider):
 
     def _claude(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
         garden = require(
-            "langchain_google_vertexai.model_garden", provider="Claude on Vertex", install=_INSTALL
+            "langchain_google_vertexai.model_garden", provider="Claude on Vertex", extra=_EXTRA
         )
         return retrying(garden.ChatAnthropicVertex)(
             model_name=target.model,
@@ -243,9 +244,7 @@ class VertexProvider(Provider):
         Every request names the provider's project as the quota project: a gcloud
         user login has none, and listing endpoints carry no project of their own.
         """
-        google_exceptions = require(
-            "google.auth.exceptions", provider="Vertex AI", install=_INSTALL
-        )
+        google_exceptions = require("google.auth.exceptions", provider="Vertex AI", extra=_EXTRA)
         try:
             token = token_source(google_credentials(access))()
         except google_exceptions.DefaultCredentialsError:

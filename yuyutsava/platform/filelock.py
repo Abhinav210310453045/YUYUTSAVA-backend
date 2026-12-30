@@ -34,7 +34,7 @@ except ImportError as exc:  # pragma: no cover - exercised only on unsynced envs
     else:  # Windows has no fcntl and no fallback
         raise ImportError(
             "portalocker is required on Windows for cross-process file locks "
-            "(run `uv sync` to install it)"
+            "(this YUYUTSAVA is incomplete: install it again)"
         ) from exc
 
 

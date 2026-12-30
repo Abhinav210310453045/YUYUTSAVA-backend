@@ -23,6 +23,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from yuyutsava.config.env import env_flag
+from yuyutsava.config.installation import product_version
 from yuyutsava.daemon.web.app_deps import AppDeps
 from yuyutsava.daemon.web.auth import (
     AuthSettings,
@@ -243,7 +244,7 @@ def create_app(
 
     app = FastAPI(
         title="YUYUTSAVA daemon",
-        version="0.2.0",
+        version=product_version(),
         description=(
             "HTTP API for the YUYUTSAVA daemon. Proposals, consent "
             "rules, decisions, skills, tasks, and live event stream. "

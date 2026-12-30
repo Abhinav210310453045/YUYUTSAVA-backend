@@ -139,7 +139,7 @@ class TheLeftoverWarning(unittest.TestCase):
         )
         for patch in (
             mock.patch.dict(os.environ, {"YUYUTSAVA_HOME": str(self.home)}, clear=True),
-            mock.patch("yuyutsava.llm.config.leftovers.find_dotenv", return_value=""),
+            mock.patch("yuyutsava.config.env_file.find_dotenv", return_value=""),
         ):
             patch.start()
             self.addCleanup(patch.stop)

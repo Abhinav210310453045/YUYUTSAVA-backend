@@ -20,6 +20,7 @@ applies to them.
 from __future__ import annotations
 
 import importlib
+import importlib.util
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from langchain_core.language_models import BaseChatModel
 
+from yuyutsava.config.installation import installation
 from yuyutsava.llm.discovery import Discovery
 from yuyutsava.llm.handle import Capability
 from yuyutsava.llm.pricing import Price
@@ -49,8 +51,8 @@ class BuildOptions:
     plain: bool = False
 
 
-def require(module: str, *, provider: str, install: str) -> ModuleType:
-    """Import an optional provider SDK, or explain how to install it.
+def require(module: str, *, provider: str, extra: str) -> ModuleType:
+    """Import an optional provider SDK, or say how to add it to this install.
 
     Every native-SDK provider is behind a pip extra, so each one repeated the same
     try/ImportError/RuntimeError block. The dist name in the message is derived
@@ -62,7 +64,7 @@ def require(module: str, *, provider: str, install: str) -> ModuleType:
     except ImportError as exc:
         raise RuntimeError(
             f"{module.replace('_', '-')} is required for {provider} models. "
-            f"Run: pip install {install}"
+            f"Add it with: {installation().add_command(extra)}"
         ) from exc
 
 
@@ -72,10 +74,20 @@ class Provider(ABC):
     #: The connection ``type`` values this provider serves.
     types: ClassVar[tuple[str, ...]] = ()
 
+    #: The package this provider cannot work without and the extra that adds it, for
+    #: one that is not in every install.
+    needs: ClassVar[tuple[str, str] | None] = None
+
     #: What callers may rely on for models this provider builds. Empty means
     #: "nothing beyond the base contract" — the common case, and why this is a
     #: default rather than an abstract member.
     capabilities: ClassVar[frozenset[Capability]] = frozenset()
+
+    def missing(self) -> str:
+        """The command that adds what this provider needs, or ``""`` when it is here."""
+        if self.needs is None or importlib.util.find_spec(self.needs[0]) is not None:
+            return ""
+        return installation().add_command(self.needs[1])
 
     def capabilities_for(self, target: ModelTarget) -> frozenset[Capability]:
         """What callers may rely on for *target*'s model: :attr:`capabilities`, unless

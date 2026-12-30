@@ -25,7 +25,8 @@ from typing import Any
 
 from langchain_core.tools import BaseTool, StructuredTool, tool
 
-from yuyutsava.config.search import SearchConfig
+from yuyutsava.config.installation import installation
+from yuyutsava.config.search import WHEN_REFUSED, SearchConfig
 from yuyutsava.ports.policy import CapEnforcer
 
 logger = logging.getLogger("yuyutsava.websearch.tools")
@@ -151,7 +152,7 @@ def _make_tavily_search(api_key: str) -> BaseTool:
             from tavily import AsyncTavilyClient  # noqa: PLC0415
         except ImportError as exc:
             raise TavilySearchError(
-                "tavily-python is not installed. Run: pip install tavily-python"
+                f"tavily-python is not installed. Run: {installation().repair_command()}"
             ) from exc
 
         client = AsyncTavilyClient(api_key=api_key)
@@ -165,7 +166,7 @@ def _make_tavily_search(api_key: str) -> BaseTool:
             )
         except Exception as exc:
             logger.warning("ws_tavily_search(%r) failed: %s", query, exc)
-            raise TavilySearchError(f"Tavily search error: {exc}") from exc
+            raise TavilySearchError(f"Tavily search error: {exc}. {WHEN_REFUSED}") from exc
 
         results = response.get("results", [])
         logger.debug("ws_tavily_search(%r) → %d results", query, len(results))
@@ -232,7 +233,7 @@ def _make_exa_tools(api_key: str) -> list[BaseTool]:
             response = await _exa_search(exa, query, **kwargs)
         except Exception as exc:
             logger.warning("ws_exa_search(%r) failed: %s", query, exc)
-            raise ExaSearchError(f"Exa search error: {exc}") from exc
+            raise ExaSearchError(f"Exa search error: {exc}. {WHEN_REFUSED}") from exc
 
         results = getattr(response, "results", [])
         logger.debug("ws_exa_search(%r) → %d results", query, len(results))
@@ -276,7 +277,7 @@ def _make_exa_tools(api_key: str) -> list[BaseTool]:
             response = await _exa_get_contents(exa, urls[:10], text=include_text)
         except Exception as exc:
             logger.warning("ws_exa_get_contents(%d urls) failed: %s", len(urls), exc)
-            raise ExaSearchError(f"Exa get_contents error: {exc}") from exc
+            raise ExaSearchError(f"Exa get_contents error: {exc}. {WHEN_REFUSED}") from exc
 
         results = getattr(response, "results", [])
         logger.debug("ws_exa_get_contents(%d urls) → %d results", len(urls), len(results))
@@ -314,7 +315,9 @@ def _get_exa_client(api_key: str) -> Any:
 
         return Exa(api_key=api_key)
     except ImportError as exc:
-        raise ExaSearchError("exa-py is not installed. Run: pip install exa-py") from exc
+        raise ExaSearchError(
+            f"exa-py is not installed. Run: {installation().repair_command()}"
+        ) from exc
 
 
 async def _exa_search(client: Any, query: str, **kwargs: Any) -> Any:

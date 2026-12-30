@@ -7,7 +7,8 @@ is the terminal's half of that, over the same catalog
 (:mod:`yuyutsava.config.catalog`) the form renders and the setup wizard asks
 from, so the three can never drift.
 
-    yuyutsava config list                  every setting, where it comes from
+    yuyutsava config                       a menu: pick a setting and change it
+    yuyutsava config list                  the common ones and any you changed (--all for all)
     yuyutsava config get <name>            one setting, and where it comes from
     yuyutsava config set <name> <value>    change one
     yuyutsava config unset <name>          remove one
@@ -26,11 +27,20 @@ import sys
 from collections.abc import Callable
 
 from yuyutsava.ansi import DIM, ERR, KEY, OK, RESET, WARN
+from yuyutsava.cli.commands.models import run_models
 from yuyutsava.cli.render.ansi_wrap import strip_ansi
+from yuyutsava.cli.settings_menu import SettingsMenu, TerminalScreen
 from yuyutsava.config.catalog import ConfigVar, config_groups, known_keys, variable
 from yuyutsava.config.checks import COSTS_A_CREDIT
 from yuyutsava.config.checks import run as run_check
-from yuyutsava.config.settings_file import SettingsError, SettingsStore, StaleWrite, settings_path
+from yuyutsava.config.env_file import env_files, read_env_file
+from yuyutsava.config.settings_file import (
+    SettingsError,
+    SettingsStore,
+    StaleWrite,
+    loaded_names,
+    settings_path,
+)
 from yuyutsava.config.source import (
     ENV,
     SETTINGS,
@@ -39,6 +49,7 @@ from yuyutsava.config.source import (
     move_settings,
     settings_source,
 )
+from yuyutsava.storage.paths import state_dir
 
 #: What to say when a name is not one of ours, every time.
 UNKNOWN = "is not a setting YUYUTSAVA knows. `yuyutsava config list` shows every one."
@@ -54,9 +65,9 @@ def run_config(argv: list[str]) -> int:
         sub.set_defaults(run=run)
         return sub
 
-    command("list", "every setting, its value and which file it came from", _list).add_argument(
-        "--group", default="", help="only one group, e.g. search"
-    )
+    listed = command("list", "the common settings and any you changed", _list)
+    listed.add_argument("--all", action="store_true", help="every setting there is")
+    listed.add_argument("--group", default="", help="everything in one group, e.g. search")
     one = command("get", "one setting's value and where it came from", _get)
     one.add_argument("name")
     changed = command("set", "change one setting", _set)
@@ -85,6 +96,8 @@ def run_config(argv: list[str]) -> int:
 
     args = parser.parse_args(argv)
     if not getattr(args, "run", None):
+        if sys.stdin.isatty() and sys.stderr.isatty():
+            return _menu()
         parser.print_help()
         return 2
     try:
@@ -119,36 +132,51 @@ def _shown(var: ConfigVar, value: str) -> str:
 def resolved(name: str) -> tuple[str, str]:
     """The value in force for *name*, and where it comes from.
 
-    The files are read here rather than trusted to the environment, because
-    ``yuyutsava config`` is not the chat path and nothing has applied
-    ``settings.toml`` into this process. The order is the one start-up keeps:
-    the shell, then ``settings.toml``, then the ``.env``, then the default. A
-    shell value that merely matches a file's is credited to the file, since
-    there is no way to tell those apart and the file is what a person edits.
+    The files are read here rather than trusted to the environment, so a change
+    made since this process started is seen. The order is the one start-up keeps
+    (:func:`~yuyutsava.config.settings_file.load_settings`). A shell value that
+    matches the file's is credited to the file, which is what a person edits.
     """
-    settings, env = settings_source(), env_source()
-    from_settings, from_env = settings.values(), env.values()
-    shell = os.environ.get(name, "").strip()
-    if shell and shell not in (from_settings.get(name), from_env.get(name)):
-        return shell, "your shell"
-    if name in from_settings:
-        return from_settings[name], str(settings.path)
-    if name in from_env:
-        return from_env[name], str(env.path)
-    if shell:
-        return shell, "your shell"
+    value, where = _in_files(name)
+    if name in os.environ and name not in loaded_names():
+        shell = os.environ[name].strip()
+        if shell != value:
+            return shell, "your shell"
+    return value, where
+
+
+def _in_files(name: str) -> tuple[str, str]:
+    settings = settings_source()
+    if name in (values := settings.values()):
+        return values[name], str(settings.path)
+    for path in reversed(env_files(state_dir())):
+        if name in (values := read_env_file(path)):
+            return values[name], str(path)
     return "", ""
+
+
+def _menu() -> int:
+    menu = SettingsMenu(
+        TerminalScreen(), resolve=resolved, set_up_models=lambda: run_models(["setup"])
+    )
+    return menu.run()
 
 
 def _list(args: argparse.Namespace) -> int:
     wanted = args.group.strip().lower()
-    shown = 0
+    shown = left_out = 0
     for group in config_groups():
         if wanted and group.slug != wanted:
             continue
-        _say(f"{KEY}{group.name}{RESET}")
-        for var in group.vars:
-            value, where = resolved(var.key)
+        found = [(var, *resolved(var.key)) for var in group.vars]
+        if not (wanted or args.all):
+            few = [row for row in found if row[1] or not row[0].advanced]
+            left_out += len(found) - len(few)
+            found = few
+        if not found:
+            continue
+        _say(f"{KEY}{group.title}{RESET}")
+        for var, value, where in found:
             if not value:
                 value, where = var.default, "the default" if var.default else ""
             trail = f"  {DIM}from {where}{RESET}" if where else ""
@@ -158,6 +186,8 @@ def _list(args: argparse.Namespace) -> int:
     if wanted and not shown:
         _error(f"there is no settings group called {args.group}")
         return 1
+    if left_out:
+        _say(f"{DIM}{left_out} more, all at their defaults: yuyutsava config list --all{RESET}")
     return 0
 
 

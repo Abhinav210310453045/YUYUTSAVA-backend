@@ -4,7 +4,8 @@ Loading the CLI (LangChain, deepagents, the provider SDKs) takes over a second
 before it can print anything. This module is all the command imports first: it
 starts the start-up line (:mod:`yuyutsava.cli.startup_status`) for a run that
 opens a chat, then loads :mod:`yuyutsava.cli.cli` and hands over. Other
-commands (``models``, ``daemon``, ``--help``) start as before, with no line.
+commands (``models``, ``daemon``, ``--help``) start with no line, and
+``--version`` is answered here without loading anything else.
 """
 
 from __future__ import annotations
@@ -13,13 +14,20 @@ import importlib
 import sys
 
 from yuyutsava.cli.startup_status import status
+from yuyutsava.config.installation import product_version
 
 
 def main() -> int:
     """Console-script entry point (``pyproject.toml`` → ``yuyutsava``)."""
+    if sys.argv[1:2] in (["--version"], ["-V"]):
+        print(f"yuyutsava {product_version()}")
+        return 0
     if opens_a_chat(sys.argv[1:]):
         status.start("Starting YUYUTSAVA…")
     try:
+        # Before the CLI: its colours are chosen as it is imported, and the
+        # setting for them may be in a file.
+        importlib.import_module("yuyutsava.config.settings_file").load_settings()
         cli = importlib.import_module("yuyutsava.cli.cli")
         return cli.main()
     finally:

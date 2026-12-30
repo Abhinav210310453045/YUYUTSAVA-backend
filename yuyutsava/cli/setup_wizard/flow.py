@@ -52,6 +52,7 @@ from yuyutsava.llm.config.secrets import read_secrets_file
 from yuyutsava.llm.config.store import ABSENT, ConfigStore, StaleWrite
 from yuyutsava.llm.config.watch import snapshot_of
 from yuyutsava.llm.discovery import Availability, Discovery
+from yuyutsava.llm.providers.registry import missing_for
 from yuyutsava.llm.target import ProviderAccess, access_for
 from yuyutsava.llm.tasks import TASKS
 from yuyutsava.platform.user_presence import PresenceNotConfirmed
@@ -72,6 +73,8 @@ class Services:
     detect: Callable[[], list[Finding]]
     discover: Callable[[ProviderAccess], Discovery]
     environ: Mapping[str, str] = field(default_factory=lambda: os.environ)
+    #: The command that adds what a provider type needs; ``""`` when it is here.
+    missing: Callable[[str], str] = missing_for
     #: The environment's model variables ``models.toml`` makes unnecessary, read
     #: once it is written (:func:`~yuyutsava.llm.config.leftovers.leftovers_on_disk`).
     leftovers: Callable[[], Sequence[Leftover]] = _no_leftovers
@@ -166,6 +169,8 @@ class SetupWizard:
             chosen=[found[0]],
         )
         for finding in picked:
+            if self._needs_installing(finding.type):
+                continue
             connection = dict(finding.connection)
             variables = _env_keys(connection)
             if variables and self.ui.confirm(
@@ -201,10 +206,30 @@ class SetupWizard:
             "Which provider do you want to connect?",
             [Option(f.type, _capitalised(f.label), f.introduction) for f in provider_forms()],
         )
+        if self._needs_installing(kind):
+            if self.ui.confirm("Connect a different provider now?", default=True):
+                self._by_hand()
+            return
         # Named for the person, not by them: the name only tells two of a kind apart.
         name = self._free_name(kind)
         connection = self._settings_for(kind, name)
         self._checked(_Provider(name, connection))
+
+    def _needs_installing(self, kind: str) -> bool:
+        """Say what to add for a provider this install cannot use yet.
+
+        Before its keys are asked for: a login that cannot be checked is a setup
+        that ends with nothing working.
+        """
+        command = self.s.missing(kind)
+        if command:
+            self.ui.say(
+                f"! {_capitalised(type_label(kind))} needs one more part of YUYUTSAVA. Run this, "
+                "then `yuyutsava models add`:",
+                tone="warn",
+            )
+            self.ui.say(f"    {command}")
+        return bool(command)
 
     def _settings_for(self, kind: str, name: str) -> dict[str, Any]:
         form = provider_form(kind)

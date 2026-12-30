@@ -59,10 +59,15 @@ class ConfigVarDTO(BaseModel):
     required: bool = False
     check: str = ""
     service: str = ""
+    # What each option is called, and whether this is fine tuning shown one step away.
+    option_words: dict[str, str] = Field(default_factory=dict)
+    advanced: bool = True
 
 
 class ConfigGroupDTO(BaseModel):
     name: str
+    title: str = ""
+    about: str = ""
     vars: list[ConfigVarDTO]
 
 

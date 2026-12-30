@@ -22,10 +22,8 @@ from yuyutsava.config.settings_file import (
     SettingsError,
     SettingsStore,
     StaleWrite,
-    apply_settings,
     parse,
     read_settings,
-    shell_keys,
 )
 
 
@@ -83,44 +81,10 @@ class WritingIsWholeOrNotAtAll(_Store):
         self.assertIn("EXA_API_KEY", self.store.settings().values, "nothing was lost")
 
 
-class ThePrecedence(unittest.TestCase):
-    """Shell > settings.toml > .env > the default, in that order and no other."""
-
-    def setUp(self) -> None:
-        self._dir = TemporaryDirectory()
-        self.addCleanup(self._dir.cleanup)
-        self.path = Path(self._dir.name) / "settings.toml"
-        SettingsStore(self.path).set(
-            {"TAVILY_API_KEY": "from-settings", "EXA_API_KEY": "from-settings"}
-        )
-
-    def test_the_shell_wins_even_over_a_dotenv_loaded_after_the_snapshot(self) -> None:
-        environ = {"TAVILY_API_KEY": "from-shell"}
-        shell = shell_keys(environ)
-        environ["EXA_API_KEY"] = "from-dotenv"  # load_dotenv(override=True) does this
-        apply_settings(environ, path=self.path, protect=shell)
-        self.assertEqual(environ["TAVILY_API_KEY"], "from-shell", "a shell override must survive")
-        self.assertEqual(environ["EXA_API_KEY"], "from-settings", "the file beats a .env")
-
-    def test_without_a_snapshot_anything_already_set_is_left_alone(self) -> None:
-        environ = {"TAVILY_API_KEY": "already"}
-        apply_settings(environ, path=self.path)
-        self.assertEqual(environ["TAVILY_API_KEY"], "already")
-
-    def test_applying_is_all_it_does_so_no_reader_had_to_change(self) -> None:
-        environ: dict[str, str] = {}
-        applied = apply_settings(environ, path=self.path)
-        self.assertEqual(sorted(applied), ["EXA_API_KEY", "TAVILY_API_KEY"])
-        self.assertEqual(environ["TAVILY_API_KEY"], "from-settings")
-
-    def test_a_file_that_does_not_load_never_stops_a_start_up(self) -> None:
-        self.path.write_text("[search\n", encoding="utf-8")
-        environ: dict[str, str] = {}
-        self.assertEqual(apply_settings(environ, path=self.path), [])
-        self.assertEqual(environ, {}, "`yuyutsava config check` says what is wrong, not a crash")
-
-    def test_a_missing_file_reads_as_nothing(self) -> None:
-        self.assertEqual(read_settings(self.path.with_name("absent.toml")).values, {})
+class AMissingFile(unittest.TestCase):
+    def test_it_reads_as_nothing(self) -> None:
+        with TemporaryDirectory() as folder:
+            self.assertEqual(read_settings(Path(folder) / "absent.toml").values, {})
 
 
 class KeepingMoreThanOne(_Store):

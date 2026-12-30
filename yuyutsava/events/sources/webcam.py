@@ -42,6 +42,7 @@ import os
 import sys
 from pathlib import Path
 
+from yuyutsava.config.installation import installation
 from yuyutsava.events.registry import register_source
 from yuyutsava.events.source import EventSource, SourceContext
 from yuyutsava.storage.paths import blobs_dir
@@ -65,8 +66,8 @@ class WebcamSource(EventSource):
             import cv2  # type: ignore  # noqa: F401, PLC0415 — optional dependency
         except ImportError:
             logger.error(
-                "opencv-python not installed; webcam source disabled. "
-                "Install with: uv pip install 'yuyutsava[vision]'"
+                "opencv-python not installed; webcam source disabled. Add it with: %s",
+                installation().add_command("vision"),
             )
             await ctx.cancelled.wait()
             return

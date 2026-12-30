@@ -19,7 +19,7 @@ import wave
 from pathlib import Path
 
 from yuyutsava.voice.backends.tts import TTS
-from yuyutsava.voice.optional import INSTALL_HINT, require
+from yuyutsava.voice.optional import install_hint, require
 
 logger = logging.getLogger("yuyutsava.voice.synth")
 
@@ -54,7 +54,7 @@ def _decode_to_pcm(path: Path) -> tuple[bytes, int]:
     except wave.Error:
         pass  # not a PCM WAV — try soundfile (mp3/flac/ogg)
 
-    missing = f"non-WAV TTS output needs soundfile — {INSTALL_HINT}"
+    missing = f"non-WAV TTS output needs soundfile — {install_hint()}"
     np = require("numpy", missing)
     sf = require("soundfile", missing)
 
@@ -100,7 +100,7 @@ def _to_mono16_fallback(raw: bytes, channels: int, width: int) -> bytes:
     np = require(
         "numpy",
         f"cannot decode {width * 8}-bit audio without `audioop` (Python <3.13) "
-        "or numpy — install: uv pip install 'yuyutsava[voice]'",
+        f"or numpy — {install_hint()}",
     )
 
     dtype = {1: np.uint8, 4: np.int32}.get(width)

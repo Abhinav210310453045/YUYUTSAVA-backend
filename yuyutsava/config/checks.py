@@ -23,6 +23,8 @@ from dataclasses import dataclass
 
 import httpx
 
+from yuyutsava.config.installation import installation
+
 #: How long any one probe may take. Long enough for a cold container, short
 #: enough that a wizard with five of them does not feel hung.
 TIMEOUT = 8.0
@@ -96,7 +98,7 @@ def check_postgres(dsn: str = "") -> Check:
         return Check(
             name,
             problem="the psycopg driver is not installed",
-            fix="Reinstall with `python scripts/install.py`, which includes it.",
+            fix=f"Install YUYUTSAVA again: {installation().repair_command()}",
         )
     try:
         with psycopg.connect(target, connect_timeout=int(TIMEOUT)) as connection:
@@ -125,8 +127,8 @@ def check_kroki(url: str = "") -> Check:
         return Check(
             name,
             problem=f"it is not reachable ({type(exc).__name__})",
-            fix="Start it with `docker compose -f docker-compose.kroki.yml up -d` in the "
-            "YUYUTSAVA checkout, or point YUYUTSAVA_KROKI_URL at a Kroki you already run.",
+            fix="Start it with `yuyutsava setup --section diagrams`, or point "
+            "YUYUTSAVA_KROKI_URL at a Kroki you already run.",
         )
     if answer.status_code == 200:
         return Check(name)
@@ -147,9 +149,8 @@ def check_langfuse(host: str = "") -> Check:
         return Check(
             name,
             problem=f"it is not reachable ({type(exc).__name__})",
-            fix="Start it with `docker compose --profile langfuse up -d` in the YUYUTSAVA "
-            "checkout. It takes host port 3000, which most frontend dev servers also "
-            "want — remap it in docker-compose.yml if something else needs 3000.",
+            fix="Start it with `yuyutsava setup --section observability`. It takes port "
+            "3000 on this computer, which most frontend dev servers also want.",
         )
     if answer.status_code < 400:
         return Check(name)

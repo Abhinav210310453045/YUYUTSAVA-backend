@@ -271,7 +271,8 @@ class TheWholeRun(_Setup):
         self.assertTrue(self.wizard(ui, containers=containers, fails=("postgres", "kroki")).run())
         self.assertEqual(ui.answers, [], "it asked less than a first run should")
         self.assertEqual(self.models_ran, 1)
-        self.assertEqual(env_source().values(), {"TAVILY_API_KEY": "tvly-key"})
+        self.assertEqual(settings_source().values(), {"TAVILY_API_KEY": "tvly-key"})
+        self.assertFalse(env_source().exists, "a new user never gets a .env")
         said = " ".join(ui.questions + ui.said).lower()
         for piece in ("docker", "postgres", "container", "kroki", "langfuse", "ollama"):
             with self.subTest(piece=piece):

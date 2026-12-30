@@ -18,11 +18,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Literal
 
-try:
-    from dotenv import load_dotenv
-except ImportError:
-    load_dotenv = None  # type: ignore[assignment, misc]
-
 from yuyutsava.aio import run as aio_run
 from yuyutsava.cli.commands import daemon_ctl
 from yuyutsava.cli.commands.attach import run_attach
@@ -41,9 +36,10 @@ from yuyutsava.cli.tooling import (
     setup_logging,
 )
 from yuyutsava.config.execution import DockerSettings, LocalSettings
+from yuyutsava.config.installation import product_version
 from yuyutsava.config.logs import quiet_grpc_fork_logs
 from yuyutsava.config.search import SearchConfig
-from yuyutsava.config.settings_file import apply_settings, shell_keys
+from yuyutsava.config.settings_file import load_settings
 from yuyutsava.core.deps import MasterDeps
 from yuyutsava.core.engine import build_cli_deepagent
 from yuyutsava.llm.config.watch import ConfigSource
@@ -112,10 +108,7 @@ def _offer_setup_before(argv: list[str]) -> None:
         return
     if args.list_scenarios or args.print_tools or args.list_sessions or args.delete_session:
         return
-    shell = shell_keys()  # before any .env: these are the user's own, and win
-    if load_dotenv:
-        load_dotenv()  # what the wizard finds includes a .env setup
-    apply_settings(protect=shell)
+    load_settings()  # what the wizard finds includes a .env setup
     startup_status.pause()  # the offer asks a question; the warning is a line of its own
     try:
         if not offer_setup():  # the wizard has just asked about them itself
@@ -273,6 +266,13 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
 
 def _add_display_args(p: argparse.ArgumentParser) -> None:
     """How much the terminal shows."""
+    p.add_argument(
+        "--version",
+        "-V",
+        action="version",
+        version=f"yuyutsava {product_version()}",
+        help="Print the version and exit.",
+    )
     p.add_argument(
         "--verbose",
         "-v",
@@ -539,14 +539,12 @@ def _local_settings_from_args(args: argparse.Namespace) -> LocalSettings:
 def main(argv: list[str] | None = None) -> int:
     """Sync entry point required by setuptools console_scripts."""
     ensure_state_dirs()
+    load_settings()  # before any command: `setup`, `models` and `attach` read them too
     return dispatch(list(argv) if argv is not None else sys.argv[1:])
 
 
 async def _async_main(argv: list[str] | None = None, *, force_chat: bool = False) -> int:
-    shell = shell_keys()  # before any .env: these are the user's own, and win
-    if load_dotenv:
-        load_dotenv()
-    apply_settings(protect=shell)
+    load_settings()  # again: the first-run setup may just have written some
 
     args = _build_parser().parse_args(argv)
     setup_logging(verbose=args.verbose, debug_plumbing=args.debug_plumbing)

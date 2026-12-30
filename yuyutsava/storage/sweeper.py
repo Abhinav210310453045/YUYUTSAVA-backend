@@ -169,7 +169,7 @@ class UnifiedSweeper:
     only borrows the live saver to sweep its checkpoint rows.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913  one keyword per store it sweeps
         self,
         *,
         store: EventPayloadSweeper,
