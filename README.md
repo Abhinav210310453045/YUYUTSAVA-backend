@@ -16,49 +16,62 @@ Built on [LangGraph](https://github.com/langchain-ai/langgraph) and
 [deepagents](https://github.com/langchain-ai/deepagents), with a permission
 layer between the model and your filesystem.
 
-> **Status: alpha.** It is used daily by its author, and the internals still
-> move. Interfaces are not yet stable. See
-> [docs/code-review/](docs/code-review/) for a candid assessment of the
-> codebase's structure, what was fixed, and what is still carried.
+> **Status: beta.** Used daily by its author, and new to everyone else. Through every
+> 1.x release the commands, the settings files, the `/v1` API and your saved chats keep
+> working. What is inside still moves: see [docs/code-review/](docs/code-review/).
 
 ![The YUYUTSAVA desktop app, opening on a new chat](docs/assets/app-home.png)
 
 ---
 
-## Requirements
+## Install
 
-- **Python 3.11 or 3.12** — `scripts/install.py` pins both environments to the
-  version in `.python-version`, and uv fetches that interpreter if you haven't
-  got it, so any Python can *run* the installer. 3.13 is not supported yet: the
-  voice extra pins `onnxruntime<1.20` (newer releases silently break wake-word
-  detection) and no release under that ceiling ships a 3.13 wheel.
-- **[uv](https://docs.astral.sh/uv/)** (recommended) or pip
-- **Node 18+** — only for the desktop app
-
-That is all. Docker is only for running agents' commands
-[in a sandbox](#sandboxed-execution), and Postgres only for
-[running YUYUTSAVA on a server](docs/guides/deploy.md).
-
----
-
-## Quick start
+**macOS and Linux**
 
 ```bash
-git clone https://github.com/Abhinav210310453045/YUYUTSAVA-backend.git
-cd YUYUTSAVA-backend
-python scripts/install.py     # the desktop app and the `yuyutsava` command
-
-yuyutsava setup               # connect a model; add a web search key if you have one
+curl -LsSf https://raw.githubusercontent.com/Abhinav210310453045/YUYUTSAVA-backend/main/install.sh | sh
 ```
 
-Run a task:
+**Windows**
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/Abhinav210310453045/YUYUTSAVA-backend/main/install.ps1 | iex"
+```
+
+**Any of them, if you already have [uv](https://docs.astral.sh/uv/)**
 
 ```bash
-yuyutsava "list every Python file in this repo and count the lines"
+uv tool install yuyutsava
 ```
 
-The first chat offers the same setup if you skip it. The desktop app has its
-own setup wizard and opens it whenever no model is set up.
+You don't need Python: uv fetches one that fits. You don't need Docker or a database
+either. Docker is only for running agents' commands [in a sandbox](#sandboxed-execution),
+and Postgres only for [running YUYUTSAVA on a server](docs/guides/deploy.md).
+
+Then start it, in the folder you want it to work in:
+
+```bash
+yuyutsava
+```
+
+The first run asks which AI model to use, and that is all it needs. Or give it one task:
+
+```bash
+yuyutsava "list every Python file here and count the lines"
+```
+
+| | |
+|---|---|
+| Update | `uv tool upgrade yuyutsava` |
+| Remove | `uv tool uninstall yuyutsava` (your chats and settings stay in `~/.yuyutsava`) |
+| Add a feature | `uv tool install --force "yuyutsava[voice]"` |
+
+The features to add: `voice`, `visuals` (charts and tables), `vision` (the webcam),
+`hotkeys` (Linux only), and the providers `vertex`, `bedrock`, `mistral` and `cohere`. For several,
+separate them with commas. YUYUTSAVA gives you the command when you reach for one.
+
+This installs the terminal command and the daemon. The desktop app is not a download
+yet: it runs [from the source code](#working-on-yuyutsava).
 
 ### Setting up
 
@@ -77,73 +90,30 @@ Running it on a server is a different job, with its own sections (`storage`,
 `diagrams`, `observability`) and its own guide:
 [docs/guides/deploy.md](docs/guides/deploy.md).
 
-### Where settings are kept
+### Changing settings
 
-Models live in `~/.yuyutsava/models.toml`. Everything else lives in whichever
-of these you choose:
-
-- **`~/.yuyutsava/settings.toml`** — checked before it is saved, written whole
-  or not at all, and you can keep more than one version of it
-  (`yuyutsava config version save work`).
-- **a `.env` file** — the project's or `~/.yuyutsava/.env`, which is what
-  YUYUTSAVA has always read.
-
-Both are read. A variable set in your shell wins over both; `settings.toml`
-wins over a `.env`. Change your mind at any time with `yuyutsava config move
---to settings` or `--to env` — it carries the values across.
+Every setting has a default, so there is nothing to work through. To change one:
 
 ```bash
-yuyutsava config list                 # every setting, and which file it came from
-yuyutsava config set TAVILY_API_KEY … # change one
-yuyutsava config check                # does it actually work?
-yuyutsava config where                # which file you are editing
+yuyutsava config
 ```
 
-`.env.example` is the reference for every variable — 17 numbered sections, each
-stating its own defaults, all of it optional.
-
-### Installing
-
-`scripts/install.py` is the one way to install, and to update after a pull:
+It opens a menu with the settings people do change. Type a word to find any other.
+The same from a script:
 
 ```bash
-python scripts/install.py              # both: the desktop app and the terminal command
-python scripts/install.py --ui         # the desktop app only
-python scripts/install.py --cli        # the `yuyutsava` command only
-python scripts/install.py --extra dev  # plus the test tools
-python scripts/install.py --lean       # without the optional features
-python scripts/install.py --doctor     # check this machine, install nothing
+yuyutsava config list                        # the common ones, and any you changed
+yuyutsava config set TAVILY_API_KEY tvly-…   # change one
+yuyutsava config check                       # does it actually work?
 ```
 
-Both come from `uv.lock`, with every feature by default — all the model
-providers, voice, the webcam source, charts. `--ui` sets up
-the checkout's `.venv`, which the desktop app runs its daemon in, without ever
-removing anything already there. `--cli` installs the `yuyutsava` command on
-your PATH, editable, constrained to the lock. Don't install with `uv sync`
-yourself: a plain `uv sync` is exact, and uninstalls every optional feature it
-isn't told about. Nor with `pipx install -e .` or a bare `uv tool install -e .`:
-they resolve the newest versions the ranges allow, which the tests never ran.
-If you have a pipx install, run `pipx uninstall yuyutsava` first.
+They are kept in `~/.yuyutsava/settings.toml`, which the terminal, the daemon and the
+desktop app share. A variable set in your shell wins over it. If you already keep
+settings in `~/.yuyutsava/.env`, that still works; `yuyutsava config move --to settings`
+moves them.
 
-**If the install fails**, run `python scripts/install.py --doctor`: it reports
-what about this machine would break an install, each as a problem and a fix.
-Most failures here are the machine, not the project, and the installer already
-guards the two that have actually bitten someone:
-
-- **A `.venv` inside OneDrive, Dropbox or Google Drive.** Sync takes ownership
-  of installed files, and because uv hardlinks out of its cache, one synced
-  `.venv` turns that shared cache into cloud placeholders for *every* project on
-  the machine — after which Windows refuses to link them (`os error 396`).
-  Installs here copy instead of linking, so they survive it; keep virtualenvs
-  out of synced folders anyway.
-- **The wrong interpreter.** Both installs are pinned to `.python-version`, so
-  uv never picks the machine's newest Python, which may have no wheel for a
-  pinned dependency.
-
-When something it recognises goes wrong, the installer says so in plain terms
-and offers the exact repair — `--heal=ask` is the default and waits for you;
-`--heal=auto` doesn't ask; `--heal=never` exits 3 and prints the command for
-whatever is driving it (that is how the desktop app asks you in a dialog).
+**MCP servers** go in `~/.yuyutsava/mcp_config.json`, by hand for now:
+[how](docs/reference/configuration.md).
 
 ### Choosing models
 
@@ -183,7 +153,8 @@ Touch ID or your password first (Windows Hello on Windows, polkit on Linux).
 | Provider types | |
 |---|---|
 | OpenAI-compatible (no extra install) | `groq` · `openrouter` · `ollama` · `openai` · `openai_compatible` |
-| Native SDK (installed by default; `--lean --extra <name>` for only some) | `anthropic` · `google` · `vertex` · `bedrock` · `azure` · `mistral` · `cohere` |
+| Native SDK, in every install | `anthropic` · `google` · `azure` |
+| Native SDK, [added when you want it](#install) | `vertex` · `bedrock` · `mistral` · `cohere` |
 
 `openai_compatible` plus a base URL covers xAI, DeepSeek, Together, Fireworks,
 Perplexity, Cerebras, DeepInfra and anything else speaking that API. `ollama`
@@ -224,7 +195,7 @@ Full list via `yuyutsava --help`.
 Tools can run inside a container instead of on the host:
 
 ```bash
-docker build -t yuyutsava-sandbox:local -f yuyutsava/docker_sandbox/Dockerfile .
+docker build -t yuyutsava-sandbox:local https://raw.githubusercontent.com/Abhinav210310453045/YUYUTSAVA-backend/main/yuyutsava/docker_sandbox/Dockerfile
 
 yuyutsava --execution docker \
           --docker-image yuyutsava-sandbox:local \
@@ -240,9 +211,9 @@ container; `--docker-network none` removes outbound network.
 ## The daemon and desktop app
 
 ```bash
-uv run yuyutsava daemon               # add --verbose to watch it work
-uv run yuyutsava daemon --status      # PID, URLs, uptime
-uv run yuyutsava daemon --stop
+yuyutsava daemon               # add --verbose to watch it work
+yuyutsava daemon --status      # PID, URLs, uptime
+yuyutsava daemon --stop
 ```
 
 It serves on `http://127.0.0.1:7654`. Loopback binds skip auth; binding
@@ -252,7 +223,8 @@ elsewhere requires `YUYUTSAVA_API_TOKEN`.
 > mode and shuts off the web API the app connects to. To serve the API without
 > opening the app (how the app itself starts the daemon), pass `--no-app`.
 
-The desktop app is an Electron client in [`electron-app/`](electron-app/):
+The desktop app is an Electron client in [`electron-app/`](electron-app/). It needs
+[the source code](#working-on-yuyutsava) and Node 18 or newer:
 
 ```bash
 cd electron-app
@@ -313,6 +285,7 @@ Optional files in `~/.yuyutsava/` (override with `YUYUTSAVA_HOME`):
 
 | File | Controls |
 |---|---|
+| `settings.toml` | Everything that is not a model ([Changing settings](#changing-settings)) |
 | `models.toml` | Providers, logins, the default model and each task's ([Choosing models](#choosing-models)); its keys in `secrets.toml` |
 | `mcp_config.json` | Which MCP servers start; which agents see their tools. A trusted workspace can add its own in `<workspace>/.yuyutsava/mcp_config.json` |
 | `permissions.json` | Which tool calls skip the prompt; daily caps |
@@ -376,13 +349,53 @@ test/            tests
 
 ---
 
-## Contributing
+## Working on YUYUTSAVA
 
-Issues and pull requests are welcome. Branch from `main` using a
-`feat/`, `fix/`, `docs/`, `chore/`, `refactor/`, `perf/` or `test/` prefix,
-keep one logical change per PR, and title it as a
-[Conventional Commit](https://www.conventionalcommits.org/) — PRs are squashed,
-so the title becomes the commit message.
+For changing the code, or running the desktop app:
+
+```bash
+git clone https://github.com/Abhinav210310453045/YUYUTSAVA-backend.git
+cd YUYUTSAVA-backend
+python scripts/install.py              # the desktop app and the `yuyutsava` command
+```
+
+Any Python can run the installer; it fetches 3.11 for YUYUTSAVA itself. It installs from
+`uv.lock` with every feature, and is also how to update after a pull:
+
+```bash
+python scripts/install.py --ui         # the desktop app only
+python scripts/install.py --cli        # the `yuyutsava` command only
+python scripts/install.py --extra dev  # plus the test tools
+python scripts/install.py --lean       # without the optional features
+python scripts/install.py --doctor     # check this machine, install nothing
+```
+
+`--ui` sets up the checkout's `.venv`, which the desktop app runs its daemon in, without
+ever removing anything already there. `--cli` puts an editable `yuyutsava` on your PATH,
+constrained to the lock. Don't install a checkout with `uv sync`, `pipx install -e .` or a
+bare `uv tool install -e .`: the first uninstalls every optional feature it isn't told
+about, and the others resolve versions the tests never ran. Here a `.env` works too;
+[.env.example](.env.example) lists every variable.
+
+**If the install fails**, run `python scripts/install.py --doctor`: it reports what about
+this machine would break an install, each as a problem and a fix. The two that have
+actually bitten someone:
+
+- **A `.venv` inside OneDrive, Dropbox or Google Drive.** Sync takes ownership of
+  installed files, and because uv hardlinks out of its cache, one synced `.venv` turns
+  that shared cache into cloud placeholders for *every* project on the machine, after
+  which Windows refuses to link them (`os error 396`). Installs here copy instead of
+  linking, so they survive it; keep virtualenvs out of synced folders anyway.
+- **The wrong interpreter.** Both installs are pinned to `.python-version`, so uv never
+  picks the machine's newest Python, which may have no wheel for a pinned dependency.
+
+When something it recognises goes wrong, the installer says so in plain terms and offers
+the exact repair. `--heal=ask` is the default and waits for you; `--heal=auto` doesn't
+ask; `--heal=never` exits 3 and prints the command for whatever is driving it (that is
+how the desktop app asks you in a dialog).
+
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how
+branches and version numbers go together, and what to run before you open one.
 
 ---
 

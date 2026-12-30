@@ -66,7 +66,7 @@ Keyset (cursor) pagination, newest-first, on the three list endpoints:
 ```json
 {
   "name": "yuyutsava",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "api_version": "v1",
   "capabilities": {
     "model_routing": true,      // YUYUTSAVA_MODEL_ROUTING=1 → tasks carry complexity/model

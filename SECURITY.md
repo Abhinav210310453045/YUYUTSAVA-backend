@@ -13,7 +13,7 @@ Useful things to include: what an attacker can do, the conditions required, and
 a reproduction if you have one. Please say whether you intend to disclose
 publicly and on what timeline.
 
-This is a single-maintainer alpha project, so please be realistic about
+This is a single-maintainer beta project, so please be realistic about
 response times. You will get an acknowledgement; a fix depends on severity and
 on how much of the design has to move.
 

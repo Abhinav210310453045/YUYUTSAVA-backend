@@ -7,15 +7,17 @@ one to be set up.
 
 | File | Controls |
 |---|---|
+| `settings.toml` | Everything that is not a model or in a file below. Change it with `yuyutsava config` (a menu) or `yuyutsava config set NAME value` |
 | `models.toml` | Every model provider, login and model; the default and each task's — see [Models](#models-modelstoml) |
 | `secrets.toml` | The keys `models.toml` names as `secret:<name>`; readable by its owner alone |
 | `mcp_config.json` | Which MCP servers start, and which agents see their tools |
 | `permissions.json` | Which tool calls skip the permission prompt, and daily caps |
 | `events_config.json` | Which event sources run and how they are tuned |
 
-Environment variables are documented inline in
-[`.env.example`](../../.env.example), which is organised into 16 numbered
-sections and states its own defaults.
+Every setting is also an environment variable of the same name. One set in your shell
+wins over `settings.toml`, which wins over `~/.yuyutsava/.env`, then a checkout's own
+`.env`, then the default. All are listed in [`.env.example`](../../.env.example) with
+their defaults. An installed YUYUTSAVA never reads a `.env` outside `~/.yuyutsava`.
 
 Everything yuyutsava writes *inside* a workspace lives in one hidden
 directory, `<workspace>/.yuyutsava/` — see
@@ -196,7 +198,8 @@ reads any more.
 |---|---|
 | `mcp_config.json`, `permissions.json`, `events_config.json` | Always — the three config files above. |
 | `models.toml`, `secrets.toml` | Always. The models, and the keys they name ([Models](#models-modelstoml)). |
-| `.env` | Always. App-managed overrides the daemon loads *after* the project `.env`. |
+| `settings.toml`, `settings-versions/` | Always. Every setting that is not a model, and the versions you kept. |
+| `.env` | Only if you already had one. Read after `settings.toml`; `yuyutsava config move --to settings` empties it. |
 | `skills/<name>/SKILL.md` | Always. Personal-scope skills (`sk_write_skill` writes here). |
 | `agents/<agent>/memory/` | Always. Per-agent learned behaviour (`um_*`), with `MEMORY.md` as the injected index. |
 | `blobs/` | Always. `artifacts/` (rich artifacts), `todoboard/`, `voice/`, `webcam/`. |

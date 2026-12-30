@@ -1317,7 +1317,7 @@ Where no push transport exists, the UI polls on a timer. There is no long-pollin
 |---|---|---|
 | TODO board list | [`todos/TodosPanel.jsx:254`](../../electron-app/src/renderer/components/todos/TodosPanel.jsx#L254) | 5 s (paused while a card is open) |
 | Sessions list | [`sessions/SessionsPanel.jsx:142`](../../electron-app/src/renderer/components/sessions/SessionsPanel.jsx#L142) | 5 s |
-| Background-task transcript | [`background-tasks/TaskDetail.jsx:139`](../../electron-app/src/renderer/components/background-tasks/TaskDetail.jsx#L139) | 1.5 s, only while live |
+| Background-task transcript | [`tasks/useTaskTranscript.js:60`](../../electron-app/src/renderer/components/tasks/useTaskTranscript.js#L60) | 1.5 s, only while live |
 | Daemon status (via IPC) | [`settings/SettingsPanel.jsx:101`](../../electron-app/src/renderer/components/settings/SettingsPanel.jsx#L101) | 3 s |
 | Tray status (main process) | [`main/index.js:199`](../../electron-app/src/main/index.js#L199) → `GET /health` | 4 s |
 

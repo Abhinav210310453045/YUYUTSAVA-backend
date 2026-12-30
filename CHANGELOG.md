@@ -4,11 +4,25 @@ All notable changes to this project are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
-While the version stays `0.x`, minor bumps may contain breaking changes.
+From 1.0.0 on, a change to something you rely on (a command, a settings file, the
+`/v1` API, your saved chats) needs a new first number. See
+[CONTRIBUTING.md](CONTRIBUTING.md#branching-and-pull-requests).
 
 ## [Unreleased]
 
+## [1.0.0]
+
+The first release you can install without the source code.
+
 ### Added
+- **Install it with one command.** `uv tool install yuyutsava`, or one line that also
+  installs uv. There is nothing to clone. `uv tool upgrade yuyutsava` updates it, and a
+  chat says when there is something to update to. Every library is the exact version
+  that was tested.
+- **`yuyutsava config` opens a menu.** A few topics, each with only the settings people
+  change; typing finds any other. Nothing in it has to be set. Every setting can now
+  also be changed with `yuyutsava config set`, where 27 could only be set in a `.env`.
+- **`yuyutsava --version`.**
 - **Give a chat images, audio, video and PDFs.** Paste, drop or use + in the app, in
   Tinker and in Voice; in the terminal, drag a file in or press `Ctrl+V` for a copied
   image, and `/detach` removes it. A file the chosen model can't take says so and waits
@@ -167,8 +181,94 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   `rich.panel.Panel` — a Panel must know its whole contents before it can close,
   and prose is committed block by block so a long answer appears while it is
   being written (`cli/render/prose_frame.py`).
+- **The Logs panel shows what the daemon is doing.** It used to contain only
+  HTTP access lines — the UI's own polling — while ~500 log records across
+  ~150 loggers went to stderr. A log bridge now forwards them as structured
+  `app_log` events with level and subsystem, and the panel gained a filter, a
+  minimum-level select and an HTTP toggle. The titlebar log-level dropdown
+  finally affects what you can see.
+- Transient asides (provider retries, an unpriced model) appear in the CLI's
+  context column instead of printing over the transcript or the prompt.
+- `docs/design/computer-use.md` — the accessibility-tree-first design for GUI
+  control, with what is already installed and permitted, and the two genuine
+  gaps. Design only; nothing is implemented.
+- Context and cost telemetry, in both fronts. A context meter measures every
+  model call — how full the input window is and what it is made of (system
+  prompt, tool schemas, memory, skills, messages), plus the call's reported
+  tokens and the conversation's running spend — and publishes it to whoever is
+  displaying it. Previously a session filling its window looked exactly like
+  one that was fine, and the numbers could only be reconstructed from the
+  database afterwards.
+  - **CLI:** `yuyutsava chat` opens a split view on a TTY 90+ columns wide —
+    transcript left, a context column right that never scrolls away. It takes
+    the alternate screen, so `--classic` (or `YUYUTSAVA_REPL_DASHBOARD=0`)
+    keeps the single-pane transcript and a narrower terminal falls back
+    automatically. PgUp/PgDn or the wheel scrolls, `End` follows, `Ctrl+G`
+    hides the panel, `Ctrl+L` clears. `/context` prints the full breakdown.
+  - **App:** a collapsible context column on the chat and voice screens (a
+    one-line meter in the header, resizable panel behind it), and a new
+    **Settings → Usage** section with totals, per-model bars, a per-day series
+    and a per-session table across every session.
+  - Segment sizes are estimates and are marked `≈` — a provider reports one
+    total per prompt, not a figure per region — calibrated against each
+    conversation's reported input tokens. Last-call figures are the provider's
+    own numbers.
+- `llm_usage` records `cache_read_tokens` and `cache_creation_tokens`. Cache
+  reads are the dominant cost lever on a long conversation and nothing stored
+  them, so a cheap session and an expensive one were indistinguishable in the
+  ledger. Both are subsets of `input_tokens`, not additions to it.
+- `GET /usage/summary` (totals, per-model and a per-day series for one range,
+  in one call) and `GET /usage/sessions` (per-conversation spend, joined to
+  session titles). `GET /usage` rows gained the cache columns, and
+  `WS /ws/converse` carries `usage` frames while a turn runs.
+- A model with no entry in `model_prices.json` now reads *unpriced* everywhere
+  instead of `$0.00`; `/usage/summary` names which models those are, so a
+  total that is an undercount says so.
+- `ctx_history`, `ctx_history_message` and `ctx_history_grep`: page, read and
+  search this conversation's verbatim messages. Compaction is the only step
+  that removes messages from the live context, and until now the summary it
+  left behind was the only trace — the originals were in the transcript store
+  with no way to ask for them. The summary and its prompt now name the
+  read-back path.
+- Line-addressed artifact reads: `ctx_fetch_artifact(id, start_line=…,
+  line_count=…)` beside the character form, so a `ctx_grep_artifact` hit can
+  be widened directly.
+- Token accounting for standalone CLI runs (previously daemon-only): each turn
+  prints its calls, tokens and estimated cost, and `/usage` reports session
+  totals by model. `/skills` shows which skills were recalled this turn and
+  what else is available.
+- Artifacts render inline in the terminal, inside a bounded box — markdown,
+  text, code, csv and json drawn in place, html/jsx/audio announced with their
+  path. Display-only: the body is read from disk, never added to the
+  conversation.
+- A macOS host-control skill pack (`macos-open-app-or-url`,
+  `chrome-profile-by-email`, `whatsapp-mac-chat-db`, `macos-app-local-data`).
+- Per-workspace state directory `<workspace>/.yuyutsava/` — the only place
+  yuyutsava writes inside a workspace: `sandbox/`, `scripts/`, `outputs/`,
+  `tmp/`, workspace `skills/`, the append-only `ChangeLog.md`,
+  `Assumptions.md` and `workspace_memory.md`, and an optional workspace-level
+  `mcp_config.json`. It carries its own `*` `.gitignore`. `WorkspaceLayout`
+  (`storage/paths.py`) is the single source of truth for these paths.
+- `tr_write_file(append=True)` for the append-only knowledge files, and a
+  shared WORKSPACE STATE prompt block telling every agent what lives where and
+  how to recall from it (`tr_grep` the state dir before starting).
+- Workspace-level MCP config, merged with the global one and gated by a
+  `trusted_workspaces` list; `${YUYUTSAVA_WORKSPACE}` and `$VAR` expand in
+  `command`, `args`, `url` and `env`. The standalone CLI now starts MCP servers
+  too — previously only the daemon did.
+- Docker mode runs `tr_execute_in_sandbox` and `tr_run_python` inside the
+  container; before, the container was started but every tool ran on the host.
 
 ### Changed
+- **Settings live in one file, `~/.yuyutsava/settings.toml`**, which setup, the
+  terminal, the daemon and the desktop app all read and write. A `.env` you already have
+  keeps working; `yuyutsava config move --to settings` moves it.
+- **`yuyutsava config list` is short**: the common settings and any you changed. `--all`
+  shows every one.
+- **Vertex AI, Bedrock, Mistral and Cohere are added when you want them.** Setup gives
+  the command before it asks for their keys. Claude, Gemini, Ollama and every
+  OpenAI-compatible service work from the start. On Linux, so are hotkeys.
+- **Python 3.11 or 3.12.** uv fetches one if you have neither.
 - **The diagram server is only for PlantUML and D2.** Agents write Mermaid unless you
   ask for another language, and `docker-compose.kroki.yml` starts one container.
 - **Setup asks for a model and a web search key, and is done.** Storage, the diagram
@@ -268,8 +368,68 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   declared directly. A new framework contract checks every keyword the host
   passes `run_server` (which takes `**kwargs`, so a renamed one would be
   ignored, not rejected) and every keyword the watchers pass the SDK.
+- One approximate token counter (`context/tokens.py`), shared by the context
+  meter, `/context` and the prompt inspector, deferring to the same langchain
+  function and per-model tuning the compactor uses. There were three
+  estimators and no two agreed — and the compactor's is the one that decides
+  when history is summarised away, so a panel disagreeing with it could have
+  shown "7 % used" while turns were being dropped.
+- `UsageStore.list` takes a `thread_id` filter. The CLI was fetching 2,000 rows
+  by time and filtering in Python, which silently under-reported a session's
+  own cost on a busy machine.
+- Vertex/Gemini declares its real 1,000,000-token input window, so compaction
+  triggers at 700k instead of the 89.6k the 128k fallback produced.
+- `sk_search_skill` is always visible instead of sitting behind `tool_search`,
+  and the prompt says to search for a saved procedure before deriving how to
+  drive an app, device, site or local data source.
+- The chat bundle no longer carries a `BudgetPolicy`. It accumulated per-call
+  input tokens for the bundle's lifetime against a cap documented as per-call
+  and was never reset, so a normal session crossed 120k within a few calls and
+  the agent was told to stop calling tools mid-task.
+  `YUYUTSAVA_CHAT_BUDGET_TOKENS` is gone; compaction is the control.
+- One retry ladder for a 429/503 before the first streamed chunk, not two
+  nested ones: the provider's own `max_retries` is pinned low and the quirk
+  owns the policy, bounded by `VERTEX_RETRY_BUDGET_SEC` (default 90) as well
+  as `VERTEX_MAX_RETRIES`. Retries show on the spinner, and giving up prints
+  one line with the session still open.
+- The CLI prompt is front-aware: in a terminal, tables belong in the reply as
+  Markdown, and there is no Artifacts tab to point at. The desktop-app prompt
+  is unchanged.
+- The chat banner reports the effective storage backend instead of
+  `YUYUTSAVA_SESSIONS_BACKEND`, which only selects the checkpointer default.
+- `GRPC_VERBOSITY=ERROR` at both entry points, so gRPC's fork handlers stop
+  printing over the renderer on every subprocess.
+- `chat_history` rotates at 10 MB.
+- Scratch, deliverables and deepagents temp moved from `<ws>/_sandbox`,
+  `<ws>/_output`, `<ws>/large_tool_results` and `<ws>/conversation_history`
+  into `<ws>/.yuyutsava/{sandbox,outputs,tmp}`. Existing directories are left
+  where they are. Workspace skills are read from `<ws>/.yuyutsava/skills/`.
+- Docker mounts: `<ws>/.yuyutsava` read-write at `/yuyutsava` (the container
+  workdir), the workspace read-only at `/workspace`; `/tmp` is a tmpfs.
+  `YUYUTSAVA_DOCKER_EXPORT_DIR` still works but is no longer needed.
+- `tr_grep` / `tr_glob` skip `.yuyutsava/` unless it is the search root.
+- `main` now carries the full development history and the current code. It had
+  been stalled four months behind the working branch.
+- Relicensed from MIT to Apache-2.0. Revisions published before 2026-08-31
+  remain available under MIT; see [NOTICE](NOTICE).
+- `streamlit` moved from a base dependency to the `streamlit` extra — it pulled
+  pydeck, altair, tornado and gitpython into every install and is imported
+  nowhere in the tree.
+- Documentation restructured into `docs/{architecture,reference,guides,design}`
+  with an index at `docs/README.md`.
+- README rewritten to describe the daemon, desktop app, voice, TODO board,
+  memory, MCP and all twelve providers.
 
 ### Fixed
+- **A search key given to setup reached the daemon and not the terminal**, because each
+  loaded settings its own way. There is now one loader, in one order: your shell,
+  `settings.toml`, `.env`, the default.
+- **A changed setting could be ignored after the daemon restarted itself or was started
+  by the app**, which passed the old values on as if your shell had set them.
+- **An agent without web search says how to turn it on** instead of guessing why it has
+  no search tool, and one with a wrong key says that.
+- **Messages about something missing give a command that works for how you installed
+  YUYUTSAVA**, not one that needs a checkout.
 - **Google models at `us` and `eu` work.** They were called at an address Google
   doesn't have ("Invalid hostname"). The location is now picked from a list, in the app
   and in `yuyutsava setup`, and a Google model you already have can be moved to another
@@ -372,8 +532,6 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
   after new output. The application's own repaint interval also drops from
   0.5 s to 0.12 s; every write already invalidates, so it is a safety net, but
   at half a second it was the longest anything could sit unseen.
-
-### Fixed
 - **On Vertex, every chat turn failed, even "hi", because of one MCP tool's
   schema.** Version 2.9.0 of the Google Drive MCP server declares
   `manage_accounts.account_id` as `"type": ["string", "null"]`, which is valid
@@ -472,140 +630,6 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
 - **The context meter reported `system prompt ≈0`** on every call, because it
   looked for a `SystemMessage` in state and the framework passes the prompt as
   `request.system_message`.
-
-### Added
-- **The Logs panel shows what the daemon is doing.** It used to contain only
-  HTTP access lines — the UI's own polling — while ~500 log records across
-  ~150 loggers went to stderr. A log bridge now forwards them as structured
-  `app_log` events with level and subsystem, and the panel gained a filter, a
-  minimum-level select and an HTTP toggle. The titlebar log-level dropdown
-  finally affects what you can see.
-- Transient asides (provider retries, an unpriced model) appear in the CLI's
-  context column instead of printing over the transcript or the prompt.
-- `docs/design/computer-use.md` — the accessibility-tree-first design for GUI
-  control, with what is already installed and permitted, and the two genuine
-  gaps. Design only; nothing is implemented.
-- Context and cost telemetry, in both fronts. A context meter measures every
-  model call — how full the input window is and what it is made of (system
-  prompt, tool schemas, memory, skills, messages), plus the call's reported
-  tokens and the conversation's running spend — and publishes it to whoever is
-  displaying it. Previously a session filling its window looked exactly like
-  one that was fine, and the numbers could only be reconstructed from the
-  database afterwards.
-  - **CLI:** `yuyutsava chat` opens a split view on a TTY 90+ columns wide —
-    transcript left, a context column right that never scrolls away. It takes
-    the alternate screen, so `--classic` (or `YUYUTSAVA_REPL_DASHBOARD=0`)
-    keeps the single-pane transcript and a narrower terminal falls back
-    automatically. PgUp/PgDn or the wheel scrolls, `End` follows, `Ctrl+G`
-    hides the panel, `Ctrl+L` clears. `/context` prints the full breakdown.
-  - **App:** a collapsible context column on the chat and voice screens (a
-    one-line meter in the header, resizable panel behind it), and a new
-    **Settings → Usage** section with totals, per-model bars, a per-day series
-    and a per-session table across every session.
-  - Segment sizes are estimates and are marked `≈` — a provider reports one
-    total per prompt, not a figure per region — calibrated against each
-    conversation's reported input tokens. Last-call figures are the provider's
-    own numbers.
-- `llm_usage` records `cache_read_tokens` and `cache_creation_tokens`. Cache
-  reads are the dominant cost lever on a long conversation and nothing stored
-  them, so a cheap session and an expensive one were indistinguishable in the
-  ledger. Both are subsets of `input_tokens`, not additions to it.
-- `GET /usage/summary` (totals, per-model and a per-day series for one range,
-  in one call) and `GET /usage/sessions` (per-conversation spend, joined to
-  session titles). `GET /usage` rows gained the cache columns, and
-  `WS /ws/converse` carries `usage` frames while a turn runs.
-- A model with no entry in `model_prices.json` now reads *unpriced* everywhere
-  instead of `$0.00`; `/usage/summary` names which models those are, so a
-  total that is an undercount says so.
-- `ctx_history`, `ctx_history_message` and `ctx_history_grep`: page, read and
-  search this conversation's verbatim messages. Compaction is the only step
-  that removes messages from the live context, and until now the summary it
-  left behind was the only trace — the originals were in the transcript store
-  with no way to ask for them. The summary and its prompt now name the
-  read-back path.
-- Line-addressed artifact reads: `ctx_fetch_artifact(id, start_line=…,
-  line_count=…)` beside the character form, so a `ctx_grep_artifact` hit can
-  be widened directly.
-- Token accounting for standalone CLI runs (previously daemon-only): each turn
-  prints its calls, tokens and estimated cost, and `/usage` reports session
-  totals by model. `/skills` shows which skills were recalled this turn and
-  what else is available.
-- Artifacts render inline in the terminal, inside a bounded box — markdown,
-  text, code, csv and json drawn in place, html/jsx/audio announced with their
-  path. Display-only: the body is read from disk, never added to the
-  conversation.
-- A macOS host-control skill pack (`macos-open-app-or-url`,
-  `chrome-profile-by-email`, `whatsapp-mac-chat-db`, `macos-app-local-data`).
-- Per-workspace state directory `<workspace>/.yuyutsava/` — the only place
-  yuyutsava writes inside a workspace: `sandbox/`, `scripts/`, `outputs/`,
-  `tmp/`, workspace `skills/`, the append-only `ChangeLog.md`,
-  `Assumptions.md` and `workspace_memory.md`, and an optional workspace-level
-  `mcp_config.json`. It carries its own `*` `.gitignore`. `WorkspaceLayout`
-  (`storage/paths.py`) is the single source of truth for these paths.
-- `tr_write_file(append=True)` for the append-only knowledge files, and a
-  shared WORKSPACE STATE prompt block telling every agent what lives where and
-  how to recall from it (`tr_grep` the state dir before starting).
-- Workspace-level MCP config, merged with the global one and gated by a
-  `trusted_workspaces` list; `${YUYUTSAVA_WORKSPACE}` and `$VAR` expand in
-  `command`, `args`, `url` and `env`. The standalone CLI now starts MCP servers
-  too — previously only the daemon did.
-- Docker mode runs `tr_execute_in_sandbox` and `tr_run_python` inside the
-  container; before, the container was started but every tool ran on the host.
-
-### Changed
-- One approximate token counter (`context/tokens.py`), shared by the context
-  meter, `/context` and the prompt inspector, deferring to the same langchain
-  function and per-model tuning the compactor uses. There were three
-  estimators and no two agreed — and the compactor's is the one that decides
-  when history is summarised away, so a panel disagreeing with it could have
-  shown "7 % used" while turns were being dropped.
-- `UsageStore.list` takes a `thread_id` filter. The CLI was fetching 2,000 rows
-  by time and filtering in Python, which silently under-reported a session's
-  own cost on a busy machine.
-- Vertex/Gemini declares its real 1,000,000-token input window, so compaction
-  triggers at 700k instead of the 89.6k the 128k fallback produced.
-- `sk_search_skill` is always visible instead of sitting behind `tool_search`,
-  and the prompt says to search for a saved procedure before deriving how to
-  drive an app, device, site or local data source.
-- The chat bundle no longer carries a `BudgetPolicy`. It accumulated per-call
-  input tokens for the bundle's lifetime against a cap documented as per-call
-  and was never reset, so a normal session crossed 120k within a few calls and
-  the agent was told to stop calling tools mid-task.
-  `YUYUTSAVA_CHAT_BUDGET_TOKENS` is gone; compaction is the control.
-- One retry ladder for a 429/503 before the first streamed chunk, not two
-  nested ones: the provider's own `max_retries` is pinned low and the quirk
-  owns the policy, bounded by `VERTEX_RETRY_BUDGET_SEC` (default 90) as well
-  as `VERTEX_MAX_RETRIES`. Retries show on the spinner, and giving up prints
-  one line with the session still open.
-- The CLI prompt is front-aware: in a terminal, tables belong in the reply as
-  Markdown, and there is no Artifacts tab to point at. The desktop-app prompt
-  is unchanged.
-- The chat banner reports the effective storage backend instead of
-  `YUYUTSAVA_SESSIONS_BACKEND`, which only selects the checkpointer default.
-- `GRPC_VERBOSITY=ERROR` at both entry points, so gRPC's fork handlers stop
-  printing over the renderer on every subprocess.
-- `chat_history` rotates at 10 MB.
-- Scratch, deliverables and deepagents temp moved from `<ws>/_sandbox`,
-  `<ws>/_output`, `<ws>/large_tool_results` and `<ws>/conversation_history`
-  into `<ws>/.yuyutsava/{sandbox,outputs,tmp}`. Existing directories are left
-  where they are. Workspace skills are read from `<ws>/.yuyutsava/skills/`.
-- Docker mounts: `<ws>/.yuyutsava` read-write at `/yuyutsava` (the container
-  workdir), the workspace read-only at `/workspace`; `/tmp` is a tmpfs.
-  `YUYUTSAVA_DOCKER_EXPORT_DIR` still works but is no longer needed.
-- `tr_grep` / `tr_glob` skip `.yuyutsava/` unless it is the search root.
-- `main` now carries the full development history and the current code. It had
-  been stalled four months behind the working branch.
-- Relicensed from MIT to Apache-2.0. Revisions published before 2026-08-31
-  remain available under MIT; see [NOTICE](NOTICE).
-- `streamlit` moved from a base dependency to the `streamlit` extra — it pulled
-  pydeck, altair, tornado and gitpython into every install and is imported
-  nowhere in the tree.
-- Documentation restructured into `docs/{architecture,reference,guides,design}`
-  with an index at `docs/README.md`.
-- README rewritten to describe the daemon, desktop app, voice, TODO board,
-  memory, MCP and all twelve providers.
-
-### Fixed
 - An oversized `task` or `tool_search` result was exempt from offload at every
   size, so it met the 100,000-character result guard with nothing stored
   behind it and the body became unrecoverable. Both now offload on size; the
@@ -657,9 +681,9 @@ While the version stays `0.x`, minor bumps may contain breaking changes.
 
 ---
 
-## [0.1.0] — unreleased
+## [0.1.0]
 
-The first tagged release. Development ran from 2026-04-10 and the commit
+Tagged `v0.1.0-simple-cli`, and never published. Development ran from 2026-04-10 and the commit
 history is intact; this entry summarises what the project contains at the
 point of its first release rather than itemising that history.
 
@@ -714,4 +738,6 @@ with Windows and Linux support alongside macOS.
 **`/v1` HTTP API** — a frozen contract for external clients, with bearer auth
 for non-loopback binds.
 
-[Unreleased]: https://github.com/Abhinav210310453045/YUYUTSAVA-backend/commits/main
+[Unreleased]: https://github.com/Abhinav210310453045/YUYUTSAVA-backend/compare/v1.0.0...main
+[1.0.0]: https://github.com/Abhinav210310453045/YUYUTSAVA-backend/releases/tag/v1.0.0
+[0.1.0]: https://github.com/Abhinav210310453045/YUYUTSAVA-backend/tree/v0.1.0-simple-cli
