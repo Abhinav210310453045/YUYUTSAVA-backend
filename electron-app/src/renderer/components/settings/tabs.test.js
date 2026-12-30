@@ -1,18 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import {
-  changedKeys,
-  isOn,
-  optionWords,
-  sectionsFor,
-  tabNamed,
-  tabOfGroup,
-  unsavedLabel,
-} from './tabs'
+import { changedKeys, isOn, sectionsFor, tabNamed, tabOfGroup, unsavedLabel } from './tabs'
 
 const v = (key) => ({ key })
+const tuning = (key) => ({ key, advanced: true })
 const GROUPS = [
   { name: 'Daemon', vars: [v('PORT'), v('YUYUTSAVA_ASYNC_SUBAGENTS')] },
-  { name: 'Voice', vars: [v('STT'), v('WAKE_WORDS'), v('WAKE_THRESHOLD')] },
+  { name: 'Voice', vars: [v('STT'), v('WAKE_WORDS'), tuning('WAKE_THRESHOLD')], title: 'Speech' },
   { name: 'Search', vars: [v('TAVILY')] },
 ]
 
@@ -20,7 +13,7 @@ describe('Settings layout', () => {
   it('puts a group nobody has placed on System', () => {
     expect(tabOfGroup('Something added next year')).toBe('system')
     expect(sectionsFor('system', [{ name: 'Quotas', vars: [v('Q')] }])).toEqual([
-      { title: 'Quotas', vars: [v('Q')], more: [] },
+      { title: 'Quotas', about: undefined, vars: [v('Q')], more: [] },
     ])
   })
 
@@ -56,21 +49,16 @@ describe('Settings layout', () => {
   })
 
   it('keeps a section that is nothing but fine tuning', () => {
-    const groups = [{ name: 'Context', vars: [v('YUYUTSAVA_CONTEXT_KEEP_MESSAGES')] }]
+    const groups = [{ name: 'Context', title: 'Long chats', vars: [tuning('KEEP_MESSAGES')] }]
     expect(sectionsFor('memory', groups)).toMatchObject([{ title: 'Long chats', vars: [] }])
   })
 
   it('lists groups in the order the tab gives, not the catalog', () => {
     const groups = [
-      { name: 'Context', vars: [v('A')] },
-      { name: 'Memory & Embeddings', vars: [v('B')] },
+      { name: 'Context', title: 'Long chats', vars: [v('A')] },
+      { name: 'Memory & Embeddings', title: 'Memory', vars: [v('B')] },
     ]
     expect(sectionsFor('memory', groups).map((s) => s.title)).toEqual(['Memory', 'Long chats'])
-  })
-
-  it('names choices in words, and leaves ones it does not know', () => {
-    expect(optionWords('faster_whisper')).toBe('Faster Whisper, on this computer')
-    expect(optionWords('something')).toBe('something')
   })
 
   it('drops a group left with nothing to show', () => {

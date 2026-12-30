@@ -219,8 +219,9 @@ async function start(workspacePath) {
     fs.mkdirSync(workspace, { recursive: true })
     fs.mkdirSync(where.cwd, { recursive: true })
   }
-  const settings = readSettings()
-  const env = { ...process.env, ...Object.fromEntries(Object.entries(settings)), ...where.env }
+  // Not the saved settings: the daemon loads those itself, and given here they
+  // would pass for the shell's own and beat every later change to the file.
+  const env = { ...process.env, ...where.env }
   env.PATH = _spawnPath()
 
   // detached:true puts the child in its own process group on POSIX so we can

@@ -22,7 +22,7 @@ import { Tile } from '../ui'
 import { EmptyVoiceThread, VoiceHeader, VoiceModeNotice, WakeWordNote } from './VoiceChrome'
 import './voice.css'
 
-// Persisted flag (in the daemon .env via main/settings.js) for the dismissible
+// Persisted flag (with the other settings, via main/settings.js) for the dismissible
 // "wake keywords live in Settings" note. Stored as a UI-only env key.
 const NOTE_KEY = 'UI_VOICE_NOTE_DISMISSED'
 
