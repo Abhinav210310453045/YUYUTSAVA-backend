@@ -73,6 +73,28 @@ PYTHONPATH=evals uvx --python 3.12 --from harbor==0.32.0 harbor run -d terminal-
 python evals/compare.py evals/jobs/sample --official evals/jobs/official-sample
 ```
 
+## With Gemini on Google Cloud
+
+Any command here can use Gemini and bill it to a Google Cloud project. Instead of a key
+it signs in with a file, which each container is lent to read.
+
+That file has to belong to a service account made for this, whose only role is
+**Vertex AI User**. Your own Google login is refused: the agent could read it, and act as
+you. Save the file as `google-login.json` in your home folder and delete the service
+account when you are done.
+
+`VERTEX_PROJECT` has to be set to the project's id in the terminal. **This uses a paid
+model.** YUYUTSAVA on the ten tasks:
+
+```bash
+PYTHONPATH=evals uvx --python 3.12 --from harbor==0.32.0 harbor run -d terminal-bench-sample@2.0 -a yuyutsava_agent:YuyutsavaAgent -m vertex_ai/gemini-3.5-flash --ak wheel=dist/yuyutsava-1.0.0rc4-py3-none-any.whl --ae VERTEX_PROJECT=$VERTEX_PROJECT --ae VERTEX_LOCATION=global --mounts '[{"type":"bind","source":"'$HOME'/google-login.json","target":"/google/login.json","read_only":true}]' -n 2 -o evals/jobs --job-name sample-gemini
+```
+
+Plain Deep Agents takes the same `--ae` and `--mounts`. Terminus 2 calls the model from
+your computer and not from the container, so it needs neither. It reads
+`VERTEXAI_PROJECT`, `VERTEXAI_LOCATION` and `GOOGLE_APPLICATION_CREDENTIALS` from the
+terminal, and Harbor needs one more library for it: `uvx --with google-auth`.
+
 ## The full run
 
 **This uses a paid model, 801 times over.** Three agents, 89 tasks, three tries each.

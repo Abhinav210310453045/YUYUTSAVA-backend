@@ -25,12 +25,15 @@ class _Environment:
 
     def __init__(self) -> None:
         self.has_downloader = True
+        self.has_service_account = True
         self.ran: list[tuple[str, dict[str, str]]] = []
         self.uploaded: list[tuple[Path, str]] = []
 
     async def exec(self, command: str, env: dict[str, str] | None = None, **_: object):
         self.ran.append((command, env or {}))
-        missing = command.startswith("command -v") and not self.has_downloader
+        missing = (command.startswith("command -v") and not self.has_downloader) or (
+            command.startswith("grep") and not self.has_service_account
+        )
         return SimpleNamespace(return_code=int(missing), stdout="", stderr="")
 
     async def upload_file(self, source: Path, target: str) -> None:
@@ -99,6 +102,20 @@ class Running(AdapterCase):
         self.assertEqual(env["OPENROUTER_API_KEY"], "secret")
         self.assertNotIn("another", env.values())  # only the one it needs
         self.assertNotIn("HOME", env)
+
+    def test_gemini_on_google_cloud_signs_in_with_the_lent_file(self) -> None:
+        host = {"GOOGLE_APPLICATION_CREDENTIALS": "/me/login.json", "GOOGLE_API_KEY": "another"}
+        _, env = self._run("x", "vertex_ai/gemini-3.5-flash", host)
+        self.assertEqual(env["LLM_PROVIDER"], "vertex")
+        self.assertEqual(env["VERTEX_MODEL"], "gemini-3.5-flash")
+        self.assertEqual(env["GOOGLE_APPLICATION_CREDENTIALS"], "/google/login.json")
+        self.assertNotIn("another", env.values())
+
+    def test_a_persons_own_google_login_is_refused(self) -> None:
+        self.container.has_service_account = False
+        with self.assertRaisesRegex(ValueError, "service account"):
+            self._run("x", "vertex_ai/gemini-3.5-flash", {})
+        self.assertFalse(any("yuyutsava --" in command for command, _ in self.container.ran))
 
     def test_a_model_it_cannot_use_is_refused(self) -> None:
         for model in ("gpt-6-luna", "nowhere/x", "openai/"):

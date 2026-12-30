@@ -26,13 +26,18 @@ from harbor.models.trial.paths import EnvironmentPaths
 #: The Python uv installs it with. The task's own Python is left alone.
 PYTHON = "3.12"
 
-#: The providers, and how each one's settings start. The baseline is set up for the
-#: first two; the last is any server that speaks OpenAI's format, such as fake_model.py.
+#: The providers that take a key, and how each one's settings start. The last is any
+#: server that speaks OpenAI's format, such as fake_model.py.
 PROVIDERS = {
     "openai": "OPENAI",
     "openrouter": "OPENROUTER",
     "openai_compatible": "OPENAI_COMPATIBLE",
 }
+
+#: Harbor's name for Gemini on Google Cloud, which signs in with a file and not a key.
+#: The file is lent to the container with ``--mounts``, at this path.
+VERTEX = "vertex_ai"
+GOOGLE_LOGIN = "/google/login.json"
 
 #: The same for every task, and published with the score.
 SETTINGS = {
@@ -89,9 +94,15 @@ class YuyutsavaAgent(BaseInstalledAgent):
     def model_env(self) -> dict[str, str]:
         """The model and its key, for this one command and written to no file."""
         provider, _, model = (self.model_name or "").partition("/")
-        if provider not in PROVIDERS or not model:
-            known = ", ".join(PROVIDERS)
+        if provider not in (*PROVIDERS, VERTEX) or not model:
+            known = ", ".join((*PROVIDERS, VERTEX))
             raise ValueError(f"Give the model as provider/name. The providers are: {known}.")
+        if provider == VERTEX:
+            return {
+                "LLM_PROVIDER": "vertex",
+                "VERTEX_MODEL": model,
+                "GOOGLE_APPLICATION_CREDENTIALS": GOOGLE_LOGIN,
+            }
         prefix = PROVIDERS[provider]
         env = {"LLM_PROVIDER": provider, f"{prefix}_MODEL": model}
         for setting in (f"{prefix}_API_KEY", f"{prefix}_BASE_URL"):
@@ -103,13 +114,25 @@ class YuyutsavaAgent(BaseInstalledAgent):
     async def run(
         self, instruction: str, environment: BaseEnvironment, context: AgentContext
     ) -> None:
+        env = {**SETTINGS, "YUYUTSAVA_HOME": str(HOME), **self.model_env()}
+        if GOOGLE_LOGIN in env.values():
+            await self._check_google_login(environment)
         await self.exec_as_agent(
             environment,
             'export PATH="$HOME/.local/bin:$PATH"; '
             f"yuyutsava --no-permission-check --verbose -- {shlex.quote(instruction)} "
             f"</dev/null >{LOGS}/steps.txt 2>&1",
-            env={**SETTINGS, "YUYUTSAVA_HOME": str(HOME), **self.model_env()},
+            env=env,
         )
+
+    async def _check_google_login(self, environment: BaseEnvironment) -> None:
+        """Refuse a person's own login: the agent could read it and be them."""
+        found = await environment.exec(f"grep -q '\"service_account\"' {GOOGLE_LOGIN}")
+        if found.return_code != 0:
+            raise ValueError(
+                f"{GOOGLE_LOGIN} is not a service account's file. Make a service account that "
+                "can only use the models, and lend its file with --mounts."
+            )
 
     def populate_context_post_run(self, context: AgentContext) -> None:
         used = read_usage(self.logs_dir / "home" / "state.db")

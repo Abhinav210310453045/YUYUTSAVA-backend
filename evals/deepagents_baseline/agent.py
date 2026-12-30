@@ -9,11 +9,32 @@ import os
 
 from deepagents import create_deep_agent
 from deepagents.backends import LocalShellBackend
+from google.oauth2.service_account import Credentials
 from langchain.chat_models import init_chat_model
 from langchain_core.runnables import RunnableConfig
+from langchain_google_genai import ChatGoogleGenerativeAI
 
 #: What YUYUTSAVA asks for when nobody chose a level.
 EFFORT = "medium"
+
+
+#: Where ``--mounts`` puts the login file for Gemini on Google Cloud.
+GOOGLE_LOGIN = "/google/login.json"
+
+
+def gemini(name: str) -> ChatGoogleGenerativeAI:
+    """Gemini on Google Cloud, with the settings YUYUTSAVA sends for ``EFFORT``."""
+    return ChatGoogleGenerativeAI(
+        model=name,
+        vertexai=True,
+        project=os.environ["VERTEX_PROJECT"],
+        location=os.environ["VERTEX_LOCATION"],
+        credentials=Credentials.from_service_account_file(
+            GOOGLE_LOGIN, scopes=["https://www.googleapis.com/auth/cloud-platform"]
+        ),
+        thinking_level=EFFORT,
+        include_thoughts=True,
+    )
 
 
 def thinking(base_url: str | None) -> dict:
@@ -33,9 +54,13 @@ def thinking(base_url: str | None) -> dict:
 def agent(config: RunnableConfig):
     given = config.get("configurable", {}).get("model_kwargs", {})
     name = os.environ["HARBOR_MODEL"]
-    if not name.startswith("openai:"):
-        raise ValueError(f"{name}: only OpenAI and OpenRouter models are set up here.")
+    if name.startswith("vertex_ai:"):
+        model = gemini(name.removeprefix("vertex_ai:"))
+    elif name.startswith("openai:"):  # and OpenRouter, which speaks its format
+        model = init_chat_model(name, **{**given, **thinking(given.get("base_url"))})
+    else:
+        raise ValueError(f"{name}: this is set up for OpenAI, OpenRouter and vertex_ai models.")
     return create_deep_agent(
-        model=init_chat_model(name, **{**given, **thinking(given.get("base_url"))}),
+        model=model,
         backend=LocalShellBackend(root_dir=os.getcwd(), virtual_mode=False, inherit_env=True),
     )
