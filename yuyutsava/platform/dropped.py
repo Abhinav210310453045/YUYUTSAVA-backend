@@ -5,7 +5,8 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
 #: One word of a line: in quotes, or up to the next space. Not ``\\s``, because macOS
 #: puts a narrow no-break space in the names of its screenshots.
@@ -20,7 +21,7 @@ def _as_path(word: re.Match[str], *, windows: bool) -> Path | None:
     if word["bare"] and not windows:
         text = re.sub(r"\\(.)", r"\1", text)
     if text.startswith("file://"):
-        text = unquote(urlsplit(text).path)
+        text = url2pathname(urlsplit(text).path)  # file:///C:/a is C:\a on Windows
     if "/" not in text and not (windows and "\\" in text):
         return None  # a word, not a path
     for candidate in (text, text.rstrip(_AFTER)):
