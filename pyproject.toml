@@ -269,6 +269,7 @@ max-args = 7
 # print is how the terminal front end and maintainer scripts talk to people.
 "yuyutsava/cli/**" = ["T201"]
 "scripts/**" = ["T201"]
+"evals/**" = ["T201"]
 # Tests defer heavy imports into test bodies to keep collection fast; their
 # teardown swallows broadly (revisited with the test tree, W6).
 "test/**" = ["BLE001", "PLC0415", "S110", "T201"]

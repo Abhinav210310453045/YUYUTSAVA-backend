@@ -1,0 +1,5 @@
+{
+  "dependencies": ["requirements.txt"],
+  "graphs": {"agent": "agent.py:agent"},
+  "python_version": "3.12"
+}

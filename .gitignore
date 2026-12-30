@@ -24,6 +24,9 @@ venv.bak/
 
 # Build & distribution
 dist/
+
+# What the evals leave behind: every step of every task
+evals/jobs/
 build/
 *.egg-info/
 *.egg
