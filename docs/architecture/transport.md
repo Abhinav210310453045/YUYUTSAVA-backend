@@ -314,7 +314,9 @@ that means grabbing stdin back from the renderer:
 | [`cli/async_hitl.py:249`](../../yuyutsava/cli/async_hitl.py#L249) | `CliHitlBridge.post_ask` — same executor pattern |
 
 This is why `--no-permission-check` exists: automated pipelines have no stdin to prompt
-on ([`cli/cli.py:193-201`](../../yuyutsava/cli/cli.py#L193-L201)).
+on. It hands the stack a policy that approves what would ask (`gateway_policy` in
+[`core/agent_stack.py`](../../yuyutsava/core/agent_stack.py)). Without it, a permission
+nobody can answer is a no, and a question is answered "use your best judgement".
 
 ### 6.3 From keystroke to model — no wire
 

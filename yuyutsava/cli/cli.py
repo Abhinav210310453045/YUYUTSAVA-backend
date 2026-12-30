@@ -409,8 +409,9 @@ def _add_run_args(p: argparse.ArgumentParser) -> None:
         action="store_true",
         default=False,
         help=(
-            "Disable the permission prompt for dangerous shell commands. "
-            "Use in automated / non-interactive pipelines where stdin is unavailable."
+            "Run commands, delete files and use paths outside the workspace without "
+            "asking. For scripts and throwaway containers, where nobody can answer. "
+            "System folders stay protected and admin commands still ask."
         ),
     )
     p.add_argument(

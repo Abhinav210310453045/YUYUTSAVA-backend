@@ -42,6 +42,7 @@ from yuyutsava.llm.providers.registry import provider_for
 from yuyutsava.llm.selection import TaskModels
 from yuyutsava.llm.target import ModelTarget
 from yuyutsava.mcp.loader import start_manager_for_workspace
+from yuyutsava.policy.builtin.tool_permissions import PermissionsPolicy, PolicyEntry
 from yuyutsava.skills.registry import SkillRegistry
 from yuyutsava.storage.paths import WorkspaceLayout
 
@@ -123,6 +124,18 @@ def _general_purpose_agent(
         skill_store=skill_store,
         visual_store=visual_store,
     )
+
+
+def gateway_policy(wiring: StackWiring, *, permission_check: bool) -> Any:
+    """The policy every gateway in this stack asks before it asks the user.
+
+    The daemon's when it hands one over. Standalone there is none, unless the user
+    switched the questions off: then everything that would ask is approved. What
+    never asks stays refused (system paths), and an admin command still asks.
+    """
+    if wiring.policy is not None or permission_check:
+        return wiring.policy
+    return PermissionsPolicy([PolicyEntry("*", "auto_approve")])
 
 
 async def build_agent_stack(
@@ -217,12 +230,13 @@ async def build_agent_stack(
     # lazily is harmless.
     await asyncio.to_thread(layout.ensure)
     consent = stack_consent(wiring)
+    policy = gateway_policy(wiring, permission_check=permission_check)
     # One gateway for the master and its general-purpose subagent: they share
     # its zones, policy, consent and — in docker mode — its container.
     task_runner = TaskRunnerAgent(
         workspace_root=workspace,
         sandbox_root=layout.sandbox,
-        policy=wiring.policy,
+        policy=policy,
         consent=consent,
     )
     general_purpose = _general_purpose_agent(
@@ -248,7 +262,7 @@ async def build_agent_stack(
             memory_store=memory_store,
             skill_store=skill_store,
             mcp_manager=mcp_manager,
-            policy=wiring.policy,
+            policy=policy,
             consent=consent,
             board=board,
             visual_store=visual_store,

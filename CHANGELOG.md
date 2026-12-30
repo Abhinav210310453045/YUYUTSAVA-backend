@@ -23,6 +23,11 @@ The first release you can install without the source code.
   change; typing finds any other. Nothing in it has to be set. Every setting can now
   also be changed with `yuyutsava config set`, where 27 could only be set in a `.env`.
 - **`yuyutsava --version`.**
+- **`--no-permission-check` works in a script.** Commands still asked, and with nobody
+  there each one was refused. Now commands, deletes and paths outside the workspace run
+  without asking. System folders stay protected and admin commands still ask. Without
+  it, a script is told why a command was refused, and a question gets "use your best
+  judgement".
 - **Give a chat images, audio, video and PDFs.** Paste, drop or use + in the app, in
   Tinker and in Voice; in the terminal, drag a file in or press `Ctrl+V` for a copied
   image, and `/detach` removes it. A file the chosen model can't take says so and waits

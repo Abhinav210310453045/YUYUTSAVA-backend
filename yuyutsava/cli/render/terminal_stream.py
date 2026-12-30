@@ -170,6 +170,42 @@ async def _record_interrupt(
         return ""
 
 
+#: What the agent is told when it asks a question and nobody can answer.
+_NOBODY = "Nobody is here to answer. Use your best judgement and carry on."
+
+
+async def _read(prompt: str) -> str | None:
+    """What the user typed, or ``None`` when there is nobody: a script, a closed stdin.
+
+    ``input`` writes its prompt to stdout when that is not a terminal, which is where
+    a script reads the answer from.
+    """
+    if not sys.stdin.isatty():
+        print(prompt, end="", flush=True, file=sys.stderr)
+        prompt = ""
+    try:
+        return await asyncio.to_thread(input, prompt)
+    except EOFError:
+        return None
+
+
+def _said(answer: str | None) -> str:
+    """A typed answer as the agent reads it."""
+    return _NOBODY if answer is None else answer.strip() or "no response"
+
+
+async def _read_decision() -> str:
+    """``approve`` or ``reject``. With nobody to ask it is ``reject``, and says why."""
+    answer = await _read("  Allow? [y/N]: ")
+    if answer is None:
+        print(
+            f"{DIM}  Nobody is here to answer, so no. "
+            f"--no-permission-check runs without asking.{RESET}",
+            file=sys.stderr,
+        )
+    return _normalize_yes_no(answer or "")
+
+
 async def _ask_question(interrupt_value: dict) -> tuple[str, str]:
     """tr_ask_user: one question or several. ``(answer, audit outcome)``."""
     iv = UserQuestionInterrupt.model_validate(interrupt_value)
@@ -186,12 +222,10 @@ async def _ask_question(interrupt_value: dict) -> tuple[str, str]:
         answers = []
         for question in iv.questions:
             label = question.header or question.question
-            answer = await asyncio.to_thread(input, f"  {label}: ")
-            answers.append(f"{label}: {answer.strip() or 'no response'}")
+            answers.append(f"{label}: {_said(await _read(f'  {label}: '))}")
         response = "\n".join(answers)
     else:
-        answer: str = await asyncio.to_thread(input, "  Your answer: ")
-        response = answer.strip() or "no response"
+        response = _said(await _read("  Your answer: "))
     print(f"{CYAN}  → {response}{RESET}\n", file=sys.stderr)
     return response, "answered"
 
@@ -214,7 +248,7 @@ async def _ask_task_runner(interrupt_value: dict) -> tuple[str, str]:
     _print_scoping_chips(interrupt_value, colour="35")
     print(f"{MAGENTA}{_SEP}{RESET}", file=sys.stderr)
 
-    decision = _normalize_yes_no(await asyncio.to_thread(input, "  Allow? [y/N]: "))
+    decision = await _read_decision()
     if decision == "approve":
         print(f"{GREEN}  ✅  Approved{RESET}\n", file=sys.stderr)
     else:
@@ -244,7 +278,7 @@ async def _ask_command(interrupt_value: Any) -> tuple[str, str]:
     _print_scoping_chips(interrupt_value, colour="33")
     print(f"{YELLOW}{_SEP}{RESET}", file=sys.stderr)
 
-    decision = _normalize_yes_no(await asyncio.to_thread(input, "  Allow? [y/N]: "))
+    decision = await _read_decision()
     if decision == "approve":
         print(f"{GREEN}  ✅  Approved — running command{RESET}\n", file=sys.stderr)
     else:
