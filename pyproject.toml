@@ -1,9 +1,11 @@
 [project]
 name = "yuyutsava"
-version = "0.1.0"
-description = "A local-first AI agent runtime: one-shot CLI and a long-running daemon with a desktop app"
+version = "1.0.0"
+description = "An AI agent that works on your computer, from your terminal, with the models you choose"
 readme = "README.md"
-requires-python = ">=3.11"
+# <3.13: the voice packages have no builds for it yet, and nothing here is tested
+# on it. uv fetches a Python that fits by itself.
+requires-python = ">=3.11,<3.13"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Abhinav" }]
@@ -11,7 +13,7 @@ keywords = ["ai", "agent", "llm", "langgraph", "mcp", "daemon", "assistant"]
 classifiers = [
     # No "License ::" classifier here on purpose: PEP 639 deprecates them once
     # `license` carries an SPDX expression, and some backends now error on both.
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
@@ -61,6 +63,10 @@ dependencies = [
     "langgraph-api>=0.15.1,<1",
     "langgraph-sdk>=0.4.5,<0.5",
     "langchain-openai>=1.1.11,<2",
+    # Claude and Gemini work in every install: deepagents brings both of these
+    # anyway, and yuyutsava/llm/providers imports them itself.
+    "langchain-anthropic>=1.4,<2",
+    "langchain-google-genai>=4.2,<5",
     # Imported directly by ~64 modules but previously undeclared — they arrived
     # transitively through deepagents. Depend on what you import: a transitive
     # bump (or deepagents dropping one) would otherwise break us with no
@@ -83,7 +89,9 @@ dependencies = [
     "exa-py>=1.1.0,<3",
     "langgraph-checkpoint-sqlite>=3.0.3,<4",
     "pyperclip>=1.11.0",
-    "pynput>=1.8.1",
+    # Not on Linux: there it needs evdev, which has no wheels, so installing
+    # YUYUTSAVA would need a C compiler. The `hotkeys` extra adds it.
+    "pynput>=1.8.1 ; sys_platform != 'linux'",
     "pyobjc-framework-cocoa>=12.1 ; sys_platform == 'darwin'",
     # The macOS user-presence check (Touch ID or the login password):
     # platform/user_presence.py.
@@ -141,6 +149,8 @@ voice = [
     # provides — so it silently failed and the VAD fell back to a noisy
     # energy gate that transcribed ambient sound nonstop.
     "webrtcvad-wheels>=2.0.14",
+    # Groq's hosted Whisper (STT_PROVIDER=groq).
+    "groq>=0.11,<2",
     # Zero-config TTS fallback off-macOS (SAPI5 on Windows, espeak on Linux);
     # macOS keeps the built-in `say` fallback instead.
     "pyttsx3>=2.90 ; sys_platform != 'darwin'",
@@ -149,6 +159,10 @@ voice = [
     # (pyttsx3 imports these lazily and doesn't hard-require them itself).
     "comtypes>=1.2.0 ; sys_platform == 'win32'",
     "pywin32>=306 ; sys_platform == 'win32'",
+]
+# Global hotkeys on Linux; every other system has them in the base install.
+hotkeys = [
+    "pynput>=1.8.1",
 ]
 memory = [
     "pgvector>=0.3.0",
@@ -164,6 +178,8 @@ visuals = [
 ]
 # ── LLM provider SDKs ────────────────────────────────────────────────────────
 # Each is lazily imported by its provider module in yuyutsava/llm/providers/
+# (anthropic and google are in the base install; their extras stay so that a
+# command naming one still works)
 # (via yuyutsava.llm.base.require); install only the ones you use, or
 # `all-providers` for everything. Floors target the langchain-core 1.x line;
 # ceilings match the base deps — every one of these returns a BaseChatModel we
