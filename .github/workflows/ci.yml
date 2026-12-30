@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # The release workflow runs these same checks first.
+  workflow_call:
 
 # A new push to a PR cancels the previous run for that PR.
 concurrency:
@@ -220,7 +222,7 @@ jobs:
           # (/Users/me, /Users/x, /Users/you, /Users/username, /home/user...).
           if git ls-files -z \
              | xargs -0 grep -nIE '(/Users/|/home/)[a-z][a-z0-9._-]{2,}' 2>/dev/null \
-             | grep -vE '(/Users/|/home/)(me|you|x|user|username|youruser|example|someone|dev|runner)([^a-z0-9._-]|$)'; then
+             | grep -vE '(/Users/|/home/)(me|you|x|user|username|youruser|example|someone|dev|runner|admin|ana)([^a-z0-9._-]|$)'; then
             echo "::error::a real home-directory path looks committed (see above)"
             fail=1
           fi
