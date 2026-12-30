@@ -47,6 +47,7 @@ class SeveralTasks(WatcherCase):
         self.host.per_thread["th-2"] = {"run_status": "success", "status": "idle"}
         await asyncio.wait_for(self.watcher._poll_known_tasks(), timeout=1)
         self.assertEqual(self.mirror.get("th-2").status, "success", "the other task finished")
+        await asyncio.sleep(0)  # the asking is a task of its own; let it start
         self.assertEqual(self.mirror.get("th-1").status, "awaiting_user")
 
         answer.set()
