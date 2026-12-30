@@ -42,6 +42,11 @@ SETTINGS = {
     "PYTHON_DOTENV_DISABLED": "1",  # a task's own .env is not ours to read
 }
 
+#: uv's own installer, with whichever of the two the task's image has.
+GET_UV = "{ curl -LsSf %(url)s || wget -qO- %(url)s; } | sh" % {
+    "url": "https://astral.sh/uv/install.sh"
+}
+
 #: Harbor keeps this folder, so a run that is cut off still leaves its token counts.
 LOGS = EnvironmentPaths.agent_dir
 HOME = LOGS / "home"
@@ -66,14 +71,17 @@ class YuyutsavaAgent(BaseInstalledAgent):
         return stdout.strip().split()[-1]
 
     async def install(self, environment: BaseEnvironment) -> None:
-        await self.ensure_system_dependencies(environment, ("curl",))
+        # Only when it has neither: an old image's package server can be missing files.
+        found = await environment.exec("command -v curl || command -v wget")
+        if found.return_code != 0:
+            await self.ensure_system_dependencies(environment, ("curl",))
         package = f"yuyutsava=={self._version}" if self._version else "yuyutsava"
         if self._wheel:
             package = f"/installed-agent/{self._wheel.name}"
             await environment.upload_file(self._wheel, package)
         await self.exec_as_agent(
             environment,
-            "curl -LsSf https://astral.sh/uv/install.sh | sh; "
+            f"{GET_UV}; "
             'export PATH="$HOME/.local/bin:$PATH"; '
             f"uv tool install --python {PYTHON} {shlex.quote(package)}",
         )

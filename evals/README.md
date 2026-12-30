@@ -51,10 +51,21 @@ PYTHONPATH=evals uvx --python 3.12 --from pytest --with harbor==0.32.0 pytest ev
 
 ## Ten real tasks
 
-**This uses a paid model.** `OPENAI_API_KEY` has to be set in the terminal.
+Run the official solutions first. They use no model, and show which tasks can be passed
+at all on this computer today:
+
+```bash
+uvx --python 3.12 --from harbor==0.32.0 harbor run -d terminal-bench-sample@2.0 -a oracle -n 2 -o evals/jobs --job-name official-sample
+```
+
+**The next one uses a paid model.** `OPENAI_API_KEY` has to be set in the terminal.
 
 ```bash
 PYTHONPATH=evals uvx --python 3.12 --from harbor==0.32.0 harbor run -d terminal-bench-sample@2.0 -a yuyutsava_agent:YuyutsavaAgent -m openai/gpt-6-luna --ak wheel=dist/yuyutsava-1.0.0rc4-py3-none-any.whl -n 2 -o evals/jobs --job-name sample
+```
+
+```bash
+python evals/compare.py evals/jobs/sample --official evals/jobs/official-sample
 ```
 
 ## The full run
@@ -63,6 +74,12 @@ PYTHONPATH=evals uvx --python 3.12 --from harbor==0.32.0 harbor run -d terminal-
 
 The task images are for Intel and AMD processors. A Mac with Apple silicon has to
 imitate one, which is slow enough to fail tasks on time, so use a Linux machine.
+
+The official solutions again, then the three agents:
+
+```bash
+uvx --python 3.12 --from harbor==0.32.0 harbor run -d terminal-bench/terminal-bench-2-1 -a oracle -n 4 -o evals/jobs --job-name official
+```
 
 ```bash
 PYTHONPATH=evals uvx --python 3.12 --from harbor==0.32.0 harbor run -d terminal-bench/terminal-bench-2-1 -a yuyutsava_agent:YuyutsavaAgent -m openai/gpt-6-luna --ak wheel=dist/yuyutsava-1.0.0rc4-py3-none-any.whl -k 3 -n 4 -o evals/jobs --job-name yuyutsava
@@ -77,7 +94,7 @@ uvx --python 3.12 --from harbor==0.32.0 harbor run -d terminal-bench/terminal-be
 ```
 
 ```bash
-python evals/compare.py evals/jobs/yuyutsava evals/jobs/deepagents evals/jobs/terminus
+python evals/compare.py evals/jobs/yuyutsava evals/jobs/deepagents evals/jobs/terminus --official evals/jobs/official
 ```
 
 `--price` adds the cost, from the model's prices per million tokens for input, cached
@@ -101,6 +118,8 @@ The same for every task, and published with any score:
 - YUYUTSAVA gets no special prompt.
 - A crash or a run out of time is a failure, even if the task's tests pass. Harbor's own
   mean counts those tests, so it can be higher than ours.
+- A task the official solution fails too is broken, and is left out for every agent. The
+  ones left out are named with the score.
 - `compare.py` points out any run that mentions the benchmark's own pages, where the
   answers are. Read those before publishing.
 - A gap of under 5 points is a tie.

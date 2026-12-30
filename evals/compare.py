@@ -1,7 +1,8 @@
 """One table from Harbor's results.
 
     python evals/compare.py evals/jobs/yuyutsava evals/jobs/deepagents
-    python evals/compare.py evals/jobs/* --price 0.10 0.01 0.40
+    python evals/compare.py evals/jobs/yuyutsava --official evals/jobs/official
+    python evals/compare.py evals/jobs/yuyutsava --price 0.10 0.01 0.40
 
 A run that crashed or ran out of time has failed, whatever it left behind. Those are
 counted in the score and shown again on their own.
@@ -150,6 +151,21 @@ def _notes(agents: dict[str, list[Trial]]) -> list[str]:
     return notes
 
 
+def without_broken(trials: list[Trial], official: list[Trial]) -> tuple[list[Trial], list[str]]:
+    """*trials* less the tasks the official solution never passed, and those tasks.
+
+    A task can break by itself, when a server its tests need is gone. Nobody can pass it
+    then, so it says nothing about an agent.
+    """
+    passed = {t.task for t in official if t.passed}
+    broken = sorted({t.task for t in official} - passed)
+    return [t for t in trials if t.task not in broken], broken
+
+
+def read_jobs(folders: list[Path]) -> list[Trial]:
+    return [read_trial(r) for job in folders for r in sorted(job.glob("*/result.json"))]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("jobs", nargs="+", type=Path, help="Harbor's folder for each job")
@@ -160,12 +176,20 @@ def main() -> None:
         metavar=("INPUT", "CACHED", "OUTPUT"),
         help="the model's price in dollars per million tokens",
     )
+    parser.add_argument(
+        "--official",
+        type=Path,
+        help="the job that ran the official solutions; tasks they fail are left out",
+    )
     args = parser.parse_args()
-    results = [r for job in args.jobs for r in sorted(job.glob("*/result.json"))]
-    if not results:
+    trials, broken = read_jobs(args.jobs), []
+    if args.official:
+        trials, broken = without_broken(trials, read_jobs([args.official]))
+    if not trials:
         parser.error("no results in there")
-    price = tuple(args.price) if args.price else None
-    print(report([read_trial(r) for r in results], price))
+    print(report(trials, tuple(args.price) if args.price else None))
+    if broken:
+        print(f"\nLeft out, because the official solution fails too: {', '.join(broken)}.")
 
 
 if __name__ == "__main__":

@@ -24,12 +24,14 @@ class _Environment:
     default_user = None
 
     def __init__(self) -> None:
+        self.has_downloader = True
         self.ran: list[tuple[str, dict[str, str]]] = []
         self.uploaded: list[tuple[Path, str]] = []
 
     async def exec(self, command: str, env: dict[str, str] | None = None, **_: object):
         self.ran.append((command, env or {}))
-        return SimpleNamespace(return_code=0, stdout="", stderr="")
+        missing = command.startswith("command -v") and not self.has_downloader
+        return SimpleNamespace(return_code=int(missing), stdout="", stderr="")
 
     async def upload_file(self, source: Path, target: str) -> None:
         self.uploaded.append((source, target))
@@ -62,6 +64,15 @@ class Installing(AdapterCase):
         there = f"/installed-agent/{wheel.name}"
         self.assertEqual(self.container.uploaded, [(wheel.resolve(), there)])
         self.assertTrue(command.endswith(there))
+
+    def test_the_images_own_packages_are_used_only_when_they_have_to_be(self) -> None:
+        for has_one in (True, False):
+            with self.subTest(has_one=has_one):
+                self.container = _Environment()
+                self.container.has_downloader = has_one
+                self._command()
+                asked = any("apt-get" in command for command, _ in self.container.ran)
+                self.assertEqual(asked, not has_one)
 
 
 class Running(AdapterCase):

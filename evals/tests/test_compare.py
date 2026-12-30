@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from compare import cost, read_trial, report, score
+from compare import cost, read_trial, report, score, without_broken
 
 
 class CompareCase(unittest.TestCase):
@@ -82,6 +82,18 @@ class CompareCase(unittest.TestCase):
         self.assertIn(
             "mine is ahead by 6.0 points", report(trials("mine", 30) + trials("other", 27), None)
         )
+
+    def test_a_task_nobody_can_pass_is_left_out(self) -> None:
+        official = [
+            self._trial("fine", 1.0, agent="oracle"),
+            self._trial("flaky", 0.0, agent="oracle"),
+            self._trial("flaky", 1.0, agent="oracle"),
+            self._trial("broken", 0.0, agent="oracle"),
+        ]
+        mine = [self._trial(task, 0.0) for task in ("fine", "flaky", "broken", "untested")]
+        kept, broken = without_broken(mine, official)
+        self.assertEqual([t.task for t in kept], ["fine", "flaky", "untested"])
+        self.assertEqual(broken, ["broken"])
 
     def test_it_says_when_a_comparison_is_unfair(self) -> None:
         trials = [self._trial("a", 1.0), self._trial("b", 1.0, agent="other")]
