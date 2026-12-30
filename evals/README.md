@@ -51,6 +51,11 @@ PYTHONPATH=evals uvx --python 3.12 --from pytest --with harbor==0.32.0 pytest ev
 
 ## Ten real tasks
 
+Use a Linux machine with an Intel or AMD processor and a fast connection, here and for
+the full run. The task images are made for one. On a Mac with Apple silicon and a home
+connection, only four official solutions had passed when nine were done: some downloads
+took so long that the tests gave up.
+
 Run the official solutions first. They use no model, and show which tasks can be passed
 at all on this computer today:
 
@@ -71,9 +76,6 @@ python evals/compare.py evals/jobs/sample --official evals/jobs/official-sample
 ## The full run
 
 **This uses a paid model, 801 times over.** Three agents, 89 tasks, three tries each.
-
-The task images are for Intel and AMD processors. A Mac with Apple silicon has to
-imitate one, which is slow enough to fail tasks on time, so use a Linux machine.
 
 The official solutions again, then the three agents:
 
