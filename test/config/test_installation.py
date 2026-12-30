@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -118,6 +119,19 @@ class TheMessages(unittest.TestCase):
                     if id(node) not in docs:
                         for text in wrong:
                             self.assertNotIn(text, node.value, f"{path}:{node.lineno}")
+
+
+class SavedOutput(unittest.TestCase):
+    def test_it_can_hold_any_character_on_windows_too(self) -> None:
+        # Windows gives a pipe or a file this encoding, which has no "✓".
+        old = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+        code = (
+            "import sys; from yuyutsava.cli import entry; "
+            "sys.argv = ['yuyutsava', '--version']; entry.main(); print('✓ नमस्ते')"
+        )
+        done = subprocess.run([sys.executable, "-c", code], env=old, capture_output=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("✓ नमस्ते", done.stdout.decode("utf-8"))
 
 
 if __name__ == "__main__":

@@ -183,7 +183,11 @@ class Parity(unittest.IsolatedAsyncioTestCase):
     def _norm(self, value: Any) -> Any:
         """Undo the machine-specific parts, the same way the capture did."""
         if isinstance(value, str):
-            return value.replace(str(self.workspace), "<WS>").replace(_CRITICAL, "<CRITICAL>")
+            value = value.replace(str(self.workspace), "<WS>")
+            # What the prefix resolves to as well: on macOS /etc is /private/etc.
+            for path in (str(Path(_CRITICAL).resolve()), _CRITICAL):
+                value = value.replace(path, "<CRITICAL>")
+            return value
         if isinstance(value, dict):
             return {k: self._norm(v) for k, v in value.items()}
         if isinstance(value, list):

@@ -11,6 +11,7 @@ commands (``models``, ``daemon``, ``--help``) start with no line, and
 from __future__ import annotations
 
 import importlib
+import io
 import sys
 
 from yuyutsava.cli.startup_status import status
@@ -19,6 +20,7 @@ from yuyutsava.config.installation import product_version
 
 def main() -> int:
     """Console-script entry point (``pyproject.toml`` → ``yuyutsava``)."""
+    _write_utf8()
     if sys.argv[1:2] in (["--version"], ["-V"]):
         print(f"yuyutsava {product_version()}")
         return 0
@@ -32,6 +34,17 @@ def main() -> int:
         return cli.main()
     finally:
         status.done()
+
+
+def _write_utf8() -> None:
+    """Let output saved to a file or piped hold any character.
+
+    Windows gives those the machine's old code page, where printing a ``✓`` or an
+    answer in Hindi raises instead. A console is UTF-8 already.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper) and stream.encoding.lower() != "utf-8":
+            stream.reconfigure(encoding="utf-8")
 
 
 #: Flags that print something and leave, with no chat to start.

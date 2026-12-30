@@ -39,12 +39,12 @@
   },
   "critical recursive": {
     "asked": [],
-    "message": "[BLOCKED] Access denied \u2014 system-critical path.\nCommand : rm -rf <CRITICAL>\nReason  : Command accesses system-critical path '<CRITICAL>' (/private<CRITICAL>). This is always blocked.",
+    "message": "[BLOCKED] Access denied \u2014 system-critical path.\nCommand : rm -rf <CRITICAL>\nReason  : Command accesses system-critical path '<CRITICAL>' (<CRITICAL>). This is always blocked.",
     "verdict": "denied"
   },
   "critical write": {
     "asked": [],
-    "message": "[BLOCKED] Access denied \u2014 system-critical path.\nCommand : rm <CRITICAL>/hosts\nReason  : Command accesses system-critical path '<CRITICAL>/hosts' (/private<CRITICAL>/hosts). This is always blocked.",
+    "message": "[BLOCKED] Access denied \u2014 system-critical path.\nCommand : rm <CRITICAL>/hosts\nReason  : Command accesses system-critical path '<CRITICAL>/hosts' (<CRITICAL>/hosts). This is always blocked.",
     "verdict": "denied"
   },
   "crontab denied": {

@@ -428,6 +428,9 @@ The first release you can install without the source code.
   by the app**, which passed the old values on as if your shell had set them.
 - **An agent without web search says how to turn it on** instead of guessing why it has
   no search tool, and one with a wrong key says that.
+- **On Windows**, output saved to a file or piped no longer stops at a character such as
+  `✓`, `secrets.toml` can be read by your account alone, and a `file://` link dragged into
+  the terminal is found.
 - **Messages about something missing give a command that works for how you installed
   YUYUTSAVA**, not one that needs a checkout.
 - **Google models at `us` and `eu` work.** They were called at an address Google
