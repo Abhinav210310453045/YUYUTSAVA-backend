@@ -41,10 +41,11 @@ powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/Abh
 **Any of them, if you already have [uv](https://docs.astral.sh/uv/)**
 
 ```bash
-uv tool install yuyutsava
+uv tool install --python 3.12 yuyutsava
 ```
 
-You don't need Python: uv fetches one that fits. You don't need Docker or a database
+You don't need Python: uv fetches 3.12, the newest that works for now, and leaves any
+other you have alone. You don't need Docker or a database
 either. Docker is only for running agents' commands [in a sandbox](#sandboxed-execution),
 and Postgres only for [running YUYUTSAVA on a server](docs/guides/deploy.md).
 
@@ -64,7 +65,7 @@ yuyutsava "list every Python file here and count the lines"
 |---|---|
 | Update | `uv tool upgrade yuyutsava` |
 | Remove | `uv tool uninstall yuyutsava` (your chats and settings stay in `~/.yuyutsava`) |
-| Add a feature | `uv tool install --force "yuyutsava[voice]"` |
+| Add a feature | `uv tool install --python 3.12 --force "yuyutsava[voice]"` |
 
 The features to add: `voice`, `visuals` (charts and tables), `vision` (the webcam),
 `hotkeys` (Linux only), and the providers `vertex`, `bedrock`, `mistral` and `cohere`. For several,

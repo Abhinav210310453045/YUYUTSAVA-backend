@@ -305,7 +305,7 @@ class AProviderByHand(_Wizard):
 
     def test_one_this_install_cannot_use_yet_says_what_to_add_before_asking_for_keys(self) -> None:
         script = Script("Google Vertex AI", True, "Anthropic", "sk-1", False, "anthropic/m1", True)
-        add = 'uv tool install --force "yuyutsava[vertex]"'
+        add = 'uv tool install --python 3.12 --force "yuyutsava[vertex]"'
         self.assertTrue(self.wizard(script, missing=add).setup())
         self.assertIn(f"    {add}", script.said)
         self.assertEqual(set(self.config().providers), {"anthropic"})

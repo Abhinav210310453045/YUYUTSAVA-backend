@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,8 @@ import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
+
+from packaging.specifiers import SpecifierSet
 
 from test.support.paths import REPO
 from yuyutsava.config import installation as subject
@@ -44,7 +47,8 @@ class HowItWasInstalled(unittest.TestCase):
         self.assertEqual(found.kind, Kind.UV_TOOL)
         self.assertEqual(found.update_command(), "uv tool upgrade yuyutsava")
         self.assertEqual(
-            found.add_command("voice"), 'uv tool install --force "yuyutsava[vertex,voice]"'
+            found.add_command("voice"),
+            'uv tool install --python 3.12 --force "yuyutsava[vertex,voice]"',
         )
         self.assertEqual(found.add_command("vertex"), found.repair_command())
 
@@ -54,7 +58,8 @@ class HowItWasInstalled(unittest.TestCase):
             'specifier = "==1.0.0rc1" }]\n'
         )
         self.assertEqual(
-            installation().update_command(), 'uv tool install --force "yuyutsava[voice]"'
+            installation().update_command(),
+            'uv tool install --python 3.12 --force "yuyutsava[voice]"',
         )
 
     def test_pipx(self) -> None:
@@ -76,7 +81,8 @@ class HowItWasInstalled(unittest.TestCase):
             (self.prefix / "uv-receipt.toml").write_text(text)
             with self.subTest(text):
                 self.assertEqual(
-                    installation().repair_command(), "uv tool install --force yuyutsava"
+                    installation().repair_command(),
+                    "uv tool install --python 3.12 --force yuyutsava",
                 )
 
 
@@ -119,6 +125,33 @@ class TheMessages(unittest.TestCase):
                     if id(node) not in docs:
                         for text in wrong:
                             self.assertNotIn(text, node.value, f"{path}:{node.lineno}")
+
+
+class ThePythonItNeeds(unittest.TestCase):
+    def test_every_install_command_names_one_that_is_tested(self) -> None:
+        # uv ignores the upper limit: on a Mac with 3.15 the install failed, and on
+        # 3.14 it went through on a Python no test had run.
+        project = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]
+        limit = SpecifierSet(project["requires-python"])
+        self.assertIn(subject.PYTHON, limit)
+        self.assertNotIn(".".join(map(str, subject.TOO_NEW)), limit)
+        ci = (REPO / ".github" / "workflows" / "ci.yml").read_text()
+        self.assertIn(f'"{subject.PYTHON}"', ci)
+        for name in ("install.sh", "install.ps1", "README.md"):
+            text = (REPO / name).read_text(encoding="utf-8")
+            commands = re.findall(r"tool install (?!-e)[^\n`]*yuyutsava", text)
+            self.assertGreaterEqual(len(commands), 2, name)
+            for command in commands:
+                with self.subTest(name, command=command):
+                    self.assertIn(f"--python {subject.PYTHON} ", command)
+
+    def test_on_a_newer_one_it_says_how_to_change_it(self) -> None:
+        self.assertEqual(subject.python_problem((3, 12)), "")
+        uv = Installation(Kind.UV_TOOL, extras=("voice",))
+        with mock.patch.object(subject, "installation", return_value=uv):
+            said = subject.python_problem((3, 14))
+        self.assertIn("Python 3.14", said)
+        self.assertIn('uv tool install --python 3.12 --force "yuyutsava[voice]"', said)
 
 
 class SavedOutput(unittest.TestCase):

@@ -17,13 +17,14 @@ main() {
     curl -LsSf https://astral.sh/uv/install.sh | sh
   fi
 
+  # Named, because uv would take the newest Python here, which may be too new.
   echo "Installing YUYUTSAVA..."
   if [ -n "${YUYUTSAVA_VERSION:-}" ]; then
-    uv tool install --force "yuyutsava==$YUYUTSAVA_VERSION"
+    uv tool install --python 3.12 --force "yuyutsava==$YUYUTSAVA_VERSION"
   elif uv tool list 2>/dev/null | grep -q '^yuyutsava '; then
-    uv tool upgrade yuyutsava
+    uv tool upgrade --python 3.12 yuyutsava
   else
-    uv tool install yuyutsava
+    uv tool install --python 3.12 yuyutsava
   fi
 
   bin="$(uv tool dir --bin)"

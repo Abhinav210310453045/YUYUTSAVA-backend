@@ -29,13 +29,14 @@ function Install-Yuyutsava {
         powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
     }
 
+    # Named, because uv would take the newest Python here, which may be too new.
     Write-Host "Installing YUYUTSAVA..."
     if ($env:YUYUTSAVA_VERSION) {
-        Invoke-Uv tool install --force "yuyutsava==$env:YUYUTSAVA_VERSION"
+        Invoke-Uv tool install --python 3.12 --force "yuyutsava==$env:YUYUTSAVA_VERSION"
     } elseif ((Get-Uv tool list) -match "^yuyutsava ") {
-        Invoke-Uv tool upgrade yuyutsava
+        Invoke-Uv tool upgrade --python 3.12 yuyutsava
     } else {
-        Invoke-Uv tool install yuyutsava
+        Invoke-Uv tool install --python 3.12 yuyutsava
     }
 
     $bin = (Get-Uv tool dir --bin).Trim()

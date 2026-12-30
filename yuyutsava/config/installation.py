@@ -27,6 +27,13 @@ DIST = "yuyutsava"
 _ROOT = Path(__file__).resolve().parents[2]
 
 
+#: The Python an install asks uv for. It must be named: uv takes the newest one on
+#: the machine and ignores the upper limit in ``requires-python``.
+PYTHON = "3.12"
+#: The first Python this version was not tested on; the limit in ``pyproject.toml``.
+TOO_NEW = (3, 13)
+
+
 class Kind(Enum):
     """What put this copy here."""
 
@@ -84,7 +91,7 @@ class Installation:
         wanted = ",".join(dict.fromkeys(extras))
         target = f'"{DIST}[{wanted}]"' if wanted else DIST
         if self.kind is Kind.UV_TOOL:
-            return f"uv tool install --force {target}"
+            return f"uv tool install --python {PYTHON} --force {target}"
         if self.kind is Kind.PIPX:
             return f"pipx install --force {target}"
         return f"{self._pip()} install {target}"
@@ -156,4 +163,25 @@ def product_version() -> str:
         return "unknown"
 
 
-__all__ = ["DIST", "Installation", "Kind", "checkout_root", "installation", "product_version"]
+def python_problem(running: tuple[int, int] = sys.version_info[:2]) -> str:
+    """What to do when this copy runs on a Python it was not tested on, or ``""``."""
+    if running < TOO_NEW:
+        return ""
+    return (
+        f"YUYUTSAVA doesn't work with Python {running[0]}.{running[1]} yet. "
+        f"This installs it with {PYTHON}, and keeps your chats and settings:\n\n"
+        f"  {installation().repair_command()}"
+    )
+
+
+__all__ = [
+    "DIST",
+    "PYTHON",
+    "TOO_NEW",
+    "Installation",
+    "Kind",
+    "checkout_root",
+    "installation",
+    "product_version",
+    "python_problem",
+]

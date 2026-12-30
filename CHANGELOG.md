@@ -15,7 +15,7 @@ From 1.0.0 on, a change to something you rely on (a command, a settings file, th
 The first release you can install without the source code.
 
 ### Added
-- **Install it with one command.** `uv tool install yuyutsava`, or one line that also
+- **Install it with one command.** `uv tool install --python 3.12 yuyutsava`, or one line that also
   installs uv. There is nothing to clone. `uv tool upgrade yuyutsava` updates it, and a
   chat says when there is something to update to. Every library is the exact version
   that was tested.
@@ -268,7 +268,8 @@ The first release you can install without the source code.
 - **Vertex AI, Bedrock, Mistral and Cohere are added when you want them.** Setup gives
   the command before it asks for their keys. Claude, Gemini, Ollama and every
   OpenAI-compatible service work from the start. On Linux, so are hotkeys.
-- **Python 3.11 or 3.12.** uv fetches one if you have neither.
+- **Python 3.11 or 3.12.** The install command names 3.12, and uv fetches it if you
+  don't have it. On a newer one YUYUTSAVA says how to change it.
 - **The diagram server is only for PlantUML and D2.** Agents write Mermaid unless you
   ask for another language, and `docker-compose.kroki.yml` starts one container.
 - **Setup asks for a model and a web search key, and is done.** Storage, the diagram

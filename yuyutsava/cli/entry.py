@@ -15,7 +15,7 @@ import io
 import sys
 
 from yuyutsava.cli.startup_status import status
-from yuyutsava.config.installation import product_version
+from yuyutsava.config.installation import product_version, python_problem
 
 
 def main() -> int:
@@ -24,6 +24,9 @@ def main() -> int:
     if sys.argv[1:2] in (["--version"], ["-V"]):
         print(f"yuyutsava {product_version()}")
         return 0
+    if problem := python_problem():
+        print(problem, file=sys.stderr)
+        return 1
     if opens_a_chat(sys.argv[1:]):
         status.start("Starting YUYUTSAVA…")
     try:
