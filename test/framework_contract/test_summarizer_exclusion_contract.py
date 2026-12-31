@@ -1,7 +1,7 @@
 """deepagents' summarizer is left out of every graph this system builds, for every provider;
 its model-specific prompt suffix follows the model a turn runs on.
 
-``core/harness.exclude_deepagents_summarizer`` registers a harness profile under
+``core/harness.leave_out_deepagents_extras`` registers a harness profile under
 the provider deepagents finds for a model (design rule 12). That relies on
 deepagents still:
 
@@ -32,7 +32,7 @@ from langchain_core.messages import SystemMessage
 from test.support.targets import every_provider_type, every_type_target
 from yuyutsava.context.compaction import YuyutsavaCompactionMiddleware
 from yuyutsava.context.config import ContextSettings
-from yuyutsava.core.harness import exclude_deepagents_summarizer, prompt_suffix, retarget_prompt
+from yuyutsava.core.harness import leave_out_deepagents_extras, prompt_suffix, retarget_prompt
 from yuyutsava.llm.factory import chat_model
 
 deepagents_graph = pytest.importorskip("deepagents.graph")
@@ -86,7 +86,7 @@ def stacks_built_on(model: Any, *, exclude: bool, prompts: list | None = None) -
         mock.patch.object(subagents_module, "create_agent", capture),
     ):
         if exclude:
-            exclude_deepagents_summarizer(model)
+            leave_out_deepagents_extras(model)
         create_deep_agent(model=model, middleware=[compactor], subagents=[declared])
     return stacks
 
@@ -96,8 +96,10 @@ def summarizer_left_in() -> list[str]:
     found = []
     for name, model in _models().items():
         stacks = stacks_built_on(model, exclude=True)
-        if len(stacks) < 3:
-            found.append(f"{name}: only {len(stacks)} stacks were built")
+        # The declared helper and the master. A third is the general-purpose helper
+        # deepagents adds by itself, with its raw execute and none of our policies.
+        if len(stacks) != 2:
+            found.append(f"{name}: {len(stacks)} stacks were built, not 2")
         found += [f"{name}: {stack}" for stack in stacks if SUMMARIZER in stack]
     return found
 
@@ -129,9 +131,9 @@ def test_asking_again_registers_nothing_and_logs_nothing() -> None:
     """A switched turn asks for its model's profile every call; deepagents logs a re-registration."""
     model = _models()["vertex"]
     with _isolated_registry():
-        exclude_deepagents_summarizer(model)
+        leave_out_deepagents_extras(model)
         with mock.patch.object(harness_profiles.logger, "info") as logged:
-            exclude_deepagents_summarizer(model)
+            leave_out_deepagents_extras(model)
             prompt_suffix(model)
         assert not logged.called, logged.call_args_list
         assert (

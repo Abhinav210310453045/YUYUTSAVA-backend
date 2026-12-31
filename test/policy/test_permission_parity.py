@@ -477,8 +477,8 @@ class WiredIntoTheRealBuild(unittest.IsolatedAsyncioTestCase):
             f"wired adapter returned {result!r} instead of a refusal",
         )
 
-    async def test_the_wired_adapter_lets_a_safe_command_through(self) -> None:
-        """Negative control — a gate that refuses everything also passes the above."""
+    async def test_the_wired_adapter_refuses_the_raw_execute_whatever_it_runs(self) -> None:
+        """tr_execute replaces it; the model reaches it only by a name it was never shown."""
         adapters, _ = self._adapter_from_a_real_cli_build()
 
         async def handler(_req: Any) -> str:
@@ -487,6 +487,9 @@ class WiredIntoTheRealBuild(unittest.IsolatedAsyncioTestCase):
         result = await adapters[0].awrap_tool_call(
             _Request("execute", {"command": "ls -l"}, "c1"), handler
         )
+        self.assertIn("execute is not available here", result.content)
+        # Negative control: a gate that refuses everything also passes the above.
+        result = await adapters[0].awrap_tool_call(_Request("tr_ls", {}, "c2"), handler)
         self.assertEqual(result, "RAN")
 
 

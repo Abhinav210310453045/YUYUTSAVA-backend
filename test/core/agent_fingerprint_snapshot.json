@@ -33,6 +33,7 @@
         "CheckAsyncTaskGuardPolicy"
       ],
       "tool_before": [
+        "ToolFilterPolicy",
         "SubagentGatePolicy",
         "PermissionPolicy",
         "BackgroundTaskCapPolicy",
@@ -212,6 +213,7 @@
       ],
       "tool_after": [],
       "tool_before": [
+        "ToolFilterPolicy",
         "SubagentGatePolicy",
         "PermissionPolicy"
       ]
@@ -354,6 +356,7 @@
         "ToolResultOffloadPolicy"
       ],
       "tool_before": [
+        "ToolFilterPolicy",
         "SubagentGatePolicy",
         "PermissionPolicy"
       ]
@@ -528,6 +531,7 @@
         "CheckAsyncTaskGuardPolicy"
       ],
       "tool_before": [
+        "ToolFilterPolicy",
         "SubagentGatePolicy",
         "BackgroundTaskCapPolicy",
         "AsyncTaskInterruptPatchPolicy",
@@ -639,6 +643,7 @@
       ],
       "tool_after": [],
       "tool_before": [
+        "ToolFilterPolicy",
         "SubagentGatePolicy"
       ]
     },
@@ -719,6 +724,7 @@
         "ToolResultOffloadPolicy"
       ],
       "tool_before": [
+        "ToolFilterPolicy",
         "SubagentGatePolicy"
       ]
     },
@@ -823,6 +829,7 @@
         "CheckAsyncTaskGuardPolicy"
       ],
       "tool_before": [
+        "ToolFilterPolicy",
         "SubagentGatePolicy",
         "PermissionPolicy",
         "BackgroundTaskCapPolicy",
@@ -970,6 +977,7 @@
       ],
       "tool_after": [],
       "tool_before": [
+        "ToolFilterPolicy",
         "SubagentGatePolicy",
         "PermissionPolicy"
       ]
@@ -1084,6 +1092,7 @@
         "ToolResultOffloadPolicy"
       ],
       "tool_before": [
+        "ToolFilterPolicy",
         "SubagentGatePolicy",
         "PermissionPolicy"
       ]

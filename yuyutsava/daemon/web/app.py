@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-import os
 import time
 from typing import Awaitable, Callable
 
@@ -26,7 +25,9 @@ from yuyutsava.config.env import env_flag
 from yuyutsava.config.installation import product_version
 from yuyutsava.daemon.web.app_deps import AppDeps
 from yuyutsava.daemon.web.auth import (
+    LOCAL_ORIGINS,
     AuthSettings,
+    allowed_origins,
     install_auth_middleware,
     is_loopback_host,
 )
@@ -127,11 +128,10 @@ ReloadCallback = Callable[[], Awaitable[None]] | None
 def _cors_kwargs() -> dict:
     """Explicit origins from ``YUYUTSAVA_CORS_ORIGINS`` (comma-separated),
     falling back to the historical loopback-only regex."""
-    raw = os.environ.get("YUYUTSAVA_CORS_ORIGINS", "").strip()
-    origins = [o.strip() for o in raw.split(",") if o.strip()]
+    origins = allowed_origins()
     if origins:
-        return {"allow_origins": origins}
-    return {"allow_origin_regex": r"http://(localhost|127\.0\.0\.1)(:\d+)?"}
+        return {"allow_origins": list(origins)}
+    return {"allow_origin_regex": LOCAL_ORIGINS}
 
 
 def _checked_auth(host: str, auth: AuthSettings | None) -> AuthSettings:

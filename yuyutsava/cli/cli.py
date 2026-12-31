@@ -45,7 +45,12 @@ from yuyutsava.core.engine import build_cli_deepagent
 from yuyutsava.llm.config.watch import ConfigSource
 from yuyutsava.llm.selection import TaskModels
 from yuyutsava.storage.backend import StorageSettings
-from yuyutsava.storage.paths import ensure_state_dirs, models_config_path, secrets_path
+from yuyutsava.storage.paths import (
+    UnsafeWorkspace,
+    ensure_state_dirs,
+    models_config_path,
+    secrets_path,
+)
 from yuyutsava.storage.pg.pool import PostgresUnavailable
 
 # After the imports and before any model is built — see the function, which
@@ -182,6 +187,10 @@ def dispatch(raw: list[str], commands: tuple[Subcommand, ...] = SUBCOMMANDS) -> 
         return _quietly(lambda: cmd.run(rest)) if cmd.quiet_interrupt else cmd.run(rest)
     except PostgresUnavailable as exc:
         return _report_postgres_unavailable(exc)
+    except UnsafeWorkspace as exc:
+        startup_status.done()
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
     except NO_MODEL as exc:
         startup_status.done()
         return report_no_model(exc)

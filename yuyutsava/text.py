@@ -8,7 +8,29 @@ message content by duck typing rather than importing LangChain.
 
 from __future__ import annotations
 
+import re
 from typing import Any, Iterable
+
+# What a terminal obeys rather than prints (control codes, in both their 7-bit and
+# 8-bit form) and what no screen shows at all (zero-width and text-direction
+# marks). Tab and newline are not here.
+_HIDDEN = re.compile(
+    "[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]"
+)
+
+
+def without_controls(text: str) -> str:
+    """*text* with everything a screen would obey or hide taken out."""
+    return _HIDDEN.sub("", text)
+
+
+def visible(text: str) -> str:
+    """*text* with everything hidden spelled out: a cursor-up code reads ``\\x1b[A``.
+
+    For what a person is about to approve. Taking the characters out would show
+    a command that is not the one that runs.
+    """
+    return _HIDDEN.sub(lambda m: m.group().encode("unicode_escape").decode("ascii"), text)
 
 # Scalar ``response_metadata`` keys that providers send once per *logical*
 # response but that some OpenAI-compatible backends (e.g. OpenRouter) echo in

@@ -52,7 +52,7 @@ from yuyutsava.policy.interrupt_format import body_for_interrupt
 from yuyutsava.ports.agent import Agent
 from yuyutsava.storage.interrupts import InterruptsStore
 from yuyutsava.storage.models import InterruptRecord
-from yuyutsava.text import flatten_content
+from yuyutsava.text import flatten_content, visible
 
 # Still the "yuyutsava" logger, not a module-named child: these records are the
 # CLI's user-facing output, formatted by the handler setup_logging installs on
@@ -98,10 +98,19 @@ def _print_scoping_chips(payload: Any, *, colour: str) -> None:
         return
     chips: list[str] = []
     if ap:
-        chips.append(f"agent: {ap}")
+        chips.append(f"agent: {_shown(ap)}")
     if st:
         chips.append(st)
     print(f"  {DIM}{'   '.join(chips)}{RESET}", file=sys.stderr)
+
+
+def _shown(value: Any) -> str:
+    """One field of a question, on one line, with anything hidden in it spelled out.
+
+    The agent writes these. A control code or a line break in its reason could
+    otherwise redraw the lines above and make the question say something else.
+    """
+    return " ".join(visible(str(value)).split())
 
 
 # Accepted yes/no synonyms — also used by the chat REPL's _ask_handler
@@ -212,9 +221,9 @@ async def _ask_question(interrupt_value: dict) -> tuple[str, str]:
     print(f"\n{CYAN}{_SEP}{RESET}", file=sys.stderr)
     print(f"{CYAN}💬  AGENT QUESTION{RESET}", file=sys.stderr)
     print(f"{CYAN}{_SEP}{RESET}", file=sys.stderr)
-    print(f"  {body_for_interrupt(interrupt_value)}", file=sys.stderr)
+    print(f"  {visible(body_for_interrupt(interrupt_value))}", file=sys.stderr)
     if iv.options and len(iv.questions) <= 1:
-        print(f"  Options: {' | '.join(iv.options)}", file=sys.stderr)
+        print(f"  Options: {' | '.join(map(_shown, iv.options))}", file=sys.stderr)
     _print_scoping_chips(interrupt_value, colour="36")
     print(f"{CYAN}{_SEP}{RESET}", file=sys.stderr)
 
@@ -237,13 +246,13 @@ async def _ask_task_runner(interrupt_value: dict) -> tuple[str, str]:
     print(f"{MAGENTA}🔐  TASK RUNNER PERMISSION REQUEST{RESET}", file=sys.stderr)
     print(f"{MAGENTA}{_SEP}{RESET}", file=sys.stderr)
     print(f"  Operation : {iv.operation.upper()}", file=sys.stderr)
-    print(f"  Path(s)   : {', '.join(iv.paths)}", file=sys.stderr)
+    print(f"  Path(s)   : {', '.join(map(_shown, iv.paths))}", file=sys.stderr)
     print(f"  Zone      : {iv.zone.upper()}", file=sys.stderr)
-    agent_line = f"  Agent     : {iv.requesting_agent}"
+    agent_line = f"  Agent     : {_shown(iv.requesting_agent)}"
     if iv.parent_agent:
         agent_line += f"  (parent: {iv.parent_agent})"
     print(agent_line, file=sys.stderr)
-    print(f"  Reason    : {iv.reason}", file=sys.stderr)
+    print(f"  Reason    : {_shown(iv.reason)}", file=sys.stderr)
     print(f"  Risk      : {iv.risk_level}", file=sys.stderr)
     _print_scoping_chips(interrupt_value, colour="35")
     print(f"{MAGENTA}{_SEP}{RESET}", file=sys.stderr)
@@ -273,8 +282,8 @@ async def _ask_command(interrupt_value: Any) -> tuple[str, str]:
     print(f"\n{YELLOW}{_SEP}{RESET}", file=sys.stderr)
     print(f"{YELLOW}🛑  PERMISSION REQUEST{RESET}", file=sys.stderr)
     print(f"{YELLOW}{_SEP}{RESET}", file=sys.stderr)
-    print(f"  Command : {iv.command}", file=sys.stderr)
-    print(f"  Reason  : {iv.reason}", file=sys.stderr)
+    print(f"  Command : {_shown(iv.command)}", file=sys.stderr)
+    print(f"  Reason  : {_shown(iv.reason)}", file=sys.stderr)
     _print_scoping_chips(interrupt_value, colour="33")
     print(f"{YELLOW}{_SEP}{RESET}", file=sys.stderr)
 

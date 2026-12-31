@@ -169,6 +169,13 @@ async def build_agent_stack(
     mcp_manager = wiring.mcp_manager
     usage_store = wiring.usage_store
     progress = wiring.progress or _say_nothing
+    # Before anything is started or read from the project's own folder.
+    layout = WorkspaceLayout.for_workspace(
+        workspace,
+        sandbox_override=execution.local.sandbox_dir,
+        outputs_override=execution.local.output_dir,
+    )
+    await asyncio.to_thread(layout.check)
     # MCP: the daemon passes its manager; standalone, start our own from the
     # merged global + workspace config (None when nothing is configured), first
     # and alongside everything else. The bundle owns — and stops — only the one
@@ -184,14 +191,6 @@ async def build_agent_stack(
         )
         if mcp_manager is None
         else None
-    )
-    # Every per-workspace path (sandbox, outputs, skills, scratch) comes from
-    # the one layout helper; the explicit --sandbox-dir/--output-dir overrides
-    # ride through it rather than around it.
-    layout = WorkspaceLayout.for_workspace(
-        workspace,
-        sandbox_override=execution.local.sandbox_dir,
-        outputs_override=execution.local.output_dir,
     )
     skill_registry = SkillRegistry(workspace_dir=layout.skills)
     # CLI chat threads are the longest-lived in the system, so offload and

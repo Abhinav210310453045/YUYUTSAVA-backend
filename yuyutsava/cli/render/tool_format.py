@@ -13,18 +13,13 @@ also live here.
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Sequence
 from typing import Any
 
+from yuyutsava.text import without_controls
+
 MAX_CALL_LEN = 120
 MAX_RESULT_LEN = 100
-
-# Zero-width / bidi-control characters that can visually spoof terminal
-# output (same class of stripping deepagents-cli does), plus C0 controls.
-_DANGEROUS = re.compile(
-    "[\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]"
-)
 
 
 #: Characters per token, for a running count of thinking: no provider reports one
@@ -44,9 +39,7 @@ def thought_line(data: dict) -> str:
 
 def sanitize(value: Any) -> str:
     """Flatten to a single spoof-safe display line."""
-    s = str(value)
-    s = _DANGEROUS.sub("", s)
-    return " ".join(s.split())
+    return " ".join(without_controls(str(value)).split())
 
 
 def truncate(s: str, limit: int = MAX_CALL_LEN) -> str:

@@ -90,6 +90,13 @@ Every request then needs a token. One is made on the next start and kept in
 something that adds HTTPS: the token and your chats are otherwise readable on the
 network.
 
+If that HTTPS runs on the same machine, tell YUYUTSAVA the name people type. Other
+names are refused, and everyone who comes in under this one needs the token:
+
+```bash
+yuyutsava config set YUYUTSAVA_ALLOWED_HOSTS yuyutsava.example.com
+```
+
 ## Optional services
 
 | Service | What it adds | Set it up |

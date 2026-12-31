@@ -59,7 +59,7 @@ from yuyutsava.core.agent_profiles import (
     ToolFamily,
 )
 from yuyutsava.core.deps import TINKER_BUDGET_TOKENS, MasterDeps
-from yuyutsava.core.harness import exclude_deepagents_summarizer, retarget_prompt
+from yuyutsava.core.harness import leave_out_deepagents_extras, retarget_prompt
 from yuyutsava.discovery.tool_registry import ToolRegistry
 from yuyutsava.docker_sandbox.backend import DockerSandboxBackend
 from yuyutsava.events.tools import make_recall_tool
@@ -1171,17 +1171,34 @@ def _skills_index(registry: SkillRegistry | None, store: Any | None, *, agent: s
     return "" if store.supports_semantic_search else registry.names_block(agent=agent)
 
 
+#: The helper deepagents adds to a graph that does not name one of its own.
+_DEEPAGENTS_HELPER = "general-purpose"
+
+
 def _deep_agent(**kwargs: Any) -> CompiledStateGraph:
-    """``create_deep_agent`` without deepagents' summarizer, on every model it builds with.
+    """``create_deep_agent`` without deepagents' own extras, on every model it builds with.
 
     The master's model and any subagent's own; see :mod:`yuyutsava.core.harness`.
+    deepagents decides about its own helper from the master's model. When that
+    model's provider cannot be told, the helper's name is taken by one that can
+    do nothing, rather than left to an unguarded one.
     """
-    models = [kwargs["model"]]
-    models += [spec["model"] for spec in kwargs.get("subagents") or () if "model" in spec]
-    for model in models:
+    specs = list(kwargs.get("subagents") or ())
+    for model in (spec["model"] for spec in specs if "model" in spec):
         if not isinstance(model, str):
-            exclude_deepagents_summarizer(model)
-    return create_deep_agent(**kwargs)
+            leave_out_deepagents_extras(model)
+    left_out = leave_out_deepagents_extras(kwargs["model"])
+    if not left_out and not any(spec["name"] == _DEEPAGENTS_HELPER for spec in specs):
+        specs.append(
+            {
+                "name": _DEEPAGENTS_HELPER,
+                "description": "Not available.",
+                "system_prompt": "Say that you are not available.",
+                "tools": [],
+                "middleware": [LangChainPolicyAdapter([ToolFilterPolicy()])],
+            }
+        )
+    return create_deep_agent(**{**kwargs, "subagents": specs or None})
 
 
 def _sync_names(specs: "Sequence[dict]") -> tuple[str, ...]:

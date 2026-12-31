@@ -177,6 +177,13 @@ _GROUPS: list[ConfigGroup] = [
                 help="Comma-separated. This computer is always allowed.",
             ),
             ConfigVar(
+                "YUYUTSAVA_ALLOWED_HOSTS",
+                "Names a proxy uses for this computer",
+                placeholder="yuyutsava.example.com",
+                help="Comma-separated. For HTTPS or Tailscale in front of YUYUTSAVA. "
+                "Whoever comes in under these names needs the API token.",
+            ),
+            ConfigVar(
                 "YUYUTSAVA_DB_API_ENABLED",
                 "Database viewer",
                 "toggle",
@@ -946,6 +953,7 @@ INTERNAL: dict[str, str] = {
     "YUYUTSAVA_EARCONS_DIR": _PATH,
     "YUYUTSAVA_EVENTS_CONFIG": _PATH,
     "YUYUTSAVA_INTERRUPTS_DB": _PATH,
+    "YUYUTSAVA_RUN": _PLUMBING,
     "YUYUTSAVA_SESSIONS_DB": _PATH,
     "YUYUTSAVA_STATE_DB": _PATH,
     "FASTER_WHISPER_VAD_FILTER": _TUNING,

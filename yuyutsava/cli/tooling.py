@@ -20,7 +20,7 @@ from langgraph.graph.state import CompiledStateGraph
 from yuyutsava.ansi import BOLD_RED, DIM, RED, RESET, YELLOW
 from yuyutsava.config.env import env_flag
 from yuyutsava.config.logs import silence_plumbing_loggers
-from yuyutsava.storage.paths import WorkspaceLayout
+from yuyutsava.storage.paths import UnsafeWorkspace, WorkspaceLayout
 
 logger = logging.getLogger("yuyutsava.cli.tooling")
 
@@ -141,7 +141,8 @@ def cleanup_local_sandbox(layout: WorkspaceLayout) -> None:
     """Delete the sandbox + deepagents scratch after a CLI task completes.
 
     - ``layout.sandbox``: deleted entirely (temp work; deliverables live in
-      ``outputs/``, reusable scripts in ``scripts/`` — both untouched)
+      ``outputs/``, reusable scripts in ``scripts/`` — both untouched), unless it
+      is a folder the user chose that was there before (``own_sandbox``)
     - ``layout.tmp/*``: deepagents' eviction cache (``large_tool_results``) and
       summarization dumps (``conversation_history``); the durable copies are in
       the artifacts / transcript_messages DB tables.
@@ -151,15 +152,23 @@ def cleanup_local_sandbox(layout: WorkspaceLayout) -> None:
     so no container still has the directory as its cwd. The daemon cleans the
     same scratch via the UnifiedSweeper's TTL targets instead, since its
     workspace is long-lived and shared across tasks.
+
+    Checked for links again, not only at the start: a command the agent ran can
+    have replaced one of these folders with a link since.
     """
-    targets: list[Path] = [layout.sandbox]
+    try:
+        layout.check()
+    except UnsafeWorkspace as exc:
+        logger.warning("Scratch files not cleaned up: %s", exc)
+        return
+    targets: list[Path] = [layout.sandbox] if layout.own_sandbox else []
     if layout.tmp.is_dir():
         targets.extend(layout.tmp.iterdir())
     for target in targets:
-        if not target.exists():
+        if not target.exists() and not target.is_symlink():
             continue
         try:
-            if target.is_dir():
+            if target.is_dir() and not target.is_symlink():
                 shutil.rmtree(target)
             else:
                 target.unlink()
