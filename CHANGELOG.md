@@ -36,13 +36,22 @@ The first release you can install without the source code.
 - **Skills that come with a project ask** before an agent follows them.
 
 ### Added
+- **A first start of three questions**: your AI provider, its key and model, and web search
+  if you want it. Every model a provider lists can be found by typing. An answered question
+  becomes one line, Esc goes back, and leaving says what is so.
+- **`yuyutsava setup --section storage` checks what you chose, and nothing else.** Keeping
+  chats on this computer checks just that: the folder, and Python's own SQLite, with what to
+  do if either fails. Postgres that isn't running is one question, with the way that needs
+  nothing first. `yuyutsava config check` no longer tests services you don't use.
+- **Any Python from 3.11 to 3.14.** Only voice needs a certain one, 3.11, and the command
+  YUYUTSAVA gives you says so.
 - **`yuyutsava permissions`**, `/permissions` in a chat and **Settings → Permissions** list
   what you allowed and take it back. Three levels: Standard, Careful and Read only. See
   [the guide](docs/guides/permissions.md).
 - **Several permissions in one question.** Allow a connector's reading tools, or all that
   don't delete, or the ones you pick. An agent can ask for all a task needs
   (`tr_request_access`), and `yuyutsava permissions bundle` keeps a group under a name.
-- **Install it with one command.** `uv tool install --python 3.12 yuyutsava`, or one line that also
+- **Install it with one command.** `uv tool install yuyutsava`, or one line that also
   installs uv. There is nothing to clone. `uv tool upgrade yuyutsava` updates it, and a
   chat says when there is something to update to. Every library is the exact version
   that was tested.
@@ -300,8 +309,6 @@ The first release you can install without the source code.
 - **Vertex AI, Bedrock, Mistral and Cohere are added when you want them.** Setup gives
   the command before it asks for their keys. Claude, Gemini, Ollama and every
   OpenAI-compatible service work from the start. On Linux, so are hotkeys.
-- **Python 3.11 or 3.12.** The install command names 3.12, and uv fetches it if you
-  don't have it. On a newer one YUYUTSAVA says how to change it.
 - **The diagram server is only for PlantUML and D2.** Agents write Mermaid unless you
   ask for another language, and `docker-compose.kroki.yml` starts one container.
 - **Setup asks for a model and a web search key, and is done.** Storage, the diagram
@@ -454,6 +461,10 @@ The first release you can install without the source code.
   memory, MCP and all twelve providers.
 
 ### Fixed
+- **On Windows the start no longer fills the screen with `←[2K`.** The classic console is
+  asked for colours and cursor movement before the first line. One that has none gets plain
+  text.
+- **Voice installs on Linux.** The command names the one Python its wake word has a build for.
 - **A search key given to setup reached the daemon and not the terminal**, because each
   loaded settings its own way. There is now one loader, in one order: your shell,
   `settings.toml`, `.env`, the default.

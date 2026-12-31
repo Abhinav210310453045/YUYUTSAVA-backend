@@ -36,7 +36,7 @@ def run_setup() -> int:
     try:
         return 0 if _wizard().setup() else 1
     except (KeyboardInterrupt, EOFError):
-        print("\nsetup left — nothing written to models.toml")
+        print("\nStopped. Nothing was saved.")
         return 130
 
 
@@ -45,7 +45,7 @@ def run_add() -> int:
     try:
         return 0 if _wizard().add() else 1
     except (KeyboardInterrupt, EOFError):
-        print("\nleft — nothing written to models.toml")
+        print("\nStopped. Nothing was saved.")
         return 130
 
 
@@ -64,8 +64,7 @@ def run_full_setup(sections: Sequence[str] = ()) -> int:
     try:
         return 0 if setup.run(sections) else 1
     except (KeyboardInterrupt, EOFError):
-        print()
-        print("setup left; whatever was saved stays, nothing else changed")
+        print(f"\nStopped. What was already saved stays. {setup.in_force()}")
         return 130
 
 

@@ -10,6 +10,7 @@ Standard library only, and cheap: error paths and ``--version`` use it.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import sys
@@ -27,11 +28,12 @@ DIST = "yuyutsava"
 _ROOT = Path(__file__).resolve().parents[2]
 
 
-#: The Python an install asks uv for. It must be named: uv takes the newest one on
-#: the machine and ignores the upper limit in ``requires-python``.
-PYTHON = "3.12"
-#: The first Python this version was not tested on; the limit in ``pyproject.toml``.
-TOO_NEW = (3, 13)
+#: One that has everything, for when the user's own does not. In the range of
+#: ``requires-python``, which is written in ``pyproject.toml``.
+PYTHON = "3.13"
+#: The Python an optional feature needs, where not every version will do. For voice,
+#: the wake-word library has builds for every system on this one only.
+PYTHON_FOR = {"voice": "3.11"}
 
 
 class Kind(Enum):
@@ -91,7 +93,7 @@ class Installation:
         wanted = ",".join(dict.fromkeys(extras))
         target = f'"{DIST}[{wanted}]"' if wanted else DIST
         if self.kind is Kind.UV_TOOL:
-            return f"uv tool install --python {PYTHON} --force {target}"
+            return f"uv tool install --python {_python_for(extras)} --force {target}"
         if self.kind is Kind.PIPX:
             return f"pipx install --force {target}"
         return f"{self._pip()} install {target}"
@@ -102,6 +104,15 @@ class Installation:
     @staticmethod
     def _pip() -> str:
         return f'"{sys.executable}" -m pip'
+
+
+def _python_for(extras: tuple[str, ...]) -> str:
+    """The Python to install on: what a feature needs, else the one that runs now.
+
+    Named, or uv would take the newest here, which can be too new for a library.
+    """
+    running = f"{sys.version_info.major}.{sys.version_info.minor}"
+    return next((PYTHON_FOR[e] for e in extras if e in PYTHON_FOR), running)
 
 
 def checkout_root() -> Path | None:
@@ -163,25 +174,53 @@ def product_version() -> str:
         return "unknown"
 
 
-def python_problem(running: tuple[int, int] = sys.version_info[:2]) -> str:
-    """What to do when this copy runs on a Python it was not tested on, or ``""``."""
-    if running < TOO_NEW:
+def start_problem() -> str:
+    """Why this copy cannot start at all and the command that fixes it, or ``""``."""
+    problem = sqlite_problem()
+    if not problem:
         return ""
     return (
-        f"YUYUTSAVA doesn't work with Python {running[0]}.{running[1]} yet. "
-        f"This installs it with {PYTHON}, and keeps your chats and settings:\n\n"
-        f"  {installation().repair_command()}"
+        f"YUYUTSAVA can't start: {problem}. This installs it with a complete Python, and "
+        f"keeps your chats and settings:\n\n  {complete_python_command()}"
     )
+
+
+def sqlite_problem() -> str:
+    """Why this Python cannot keep chats in files, or ``""``.
+
+    SQLite is part of Python. Some systems split it off, or build Python without its
+    text search, and then nothing of YUYUTSAVA's can start.
+    """
+    try:
+        import sqlite3  # noqa: PLC0415 — whether it is here is the question
+
+        with contextlib.closing(sqlite3.connect(":memory:")) as db:
+            db.execute("CREATE VIRTUAL TABLE t USING fts5(x)")
+    except ImportError:
+        return "this Python came without SQLite, which keeps your chats"
+    except sqlite3.Error:
+        return "the SQLite in this Python cannot search text, which YUYUTSAVA needs"
+    return ""
+
+
+def complete_python_command() -> str:
+    """Install YUYUTSAVA again on a Python that uv brings, which has everything."""
+    extras = ",".join(installation().extras)
+    target = f'"{DIST}[{extras}]"' if extras else DIST
+    python = next((PYTHON_FOR[e] for e in installation().extras if e in PYTHON_FOR), PYTHON)
+    return f"uv tool install --managed-python --python {python} --force {target}"
 
 
 __all__ = [
     "DIST",
     "PYTHON",
-    "TOO_NEW",
+    "PYTHON_FOR",
     "Installation",
     "Kind",
     "checkout_root",
+    "complete_python_command",
     "installation",
     "product_version",
-    "python_problem",
+    "sqlite_problem",
+    "start_problem",
 ]

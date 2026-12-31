@@ -6,7 +6,17 @@
 # `yuyutsava` command. uv brings a suitable Python by itself. Nothing needs sudo.
 set -eu
 
+#: The Pythons every library is ready for; the same range as in pyproject.toml.
+PYTHONS=">=3.11,<3.15"
+
 main() {
+  if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = x86_64 ] &&
+    [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" != 1 ]; then
+    echo "YUYUTSAVA doesn't run on Macs with an Intel chip: a library it needs for secure"
+    echo "connections no longer supports them. It runs on Macs with an Apple chip, on Linux"
+    echo "and on Windows."
+    exit 1
+  fi
   if ! command -v uv >/dev/null 2>&1; then
     # Where uv's own installer puts it, for a shell that was open before it ran.
     PATH="${XDG_BIN_HOME:-$HOME/.local/bin}:$PATH"
@@ -17,14 +27,18 @@ main() {
     curl -LsSf https://astral.sh/uv/install.sh | sh
   fi
 
-  # Named, because uv would take the newest Python here, which may be too new.
+  # Theirs if it fits; if not, uv brings one for YUYUTSAVA alone.
+  if ! uv python find "$PYTHONS" >/dev/null 2>&1; then
+    theirs="$(python3 --version 2>/dev/null || true)"
+    [ -z "$theirs" ] || echo "You have $theirs. YUYUTSAVA needs 3.11 to 3.14, so it gets its own. Yours stays as it is."
+  fi
   echo "Installing YUYUTSAVA..."
   if [ -n "${YUYUTSAVA_VERSION:-}" ]; then
-    uv tool install --python 3.12 --force "yuyutsava==$YUYUTSAVA_VERSION"
+    uv tool install --python "$PYTHONS" --force "yuyutsava==$YUYUTSAVA_VERSION"
   elif uv tool list 2>/dev/null | grep -q '^yuyutsava '; then
-    uv tool upgrade --python 3.12 yuyutsava
+    uv tool upgrade yuyutsava
   else
-    uv tool install --python 3.12 yuyutsava
+    uv tool install --python "$PYTHONS" yuyutsava
   fi
 
   bin="$(uv tool dir --bin)"

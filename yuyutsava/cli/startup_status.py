@@ -7,7 +7,8 @@ the terminal with a spinner and the step in plain words ("Opening your saved
 conversations…"), and clears it before the banner. A step that runs long gets
 a short hint after a few seconds.
 
-* Only on a terminal (stderr is a TTY); a pipe or a script gets nothing.
+* Only on a terminal (stderr is a TTY); a pipe or a script gets nothing. One that
+  cannot redraw a line gets each step as a line of its own.
 * It writes to its own copy of the terminal's stderr, taken when it starts, so
   the build's ``_suppress_stdio`` (which silences the LangGraph host's own
   output) does not silence it too.
@@ -55,13 +56,23 @@ class StartupStatus:
         self._step_started = 0.0
         self._started = 0.0
         self._paused = False
+        #: The terminal cannot redraw a line, so each step is printed once.
+        self._lines = False
 
     @property
     def active(self) -> bool:
         return self._live is not None
 
-    def start(self, text: str) -> None:
-        """Show the line, if stderr is a terminal and it is not showing already."""
+    def start(self, text: str, *, redraws: bool = True) -> None:
+        """Show the line, if stderr is a terminal and it is not showing already.
+
+        *redraws* is what :func:`yuyutsava.platform.terminal.prepare` found.
+        """
+        if not redraws:
+            self._lines = True
+            self._started = self._clock()
+            self.step(text)
+            return
         if self._live is not None:
             self.step(text)
             return
@@ -72,7 +83,7 @@ class StartupStatus:
             return
         self._started = self._step_started = self._clock()
         self._text = text
-        console = Console(file=stream, force_terminal=True)
+        console = Console(file=stream, force_terminal=True, legacy_windows=False)
         self._live = Live(
             _Line(self),
             console=console,
@@ -88,6 +99,8 @@ class StartupStatus:
         now = self._clock()
         if self._text:
             logger.debug("start-up: %s %.1fs", self._text.rstrip("…"), now - self._step_started)
+        if self._lines and text != self._text:
+            print(text, file=sys.stderr)
         self._text, self._hint, self._step_started = text, slow_hint, now
 
     def pause(self) -> None:
@@ -107,7 +120,7 @@ class StartupStatus:
         if self._text:
             logger.debug("start-up: %s %.1fs", self._text.rstrip("…"), now - self._step_started)
             logger.debug("start-up: ready after %.1fs", now - self._started)
-        self._text = ""
+        self._text, self._lines = "", False
         if self._live is not None:
             if not self._paused:
                 self._live.stop()

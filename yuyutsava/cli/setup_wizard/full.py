@@ -13,14 +13,16 @@ variable it is about. Not "remove them from that file" but "remove them from
 C:\\Users\\you\\.yuyutsava\\.env". A person cannot consent to something they
 cannot see.
 
-**Nothing happens without a yes.** A check that spends a credit says so first;
-a container is started only when asked for. A no is never fatal: it prints the
-exact command and the reason, and setup moves on.
+**Nothing happens without a yes.** Nothing here spends a search credit, and a
+container is started only when that is chosen from a list that says so.
+
+**Only what was chosen is checked.** A check and a container belong to an answer
+(:meth:`~yuyutsava.config.catalog.ConfigVar.check_for`), so someone who keeps
+their chats on this computer never reads the word Postgres again.
 
 **A section is data, not code.** The questions come from
-:mod:`yuyutsava.config.catalog` — a setting with a ``question`` is asked, one
-with a ``check`` is verified, one with a ``service`` can offer to start it. So
-the next setting is one catalog entry, not another branch in here.
+:mod:`yuyutsava.config.catalog`: a setting with a ``question`` is asked. So the
+next setting is one catalog entry, not another branch in here.
 """
 
 from __future__ import annotations
@@ -29,9 +31,9 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from yuyutsava.cli.setup_wizard.prompter import Option, Prompter
+from yuyutsava.cli.setup_wizard.prompter import GoBack, Option, Prompter
 from yuyutsava.config import checks
-from yuyutsava.config.catalog import ConfigGroup, ConfigVar, config_groups, group
+from yuyutsava.config.catalog import ConfigVar, group, variable
 from yuyutsava.config.checks import COSTS_A_CREDIT, Check
 from yuyutsava.config.env_file import EnvFile
 from yuyutsava.config.env_file import choices as env_choices
@@ -53,7 +55,7 @@ SERVER_SECTIONS: tuple[str, ...] = ("storage", "diagrams", "observability")
 #: How each section reads in the menu: what it is for, in a person's terms.
 HEADINGS: dict[str, tuple[str, str]] = {
     "models": ("Models", "which AI model answers you"),
-    "search": ("Web search", "lets the model search the web and read pages"),
+    "search": ("Web search", "optional: lets it search the web and read pages"),
     "diagrams": ("Diagram server", "draws PlantUML and D2 pictures"),
     "storage": ("Storage", "where your history and memory are kept"),
     "observability": ("Tracing", "records model calls so a run can be read back"),
@@ -76,10 +78,7 @@ class Containers(Protocol):
         """Start *service* and wait until it really works."""
 
     def command(self, service: str) -> str:
-        """The exact command that starts *service*, for someone who says no."""
-
-    def purpose(self, service: str) -> str:
-        """What *service* is for, for someone deciding whether to start it."""
+        """The exact command that starts *service*."""
 
 
 def _containers() -> Containers:
@@ -103,8 +102,6 @@ class Services:
     check: Callable[..., Check] = checks.run
     #: Starts the containers a setting needs.
     containers: Containers = field(default_factory=_containers)
-    #: The catalog, so a test can hand in its own.
-    groups: Callable[[], list[ConfigGroup]] = config_groups
 
 
 class FullSetup:
@@ -117,46 +114,37 @@ class FullSetup:
         self._written: dict[str, str] = {}
         #: Whether the models wizard wrote models.toml this run.
         self._models_written = False
-        #: What was answered this run, so a declined service can name what it
-        #: would be instead.
-        self._chosen: dict[str, str] = {}
-        #: Services the person declined, named again at the end with their command.
-        self._declined: list[tuple[str, str]] = []
 
     # --- the whole run -----------------------------------------------------
 
     def run(self, sections: Sequence[str] = ()) -> bool:
         """A first run, or just the sections named; whether anything was written."""
-        wanted = tuple(sections) or SECTIONS
         if not sections:
-            self.ui.say(
-                "Let's set YUYUTSAVA up. Each part can be skipped and run again later "
-                "with `yuyutsava setup --section <name>`.",
-                tone="title",
-            )
             self._where_settings_live()
-        for name in wanted:
+        for name in tuple(sections) or SECTIONS:
             if name == "models":
-                self._models()
+                self._models_written = self.s.models()
             else:
                 self.section(name)
-        self._summary()
         if not sections:
             self._what_needs_no_setup()
         return bool(self._written or self._models_written)
 
     def _what_needs_no_setup(self) -> None:
-        """Say where everything is kept, and where a server is set up instead."""
+        """Say where everything is kept, and how to change any of it later."""
+        self.ui.say()
         self.ui.say(
-            f"Your chats, memory and TODOs are kept on this computer, in {state_dir()}. "
-            "Nothing else needs to be installed.",
+            f"That's all. Your chats, memory and TODOs are kept on this computer, in {state_dir()}. "
+            "Change anything later with `yuyutsava config`.",
             tone="dim",
         )
-        self.ui.say(
-            "Running YUYUTSAVA on a server? Set up its database with "
-            "`yuyutsava setup --section storage`.",
-            tone="dim",
-        )
+
+    def in_force(self) -> str:
+        """What is so when setup is left part-way, for someone who wonders."""
+        storage = variable("YUYUTSAVA_STORAGE_BACKEND")
+        kept = self._target().values().get(storage.key) or storage.default
+        words = storage.words(kept)
+        return f"Your chats are kept {words[:1].lower()}{words[1:]}."
 
     # --- section 0: which file holds the settings --------------------------
 
@@ -177,12 +165,13 @@ class FullSetup:
         options = [
             Option(
                 settings_source(),
-                f"{settings_source().label}",
-                "checked before it is saved, and you can keep more than one version",
+                settings_source().path.name,
+                "recommended",
+                f"{settings_source().path}: checked before it is saved",
             )
         ]
         options += [
-            Option(env_source(found.path), str(found.path), found.description)
+            Option(env_source(found.path), str(found.path), about=found.description)
             for found in env_files
         ]
         chosen = self.ui.choose("Where should YUYUTSAVA keep these settings?", options)
@@ -191,12 +180,6 @@ class FullSetup:
 
     def _target(self) -> Source:
         return getattr(self, "_source", None) or self.s.source()
-
-    # --- section 1: models -------------------------------------------------
-
-    def _models(self) -> None:
-        self._heading("models")
-        self._models_written = self.s.models()
 
     # --- every other section, from the catalog -----------------------------
 
@@ -211,162 +194,175 @@ class FullSetup:
         if not asked:
             return
         self._heading(name)
-        if not self._wanted(name, asked):
+        if all(var.secret for var in asked):
+            self._one_key_of(asked)
             return
-        values = self._target().values()
-        changes: dict[str, str] = {}
         for var in asked:
-            answer = self._answer(var, values.get(var.key, ""))
-            if answer is None:
+            self._settle(var)
+
+    def _one_key_of(self, asked: list[ConfigVar]) -> None:
+        """Keys for services that do one job: choose one, or none."""
+        values = self._target().values()
+        options = [Option(None, "Not now", "you can add it any time")]
+        options += [
+            Option(
+                var,
+                var.label.removesuffix(" API key"),
+                "set" if values.get(var.key) else "",
+                var.help,
+            )
+            for var in asked
+        ]
+        while True:
+            var = self.ui.choose("Which service should it use?", options, name="Service")
+            if var is None:
+                return
+            try:
+                typed = self.ui.secret(
+                    f"{var.question}. Paste it here; it stays on this computer, readable only by you",
+                    back=True,
+                )
+            except GoBack:
                 continue
-            self._chosen[var.key] = answer
-            if answer:
-                answer = self._verify(var, answer) or answer
-            if answer != values.get(var.key, ""):
-                changes[var.key] = answer
-        if changes:
+            if typed:
+                self._write({var.key: typed})
+                self._say_if_it_works(var.check_for(typed), typed)
+            return
+
+    def _settle(self, var: ConfigVar) -> None:
+        """Ask for one setting until it is saved as something that works, or left broken knowingly."""
+        while True:
+            answer = self._answer(var, self._target().values().get(var.key, ""))
+            changes = {var.key: answer}
+            service = var.service_for(answer)
+            if not self._say_if_it_works(var.check_for(answer), advise=not service):
+                try:
+                    changes = self._what_instead(var, answer)
+                except GoBack:
+                    continue
             self._write(changes)
+            return
 
-    def _wanted(self, name: str, asked: list[ConfigVar]) -> bool:
-        """Whether to go into this section at all; required ones are not asked."""
-        if any(var.required for var in asked):
-            return True
-        _, purpose = HEADINGS.get(name, (name, ""))
-        return self.ui.confirm(
-            f"Set up {HEADINGS.get(name, (name, ''))[0].lower()}? It {purpose}.", default=False
-        )
-
-    def _answer(self, var: ConfigVar, current: str) -> str | None:
+    def _answer(self, var: ConfigVar, current: str) -> str:
         """Ask for one setting the way its kind is asked for."""
-        question = var.question
+        if var.type == "select":
+            options = [
+                Option(o, var.words(o), var.option_hints.get(o, ""), var.help) for o in var.options
+            ]
+            return self.ui.choose(
+                var.question, options, default=current or var.default, name=var.label
+            )
         if var.help:
             self.ui.say(f"  {var.help}", tone="dim")
-        if var.type == "select":
-            return self.ui.choose(
-                question,
-                [Option(choice, choice) for choice in var.options],
-                default=current or var.default,
-            )
         if var.type == "toggle":
-            on = self.ui.confirm(question, default=(current or var.default) not in ("", "0"))
+            on = self.ui.confirm(var.question, default=(current or var.default) not in ("", "0"))
             return "1" if on else "0"
-        if var.secret:
-            if current:
-                self.ui.say(f"  {var.key} is already set; Enter keeps it.", tone="dim")
-            typed = self.ui.secret(
-                f"{question} — paste it here; it stays on this computer, readable only by you"
-            )
-            return typed or current or None
-        return self.ui.ask(question, default=current or var.default)
+        return self.ui.ask(var.question, default=current or var.default)
 
-    # --- checking, and the containers a setting needs ----------------------
+    # --- checking, and the containers an answer needs ----------------------
 
-    def _verify(self, var: ConfigVar, value: str) -> str | None:
-        """Run the setting's check and offer what would make it pass.
+    def _say_if_it_works(self, probe: str, value: str = "", *, advise: bool = True) -> bool:
+        """Run the answer's check, if it has one, and say what it found.
 
-        Returns a value to use instead, when the only working answer is a
-        different one.
+        Without *advise* the fix is left out: a question about it comes next.
         """
-        if not var.check:
-            return None
-        if var.check in COSTS_A_CREDIT and not self.ui.confirm(
-            f"Check the {var.label} by making one real search? It spends one search credit.",
-            default=False,
-        ):
-            self.ui.say("  Not checked; nothing was sent.", tone="dim")
-            return None
-        self.ui.say(f"Checking {var.check.capitalize()} …", tone="dim")
-        live = {"live": True} if var.check in COSTS_A_CREDIT else {}
-        result = self.s.check(var.check, **live)
-        if result.ok:
-            self.ui.say(
-                f"✓ {result.name} works{(' — ' + result.note) if result.note else ''}", tone="ok"
-            )
-            return None
-        self.ui.say(f"✗ {result.name}: {result.problem}", tone="warn")
-        if result.fix:
-            self.ui.say(f"  {result.fix}", tone="dim")
-        return self._offer_service(var, value) if var.service else None
-
-    def _engine_running(self, service: str) -> bool:
-        """Make sure the container engine is up, asking before starting anything."""
-        engine = self.s.containers.engine()
-        if engine.ok:
+        if not probe:
             return True
-        self.ui.say(f"✗ {engine.name}: {engine.problem}", tone="warn")
-        self.ui.say(f"  {engine.fix}", tone="dim")
-        launch = self.s.containers.engine_launch_command()
-        if launch and self.ui.confirm(
-            f"Start Docker Desktop now? This runs: {launch}", default=True
-        ):
-            started = self.s.containers.launch_engine()
-            if started.ok:
-                self.ui.say("✓ Docker is running", tone="ok")
-                return True
-            self.ui.say(f"✗ {started.problem}", tone="warn")
-            if started.fix:
-                self.ui.say(f"  {started.fix}", tone="dim")
-        elif self.ui.confirm(f"Start Docker yourself and try {service} again now?", default=False):
-            return self.s.containers.engine().ok
+        if probe in checks.WAITS:
+            self.ui.say("Checking …", tone="dim")
+        found = self.s.check(probe, **({"key": value} if probe in COSTS_A_CREDIT else {}))
+        if found.ok:
+            self.ui.say(f"✓ {found.good or f'{found.name} works'}", tone="ok")
+            return True
+        self.ui.say(f"✗ {found.name}: {found.problem}", tone="warn")
+        if found.fix and advise:
+            self.ui.say(f"  {found.fix}", tone="dim")
         return False
 
-    def _offer_service(self, var: ConfigVar, value: str) -> str | None:
-        """Offer to start the container this setting needs; a safer value if declined."""
-        service = var.service
-        command = self.s.containers.command(service)
-        if not self._engine_running(service):
-            return self._decline(service, command, var)
-        purpose = self.s.containers.purpose(service)
-        if purpose:
-            self.ui.say(f"  {service} {purpose}", tone="dim")
-        if not self.ui.confirm(f"Start {service} now? This runs: {command}", default=True):
-            return self._decline(service, command, var)
-        self.ui.say(f"Starting {service} …", tone="dim")
-        started = self.s.containers.start(service)
-        if started.ok:
-            self.ui.say(
-                f"✓ {service} is running{(' — ' + started.note) if started.note else ''}", tone="ok"
-            )
-            if var.check:
-                again = self.s.check(var.check)
-                tone, mark = ("ok", "✓") if again.ok else ("warn", "✗")
-                self.ui.say(f"{mark} {again.name}: {again.problem or 'works'}", tone=tone)
-            return None
-        self.ui.say(f"✗ {service} did not start: {started.problem}", tone="warn")
-        if started.fix:
-            self.ui.say(f"  {started.fix}", tone="dim")
-        return self._decline(service, command, var)
+    def _what_instead(self, var: ConfigVar, value: str) -> dict[str, str]:
+        """One question about an answer that does not work yet; the settings to save.
 
-    def _decline(self, service: str, command: str, var: ConfigVar) -> str | None:
-        """Record a service left unstarted; a safer value for the setting, if there is one.
-
-        Leaving the setting pointing at something that is not running is how a
-        first run ends in a chat that cannot start. Where the setting has
-        another choice that needs nothing — SQLite instead of Postgres — offer
-        it rather than leaving a setup that is known to be broken.
+        Leaving a setting pointing at something that is not running is how a first
+        run ends in a chat that cannot start, so what needs nothing comes first.
         """
-        self._declined.append((service, command))
-        self.ui.say(f"  Leaving {service} alone. Start it yourself with:  {command}", tone="dim")
-        others = [choice for choice in var.options if choice != self._chosen.get(var.key)]
-        if len(others) != 1:
+        service = var.service_for(value)
+        others = [o for o in var.options if o != value and not var.service_for(o)]
+        options = [
+            Option(("use", o), f"{var.words(o)} instead", "nothing to install") for o in others
+        ]
+        if service and (how := self._how_to_start(service)):
+            options.append(how)
+        if service and var.address_key:
+            options.append(Option(("address", ""), "I have one somewhere else"))
+        if not others:
+            label = "Not now" if service else "Go on anyway"
+            options.append(Option(("use", value), label, "I'll do it myself later"))
+        kind, chosen = self.ui.choose("What would you like to do?", options, name="Next", back=True)
+        if kind == "use":
+            if chosen != value and not self._say_if_it_works(var.check_for(chosen)):
+                return {}
+            return {var.key: chosen}
+        if kind == "address":
+            return self._elsewhere(var, value)
+        if self._start(service):
+            return {var.key: value}
+        return self._what_instead(var, value)
+
+    def _how_to_start(self, service: str) -> Option | None:
+        """The choice to start *service* here, or ``None`` where Docker cannot be."""
+        engine = self.s.containers.engine()
+        launch = "" if engine.ok else self.s.containers.engine_launch_command()
+        if not engine.ok and not launch:
+            self.ui.say(f"  It can run in Docker here. {engine.problem}: {engine.fix}", tone="dim")
             return None
-        instead = others[0]
-        if self.ui.confirm(
-            f"Use {instead} for now, so YUYUTSAVA works until {service} is running?",
-            default=True,
-        ):
+        hint = "in Docker" if engine.ok else "in Docker, which is started too"
+        return Option(
+            ("start", service),
+            "Start it for me",
+            hint,
+            f"Runs: {self.s.containers.command(service)}",
+        )
+
+    def _start(self, service: str) -> bool:
+        """Start Docker if it is not running, then *service*; both were just asked for."""
+        steps: list[tuple[str, Callable[[], Check]]] = []
+        if not self.s.containers.engine().ok:
+            steps.append(("Docker", self.s.containers.launch_engine))
+        steps.append((service, lambda: self.s.containers.start(service)))
+        for name, step in steps:
             self.ui.say(
-                f"  {var.key} stays {instead}; change it with "
-                f"`yuyutsava config set {var.key} {self._chosen.get(var.key)}`.",
-                tone="dim",
+                f"Starting {name}. This can take a few minutes the first time …", tone="dim"
             )
-            return instead
-        return None
+            done = step()
+            if not done.ok:
+                self.ui.say(f"✗ {name} did not start: {done.problem}", tone="warn")
+                if done.fix:
+                    self.ui.say(f"  {done.fix}", tone="dim")
+                return False
+        self.ui.say(f"✓ {service.capitalize()} is running", tone="ok")
+        return True
+
+    def _elsewhere(self, var: ConfigVar, value: str) -> dict[str, str]:
+        """The address of one that runs somewhere else, asked until it answers."""
+        address = variable(var.address_key)
+        while True:
+            typed = self.ui.secret(f"{address.label}, like {address.placeholder}", back=True)
+            found = self.s.check(var.check_for(value), dsn=typed)
+            if found.ok:
+                self.ui.say(f"✓ {found.good or f'{found.name} works'}", tone="ok")
+                return {var.key: value, address.key: typed}
+            self.ui.say(
+                f"✗ {found.name}: {found.problem}. Try again, or Esc to go back.", tone="warn"
+            )
 
     # --- writing and saying what happened ----------------------------------
 
     def _write(self, changes: dict[str, str]) -> None:
         target = self._target()
+        now = target.values()
+        changes = {key: value for key, value in changes.items() if value != now.get(key, "")}
+        if not changes:
+            return
         try:
             written = target.write(changes)
         except Exception as exc:  # noqa: BLE001 — a boundary: every writer failure reads the same
@@ -374,29 +370,12 @@ class FullSetup:
             return
         for key in written:
             self._written[key] = target.label
-        self.ui.say(f"✓ Saved {', '.join(written)} to {target.label}", tone="ok")
+        self.ui.say(f"  Saved in {target.label}", tone="dim")
 
     def _heading(self, name: str) -> None:
         title, purpose = HEADINGS.get(name, (name.title(), ""))
         self.ui.say()
-        self.ui.say(f"{title} — {purpose}" if purpose else title, tone="title")
-
-    def _summary(self) -> None:
-        self.ui.say()
-        if self._models_written:
-            self.ui.say("✓ Your models are set up", tone="ok")
-        if not self._written:
-            if not self._models_written:
-                self.ui.say("Nothing was changed.", tone="dim")
-        else:
-            where = sorted(set(self._written.values()))
-            self.ui.say(f"✓ Settings written to {', '.join(where)}", tone="ok")
-            self.ui.say(
-                "Everything else has a default. Change anything later with `yuyutsava config`.",
-                tone="dim",
-            )
-        for service, command in self._declined:
-            self.ui.say(f"! {service} is not running. Start it with:  {command}", tone="warn")
+        self.ui.say(f"{title}: {purpose}" if purpose else title, tone="title")
 
 
 def overlapping(ui: Prompter, environ: Mapping[str, str] | None = None) -> None:

@@ -280,21 +280,22 @@ class OllamaConnection(_Table):
     auth: OllamaLogin = NoLogin(method="none")
 
 
-#: Every provider type, in the order people are shown them. One source: the
-#: union below, the messages and the JSON Schema are all derived from it.
+#: Every provider type, in the order people are shown them: those that need only a key
+#: first, then your own computer, then the clouds that need an account and a project.
+#: One source: the union below, the messages and the JSON Schema are all derived from it.
 CONNECTIONS: tuple[type[_Table], ...] = (
-    VertexConnection,
     GoogleConnection,
-    BedrockConnection,
     AnthropicConnection,
     OpenAIConnection,
     OpenRouterConnection,
     GroqConnection,
     MistralConnection,
     CohereConnection,
+    OllamaConnection,
+    VertexConnection,
+    BedrockConnection,
     AzureConnection,
     OpenAICompatibleConnection,
-    OllamaConnection,
 )
 
 Connection = Annotated[Union[CONNECTIONS], Field(discriminator="type")]

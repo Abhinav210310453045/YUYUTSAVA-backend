@@ -41,11 +41,15 @@ powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/Abh
 **Any of them, if you already have [uv](https://docs.astral.sh/uv/)**
 
 ```bash
-uv tool install --python 3.12 yuyutsava
+uv tool install yuyutsava
 ```
 
-You don't need Python: uv fetches 3.12, the newest that works for now, and leaves any
-other you have alone. You don't need Docker or a database
+**Python:** any from 3.11 to 3.14 works. If you have another one, or none, the first two
+commands get YUYUTSAVA its own and leave yours as it is. With `uv` or `pip` yourself, add
+`--python 3.13` to the `uv` command when it says yours doesn't fit. Macs with an Intel chip
+aren't supported: a library it needs for secure connections has dropped them.
+
+You don't need Docker or a database
 either. Docker is only for running agents' commands [in a sandbox](#sandboxed-execution),
 and Postgres only for [running YUYUTSAVA on a server](docs/guides/deploy.md).
 
@@ -65,7 +69,8 @@ yuyutsava "list every Python file here and count the lines"
 |---|---|
 | Update | `uv tool upgrade yuyutsava` |
 | Remove | `uv tool uninstall yuyutsava` (your chats and settings stay in `~/.yuyutsava`) |
-| Add a feature | `uv tool install --python 3.12 --force "yuyutsava[voice]"` |
+| Add a feature | `uv tool install --force "yuyutsava[visuals]"` |
+| Add voice | `uv tool install --python 3.11 --force "yuyutsava[voice]"`: the wake word needs Python 3.11 |
 
 The features to add: `voice`, `visuals` (charts and tables), `vision` (the webcam),
 `hotkeys` (Linux only), and the providers `vertex`, `bedrock`, `mistral` and `cohere`. For several,
@@ -76,12 +81,15 @@ yet: it runs [from the source code](#working-on-yuyutsava).
 
 ### Setting up
 
-`yuyutsava setup` asks two things:
+The first start asks three things. Later, `yuyutsava setup` asks them again:
 
-| | What it is for | What it needs |
-|---|---|---|
-| Models | which AI model answers you | a provider login, or a model on your computer |
-| Web search | lets agents search the web; optional | a Tavily or Exa key |
+| | |
+|---|---|
+| **Which AI provider?** | What is already on your computer comes first |
+| **Your key, and a model** | The key is checked for free, and stays on your computer |
+| **Web search?** | Optional: a Tavily or Exa key. Enter skips it |
+
+Esc goes one question back.
 
 Everything else works from the start and is kept in `~/.yuyutsava`: your chats,
 long-term memory, TODOs, and finding any of them again later, even when you ask in

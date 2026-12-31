@@ -180,7 +180,11 @@ class SettingsMenu:
 
     def _choose(self, var: ConfigVar, value: str) -> Any:
         options = var.options or ["1", "0"]
-        rows = [Row(option, var.words(option)) for option in options if option]
+        rows = [
+            Row(option, var.words(option), now=var.option_hints.get(option, ""))
+            for option in options
+            if option
+        ]
         if value:
             rows.append(Row(_DEFAULT, "Use the default", now=var.words(var.default)))
         now = var.words(value or var.default)
@@ -211,13 +215,12 @@ class SettingsMenu:
 
     def _say_if_it_works(self, var: ConfigVar, value: str) -> None:
         """Check a value just given, when that is free and it turned something on."""
-        if not var.check or var.check in COSTS_A_CREDIT:
+        probe = var.check_for(value)
+        if not probe or probe in COSTS_A_CREDIT or not value:
             return
-        if not value or value == var.default or var.words(value) == "Off":
-            return
-        found = self._check(var.check)
+        found = self._check(probe)
         if found.ok:
-            self._screen.say(f"  {found.name} works", tone="dim")
+            self._screen.say(f"  {found.good or f'{found.name} works'}", tone="dim")
             return
         self._screen.say(f"  {found.name}: {found.problem}", tone="warn")
         if found.fix:

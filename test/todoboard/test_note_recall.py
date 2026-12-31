@@ -93,7 +93,9 @@ class _NoteRecall:
 
 class OnSqlite(_NoteRecall, unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
+        # A note is indexed in the background, which can outlast the test and still
+        # be writing beside the database when its folder goes.
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         patch = mock.patch.dict(os.environ, {"YUYUTSAVA_HOME": tmp.name})
         patch.start()

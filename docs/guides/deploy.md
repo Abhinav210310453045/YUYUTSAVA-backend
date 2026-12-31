@@ -38,12 +38,9 @@ With a Postgres of your own, create a database, and make sure its user may run
 yuyutsava setup --section storage
 ```
 
-It asks which storage to use, checks that the database answers, and offers to
-start the container if it doesn't. For a database somewhere else, set its address:
-
-```bash
-yuyutsava config set YUYUTSAVA_PG_DSN postgresql://user:password@host:5432/yuyutsava
-```
+Choose **In a Postgres database**. It checks that the database answers. If it doesn't, choose
+**Start it for me** for the one in Docker, or **I have one somewhere else** and give its
+address, like `postgresql://user:password@host:5432/yuyutsava`.
 
 The tables are created on the first start. Chats, memory and TODOs are not copied
 from SQLite: the server starts empty, and your files stay where they are.

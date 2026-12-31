@@ -29,14 +29,23 @@ function Install-Yuyutsava {
         powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
     }
 
-    # Named, because uv would take the newest Python here, which may be too new.
+    # The Pythons every library is ready for; the same range as in pyproject.toml.
+    # Theirs if it fits; if not, uv brings one for YUYUTSAVA alone.
+    $pythons = ">=3.11,<3.15"
+    Get-Uv python find $pythons | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        $theirs = if (Get-Command python -ErrorAction SilentlyContinue) { & python --version 2>$null }
+        if ($theirs) {
+            Write-Host "You have $theirs. YUYUTSAVA needs 3.11 to 3.14, so it gets its own. Yours stays as it is."
+        }
+    }
     Write-Host "Installing YUYUTSAVA..."
     if ($env:YUYUTSAVA_VERSION) {
-        Invoke-Uv tool install --python 3.12 --force "yuyutsava==$env:YUYUTSAVA_VERSION"
+        Invoke-Uv tool install --python $pythons --force "yuyutsava==$env:YUYUTSAVA_VERSION"
     } elseif ((Get-Uv tool list) -match "^yuyutsava ") {
-        Invoke-Uv tool upgrade --python 3.12 yuyutsava
+        Invoke-Uv tool upgrade yuyutsava
     } else {
-        Invoke-Uv tool install --python 3.12 yuyutsava
+        Invoke-Uv tool install --python $pythons yuyutsava
     }
 
     $bin = (Get-Uv tool dir --bin).Trim()

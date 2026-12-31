@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
 
@@ -71,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
 
@@ -138,6 +138,51 @@ jobs:
       # only for something fatal, so a runner's own warnings don't fail the job.
       - name: Installer host checks
         run: python scripts/install.py --doctor
+
+  # What a user gets: the package with its exact libraries, installed and started, not
+  # only asked for its version. Voice is for one Python, the same on every system.
+  install:
+    name: Install and start (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Any library that has to be compiled fails here, not on a user's machine.
+      CC: "false"
+      CXX: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Build the package
+        run: >
+          uv run --no-project --python 3.12 --with tomlkit --with packaging
+          python scripts/build_release.py
+
+      - name: On every Python it supports
+        run: uv run --no-project --python 3.12 python scripts/check_install.py dist/*.whl
+
+      - name: With voice
+        run: >
+          uv run --no-project --python 3.12
+          python scripts/check_install.py dist/*.whl --python 3.11 --extra voice
+
+      # The range the install scripts ask for, where nothing here fits it.
+      - name: On a computer with only Python 3.10
+        env:
+          UV_PYTHON_PREFERENCE: only-managed
+          UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/pythons
+        run: |
+          uv python install 3.10
+          if uv python find ">=3.11,<3.15"; then echo "this step proves nothing"; exit 1; fi
+          uv run --no-project --python 3.10 python scripts/check_install.py dist/*.whl --python ">=3.11,<3.15"
 
   lint:
     name: Lint

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,9 @@ from packaging.specifiers import SpecifierSet
 from test.support.paths import REPO
 from yuyutsava.config import installation as subject
 from yuyutsava.config.installation import Installation, Kind, installation
+
+#: The Python these tests run on, as a command names it.
+RUNNING = f"{sys.version_info.major}.{sys.version_info.minor}"
 
 
 class HowItWasInstalled(unittest.TestCase):
@@ -48,9 +52,14 @@ class HowItWasInstalled(unittest.TestCase):
         self.assertEqual(found.update_command(), "uv tool upgrade yuyutsava")
         self.assertEqual(
             found.add_command("voice"),
-            'uv tool install --python 3.12 --force "yuyutsava[vertex,voice]"',
+            'uv tool install --python 3.11 --force "yuyutsava[vertex,voice]"',
         )
         self.assertEqual(found.add_command("vertex"), found.repair_command())
+        self.assertEqual(
+            found.add_command("bedrock"),
+            f'uv tool install --python {RUNNING} --force "yuyutsava[vertex,bedrock]"',
+            "a feature that runs anywhere must not change the Python",
+        )
 
     def test_a_test_release_is_not_told_to_upgrade_which_would_leave_it_there(self) -> None:
         (self.prefix / "uv-receipt.toml").write_text(
@@ -59,7 +68,7 @@ class HowItWasInstalled(unittest.TestCase):
         )
         self.assertEqual(
             installation().update_command(),
-            'uv tool install --python 3.12 --force "yuyutsava[voice]"',
+            'uv tool install --python 3.11 --force "yuyutsava[voice]"',
         )
 
     def test_pipx(self) -> None:
@@ -82,7 +91,7 @@ class HowItWasInstalled(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(
                     installation().repair_command(),
-                    "uv tool install --python 3.12 --force yuyutsava",
+                    f"uv tool install --python {RUNNING} --force yuyutsava",
                 )
 
 
@@ -128,30 +137,60 @@ class TheMessages(unittest.TestCase):
 
 
 class ThePythonItNeeds(unittest.TestCase):
-    def test_every_install_command_names_one_that_is_tested(self) -> None:
-        # uv ignores the upper limit: on a Mac with 3.15 the install failed, and on
-        # 3.14 it went through on a Python no test had run.
-        project = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]
-        limit = SpecifierSet(project["requires-python"])
-        self.assertIn(subject.PYTHON, limit)
-        self.assertNotIn(".".join(map(str, subject.TOO_NEW)), limit)
-        ci = (REPO / ".github" / "workflows" / "ci.yml").read_text()
-        self.assertIn(f'"{subject.PYTHON}"', ci)
-        for name in ("install.sh", "install.ps1", "README.md"):
-            text = (REPO / name).read_text(encoding="utf-8")
-            commands = re.findall(r"tool install (?!-e)[^\n`]*yuyutsava", text)
-            self.assertGreaterEqual(len(commands), 2, name)
-            for command in commands:
-                with self.subTest(name, command=command):
-                    self.assertIn(f"--python {subject.PYTHON} ", command)
+    """One range, written in ``pyproject.toml``, and nothing narrower anywhere else."""
 
-    def test_on_a_newer_one_it_says_how_to_change_it(self) -> None:
-        self.assertEqual(subject.python_problem((3, 12)), "")
-        uv = Installation(Kind.UV_TOOL, extras=("voice",))
-        with mock.patch.object(subject, "installation", return_value=uv):
-            said = subject.python_problem((3, 14))
-        self.assertIn("Python 3.14", said)
-        self.assertIn('uv tool install --python 3.12 --force "yuyutsava[voice]"', said)
+    def setUp(self) -> None:
+        project = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]
+        self.range = project["requires-python"]
+        self.versions = [f"3.{n}" for n in range(8, 20) if f"3.{n}.5" in SpecifierSet(self.range)]
+
+    def test_every_version_in_it_is_tested_and_installed_on_github(self) -> None:
+        ci = (REPO / ".github" / "workflows" / "ci.yml").read_text()
+        listed = ", ".join(f'"{version}"' for version in self.versions)
+        self.assertEqual(ci.count(f"python-version: [{listed}]"), 2)
+        started = (REPO / "scripts" / "check_install.py").read_text()
+        self.assertIn(f"PYTHONS = ({listed})", started)
+
+    def test_the_install_scripts_ask_for_the_same_range(self) -> None:
+        for name in ("install.sh", "install.ps1"):
+            text = (REPO / name).read_text(encoding="utf-8")
+            self.assertIn(f'"{self.range}"', text)
+            said = f"{self.versions[0]} to {self.versions[-1]}"
+            self.assertIn(said, text, f"{name} says another range than it asks for")
+
+    def test_the_readme_forces_no_version_but_for_voice(self) -> None:
+        text = (REPO / "README.md").read_text(encoding="utf-8")
+        self.assertIn("uv tool install yuyutsava\n", text)
+        self.assertIn(f"{self.versions[0]} to {self.versions[-1]}", text)
+        for version in re.findall(r"uv tool install[^\n`]*--python (\S+)[^\n`]*voice", text):
+            self.assertEqual(version, subject.PYTHON_FOR["voice"])
+
+    def test_the_ones_named_in_commands_are_in_it(self) -> None:
+        for version in (subject.PYTHON, *subject.PYTHON_FOR.values()):
+            self.assertIn(version, self.versions)
+
+
+class APythonWithoutSqlite(unittest.TestCase):
+    """SQLite is part of Python, except where a system left it out."""
+
+    def test_it_is_said_with_the_command_that_fixes_it(self) -> None:
+        with (
+            mock.patch.dict(sys.modules, {"sqlite3": None}),
+            mock.patch.object(subject, "installation", return_value=Installation(Kind.UV_TOOL)),
+        ):
+            said = subject.start_problem()
+        self.assertIn("came without SQLite", said)
+        self.assertIn("uv tool install --managed-python --python 3.13 --force yuyutsava", said)
+        self.assertIn("keeps your chats", said)
+
+    def test_one_that_cannot_search_text_is_one_too(self) -> None:
+        old = mock.MagicMock()
+        old.execute.side_effect = sqlite3.OperationalError("no such module: fts5")
+        with mock.patch.object(sqlite3, "connect", return_value=old):
+            self.assertIn("cannot search text", subject.sqlite_problem())
+
+    def test_a_complete_one_starts(self) -> None:
+        self.assertEqual(subject.start_problem(), "")
 
 
 class SavedOutput(unittest.TestCase):

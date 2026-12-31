@@ -13,22 +13,28 @@ from __future__ import annotations
 import importlib
 import io
 import sys
+import warnings
 
 from yuyutsava.cli.startup_status import status
-from yuyutsava.config.installation import product_version, python_problem
+from yuyutsava.config.installation import product_version, start_problem
+from yuyutsava.platform.terminal import prepare
 
 
 def main() -> int:
     """Console-script entry point (``pyproject.toml`` → ``yuyutsava``)."""
     _write_utf8()
+    redraws = prepare()
+    # LangChain says this on Python 3.14 at every start. It is about its own older
+    # models, which nothing here uses.
+    warnings.filterwarnings("ignore", message="Core Pydantic V1 functionality")
     if sys.argv[1:2] in (["--version"], ["-V"]):
         print(f"yuyutsava {product_version()}")
         return 0
-    if problem := python_problem():
+    if problem := start_problem():
         print(problem, file=sys.stderr)
         return 1
     if opens_a_chat(sys.argv[1:]):
-        status.start("Starting YUYUTSAVA…")
+        status.start("Starting YUYUTSAVA…", redraws=redraws)
     try:
         # Before the CLI: its colours are chosen as it is imported, and the
         # setting for them may be in a file.

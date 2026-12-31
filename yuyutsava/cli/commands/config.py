@@ -279,6 +279,15 @@ def _move(args: argparse.Namespace) -> int:
 # --- checking --------------------------------------------------------------
 
 
+def _in_force(var: ConfigVar) -> str:
+    """The probe for what *var* is set to now; empty when that needs no checking.
+
+    One nobody has set is left alone, except where the default is itself a thing
+    that can fail.
+    """
+    return var.check_for(os.environ.get(var.key, "").strip())
+
+
 def _check(args: argparse.Namespace) -> int:
     if args.name:
         try:
@@ -286,22 +295,24 @@ def _check(args: argparse.Namespace) -> int:
         except KeyError:
             _error(f"{args.name} {UNKNOWN}")
             return 1
-        if not var.check:
-            _say(f"{DIM}there is nothing to check about {var.key}{RESET}")
+        unset = var.type != "toggle" and not os.environ.get(var.key, "").strip()
+        wanted = [(var, _in_force(var) or (var.check if unset else ""))]
+        if not wanted[0][1]:
+            _say(f"{DIM}there is nothing to check about {var.key} as it is set{RESET}")
             return 0
-        wanted = [var]
     else:
-        wanted = [v for g in config_groups() for v in g.vars if v.check]
+        every = [v for g in config_groups() for v in g.vars]
+        wanted = [(var, probe) for var in every if (probe := _in_force(var))]
     problems = 0
-    for var in wanted:
-        if var.check in COSTS_A_CREDIT and not args.live:
-            _say(f"{DIM}  {var.check}: not checked (--live spends one search credit){RESET}")
+    for var, probe in wanted:
+        if probe in COSTS_A_CREDIT and not args.live:
+            _say(f"{DIM}  {var.label}: not checked (--live spends one search credit){RESET}")
             continue
-        live = {"live": True} if var.check in COSTS_A_CREDIT else {}
-        found = run_check(var.check, **live)
+        live = {"live": True} if probe in COSTS_A_CREDIT else {}
+        found = run_check(probe, **live)
         if found.ok:
             note = f" {DIM}— {found.note}{RESET}" if found.note else ""
-            _say(f"  {OK}✓{RESET} {found.name}{note}")
+            _say(f"  {OK}✓{RESET} {found.good or found.name}{note}")
             continue
         problems += 1
         _say(f"  {WARN}✗{RESET} {found.name}: {found.problem}")

@@ -70,7 +70,9 @@ class TheOffer(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.home = Path(self._tmp.name)
-        patch = mock.patch.dict(os.environ, {"YUYUTSAVA_HOME": str(self.home)})
+        # A model the environment already names: only then is there a choice to offer.
+        working = {"YUYUTSAVA_HOME": str(self.home), "LLM_PROVIDER": "groq", "GROQ_API_KEY": "k"}
+        patch = mock.patch.dict(os.environ, working)
         patch.start()
         self.addCleanup(patch.stop)
         self.asked: list[str] = []
@@ -93,6 +95,11 @@ class TheOffer(unittest.TestCase):
     def test_at_a_terminal_without_models_toml_it_is_offered_and_run(self) -> None:
         self.offer("now")
         self.assertEqual((self.asked, self.ran), (["asked"], ["setup"]))
+
+    def test_with_nothing_set_up_the_setup_starts_without_asking_first(self) -> None:
+        with mock.patch("yuyutsava.cli.first_run.current_setup", return_value=[]):
+            self.assertTrue(self.offer())
+        self.assertEqual((self.asked, self.ran), ([], ["setup"]))
 
     def test_never_from_a_script(self) -> None:
         self.offer(tty=False)
@@ -185,9 +192,3 @@ class WhatTheOfferSays(unittest.TestCase):
         self.assertIn(env.name, labels[-1])
         self.assertNotIn("that .env", labels[-1])
         self.assertNotIn("environment", " ".join(labels))
-
-    def test_offers_no_keep_choice_when_nothing_is_set(self) -> None:
-        with mock.patch.dict(os.environ, {}, clear=True):
-            offer = setup_offer(os.environ, [])
-        self.assertIn("doesn't know which AI model to use yet", offer.lines[0])
-        self.assertEqual([value for value, _, _ in offer.choices], ["now", "later"])

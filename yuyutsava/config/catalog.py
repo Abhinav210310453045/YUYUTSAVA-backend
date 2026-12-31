@@ -62,14 +62,23 @@ class ConfigVar:
     question: str = ""
     #: Asked outright in its section; the rest are offered.
     required: bool = False
-    #: The probe in :mod:`yuyutsava.config.checks` that says whether this value
-    #: works, by name.
+    #: The probe in :mod:`yuyutsava.config.checks` that says whether this works, by
+    #: name. Read it through :meth:`check_for`: an answer that turns the thing off
+    #: has nothing to check.
     check: str = ""
     #: The container service this needs before it can work, by name: ``postgres``,
-    #: ``kroki`` or ``langfuse`` (:mod:`yuyutsava.setup.containers`).
+    #: ``kroki`` or ``langfuse`` (:mod:`yuyutsava.setup.containers`). Read it
+    #: through :meth:`service_for`.
     service: str = ""
-    #: What each of :attr:`options` is called to a person.
+    #: Where each of :attr:`options` is a different thing: its own probe and
+    #: container, by option. One that is not named needs neither.
+    checks: dict[str, str] = field(default_factory=dict)
+    services: dict[str, str] = field(default_factory=dict)
+    #: The setting that holds the address of one that runs somewhere else.
+    address_key: str = ""
+    #: What each of :attr:`options` is called to a person, and when to choose it.
     option_words: dict[str, str] = field(default_factory=dict)
+    option_hints: dict[str, str] = field(default_factory=dict)
     #: Fine tuning most people never touch: one step further away on every surface.
     #: Set from :data:`_EVERYDAY`, so a new setting starts out of the way.
     advanced: bool = True
@@ -79,6 +88,24 @@ class ConfigVar:
         if self.type == "toggle" and value:
             return "On" if value.strip().lower() in ("1", "true", "yes", "on") else "Off"
         return self.option_words.get(value, value)
+
+    def check_for(self, value: str) -> str:
+        """The probe for this *answer*; empty when it needs nothing to work."""
+        return self._for(value, self.check, self.checks)
+
+    def service_for(self, value: str) -> str:
+        """The container this *answer* needs; empty when it needs none."""
+        return self._for(value, self.service, self.services)
+
+    def _for(self, value: str, always: str, by_option: dict[str, str]) -> str:
+        if by_option:
+            return by_option.get(value or self.default, "")
+        return always if value and self.words(value) != "Off" else ""
+
+    @property
+    def every_service(self) -> tuple[str, ...]:
+        """Every container any answer needs."""
+        return tuple(dict.fromkeys(filter(None, (self.service, *self.services.values()))))
 
 
 @dataclass(frozen=True)
@@ -479,23 +506,21 @@ _GROUPS: list[ConfigGroup] = [
         [
             ConfigVar(
                 "YUYUTSAVA_STORAGE_BACKEND",
-                "Storage backend",
+                "Where chats are kept",
                 "select",
                 default="sqlite",
                 options=["sqlite", "postgres"],
                 reload_class=RESTART_NO_RESUME,
-                help="SQLite keeps everything in files on this computer, needs nothing "
-                "else, and has every feature. Postgres is for running YUYUTSAVA as a "
-                "server; it runs in the yuyutsava-db container on 127.0.0.1:5435, or "
-                "anywhere you have one. Chats are not copied from one to the other.",
-                question="Where should YUYUTSAVA keep its history and memory?",
+                help="Changing it later starts empty: chats are not copied from one to the other.",
+                question="Where should YUYUTSAVA keep your chats and memory?",
                 required=True,
-                check="postgres",
-                service="postgres",
+                checks={"sqlite": "sqlite", "postgres": "postgres"},
+                services={"postgres": "postgres"},
+                address_key="YUYUTSAVA_PG_DSN",
             ),
             ConfigVar(
                 "YUYUTSAVA_PG_DSN",
-                "Postgres DSN",
+                "Postgres address",
                 "password",
                 secret=True,
                 reload_class=RESTART_NO_RESUME,
@@ -901,8 +926,19 @@ _OPTION_WORDS: dict[str, dict[str, str]] = {
         "read_only": "Only read: change nothing, run nothing",
     },
     "YUYUTSAVA_EXECUTION": {"local": "This computer's own", "docker": "Docker"},
-    "YUYUTSAVA_STORAGE_BACKEND": {"sqlite": "A file on this computer", "postgres": "Postgres"},
+    "YUYUTSAVA_STORAGE_BACKEND": {
+        "sqlite": "On this computer",
+        "postgres": "In a Postgres database",
+    },
     "YUYUTSAVA_THEME": {"dark": "Dark", "light": "Light"},
+}
+
+#: When to choose it, by variable.
+_OPTION_HINTS: dict[str, dict[str, str]] = {
+    "YUYUTSAVA_STORAGE_BACKEND": {
+        "sqlite": "Recommended. Nothing to install",
+        "postgres": "For running YUYUTSAVA on a server",
+    },
 }
 
 #: Each group's title and what it is for.
@@ -926,7 +962,12 @@ _GROUP_TEXT: dict[str, tuple[str, str]] = {
 def _finished(found: ConfigGroup) -> ConfigGroup:
     title, about = _GROUP_TEXT.get(found.name, ("", ""))
     shown = [
-        replace(v, advanced=v.key not in _EVERYDAY, option_words=_OPTION_WORDS.get(v.key, {}))
+        replace(
+            v,
+            advanced=v.key not in _EVERYDAY,
+            option_words=_OPTION_WORDS.get(v.key, {}),
+            option_hints=_OPTION_HINTS.get(v.key, {}),
+        )
         for v in found.vars
     ]
     return replace(found, vars=shown, title=title or found.name, about=about)

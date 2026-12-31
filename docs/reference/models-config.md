@@ -37,21 +37,6 @@ A model per task: chat, orchestrator, triage, subagent, subagent.&lt;name&gt;, c
 
 Where models are served, and how to log in there.
 
-### `type = "vertex"`
-
-Google Vertex AI: Gemini, Claude and open models in one Google Cloud project.
-
-| Setting | Value | | Meaning |
-|---|---|---|---|
-| `project` | text | required | The Google Cloud project id. |
-| `location` | text | required | Where requests are served: global, us, eu, or a single region such as us-central1. A model alias may override it. |
-
-Logins — `auth = { method = … }`:
-
-- `adc`: Google Application Default Credentials (``gcloud auth application-default login``).
-- `service_account` — with `key_file = …`: A Google service-account key file.
-- `access_token` — with `token = "secret:…"`: A Google OAuth access token, refreshed by whoever supplies it.
-
 ### `type = "google"`
 
 Gemini through Google AI Studio.
@@ -59,21 +44,6 @@ Gemini through Google AI Studio.
 Logins — `auth = { method = … }`:
 
 - `api_key` — with `key = "secret:…"`: An API key, sent as the provider expects.
-
-### `type = "bedrock"`
-
-AWS Bedrock: every model family Bedrock serves, through the Converse API.
-
-| Setting | Value | | Meaning |
-|---|---|---|---|
-| `region` | text | required | The AWS region, e.g. us-east-1. A model alias may override it. |
-
-Logins — `auth = { method = … }`:
-
-- `aws_default_chain`: Whatever the AWS SDK finds itself: environment, ``~/.aws``, an instance role.
-- `aws_profile` — with `profile = …`: A named profile from ``~/.aws/config`` (SSO, assumed role, keys).
-- `aws_keys` — with `access_key_id = "secret:…"`, `secret_access_key = "secret:…"`, `session_token = "secret:…"`: An access key pair, with a session token for temporary credentials.
-- `bedrock_api_key` — with `key = "secret:…"`: A Bedrock API key, sent as a bearer token.
 
 ### `type = "anthropic"`
 
@@ -137,6 +107,50 @@ Logins — `auth = { method = … }`:
 
 - `api_key` — with `key = "secret:…"`: An API key, sent as the provider expects.
 
+### `type = "ollama"`
+
+An Ollama server, local by default.
+
+| Setting | Value | | Meaning |
+|---|---|---|---|
+| `base_url` | text | default `"http://localhost:11434"` | Where the Ollama server listens. |
+
+Logins — `auth = { method = … }`:
+
+- `none`: No credentials — a local server.
+- `bearer_token` — with `token = "secret:…"`: A token sent as ``Authorization: Bearer`` (a personal access token, a proxy's key).
+- left out: `{method = "none"}`
+
+### `type = "vertex"`
+
+Google Vertex AI: Gemini, Claude and open models in one Google Cloud project.
+
+| Setting | Value | | Meaning |
+|---|---|---|---|
+| `project` | text | required | The Google Cloud project id. |
+| `location` | text | required | Where requests are served: global, us, eu, or a single region such as us-central1. A model alias may override it. |
+
+Logins — `auth = { method = … }`:
+
+- `adc`: Google Application Default Credentials (``gcloud auth application-default login``).
+- `service_account` — with `key_file = …`: A Google service-account key file.
+- `access_token` — with `token = "secret:…"`: A Google OAuth access token, refreshed by whoever supplies it.
+
+### `type = "bedrock"`
+
+AWS Bedrock: every model family Bedrock serves, through the Converse API.
+
+| Setting | Value | | Meaning |
+|---|---|---|---|
+| `region` | text | required | The AWS region, e.g. us-east-1. A model alias may override it. |
+
+Logins — `auth = { method = … }`:
+
+- `aws_default_chain`: Whatever the AWS SDK finds itself: environment, ``~/.aws``, an instance role.
+- `aws_profile` — with `profile = …`: A named profile from ``~/.aws/config`` (SSO, assumed role, keys).
+- `aws_keys` — with `access_key_id = "secret:…"`, `secret_access_key = "secret:…"`, `session_token = "secret:…"`: An access key pair, with a session token for temporary credentials.
+- `bedrock_api_key` — with `key = "secret:…"`: A Bedrock API key, sent as a bearer token.
+
 ### `type = "azure"`
 
 Azure OpenAI: a model's ``id`` is the name of its deployment.
@@ -163,20 +177,6 @@ Logins — `auth = { method = … }`:
 - `api_key` — with `key = "secret:…"`: An API key, sent as the provider expects.
 - `bearer_token` — with `token = "secret:…"`: A token sent as ``Authorization: Bearer`` (a personal access token, a proxy's key).
 - `none`: No credentials — a local server.
-
-### `type = "ollama"`
-
-An Ollama server, local by default.
-
-| Setting | Value | | Meaning |
-|---|---|---|---|
-| `base_url` | text | default `"http://localhost:11434"` | Where the Ollama server listens. |
-
-Logins — `auth = { method = … }`:
-
-- `none`: No credentials — a local server.
-- `bearer_token` — with `token = "secret:…"`: A token sent as ``Authorization: Bearer`` (a personal access token, a proxy's key).
-- left out: `{method = "none"}`
 
 ## `[models.<alias>]`
 
