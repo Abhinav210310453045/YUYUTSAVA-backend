@@ -34,6 +34,11 @@ export const TABS = [
     about: 'What YUYUTSAVA remembers, and what it pays attention to.',
     groups: ['Memory & Embeddings', 'Context'],
   },
+  {
+    value: 'permissions',
+    label: 'Permissions',
+    about: 'What your agents may do without asking you.',
+  },
   { value: 'usage', label: 'Usage', about: 'How much your agents have used.' },
   {
     value: 'system',

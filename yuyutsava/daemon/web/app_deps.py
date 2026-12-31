@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from dataclasses import replace as dataclass_replace
+from pathlib import Path
 from typing import Any, Callable
 
 from yuyutsava.daemon.web.auth import AuthSettings
@@ -38,6 +39,8 @@ class AppDeps:
     daemon only has after the app exists, so it is installed afterwards.
     """
 
+    #: The folder the daemon works in, whose permissions the app shows.
+    workspace: Path | None = None
     skill_registry: SkillRegistry | None = None
     #: Re-reads the events config on demand, behind the config endpoint.
     config_reload: Callable[[], Any] | None = None

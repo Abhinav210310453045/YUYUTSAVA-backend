@@ -25,6 +25,7 @@ from yuyutsava.cli.commands.chat import run_chat
 from yuyutsava.cli.commands.config import run_config
 from yuyutsava.cli.commands.models import run_models
 from yuyutsava.cli.commands.options import ChatOptions
+from yuyutsava.cli.commands.permissions import run_permissions
 from yuyutsava.cli.commands.prefs import run_prefs
 from yuyutsava.cli.commands.scenarios import format_scenario_list, get_scenario
 from yuyutsava.cli.commands.sessions import delete_session, print_sessions_table
@@ -159,6 +160,7 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
     Subcommand("attach", "answer a running daemon's approvals from this terminal", run_attach),
     Subcommand("prefs", "read or write stored preferences", run_prefs),
     Subcommand("models", "see, check and change which models are used (models.toml)", run_models),
+    Subcommand("permissions", "see what agents may do, and take it back", run_permissions),
     Subcommand("setup", "set YUYUTSAVA up: a model, then web search", _run_setup),
     Subcommand("config", "see and change everything that is not a model", run_config),
 )

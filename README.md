@@ -243,14 +243,15 @@ Other subcommands — these are dispatched before argument parsing, so they do
 | `yuyutsava daemon` | Run the background daemon |
 | `yuyutsava attach` | Attach a terminal to a running daemon's session |
 | `yuyutsava prefs {list\|get\|set\|delete}` | Read/write user preference rows |
+| `yuyutsava permissions` | See what agents may do without asking, and take it back |
 
 ---
 
 ## What it does
 
-**Agent core** — a task-runner gateway that mediates every filesystem and shell
-call through a zone/permission model, with a tiered prompt/auto-approve policy
-you configure rather than patch.
+**Agent core** — one permission gateway in front of every tool of every agent, MCP
+tools included. It asks before anything outside your project, shows exactly what is
+about to happen, and remembers only what you said yes to.
 
 **Background work** — long jobs run as detached subagents; completion wakes the
 orchestrator on the parent thread rather than blocking a turn.

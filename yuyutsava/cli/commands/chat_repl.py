@@ -43,6 +43,7 @@ from yuyutsava.ansi import BOLD, CHROME, CLEAR_SCREEN, DIM, RED, RESET, YELLOW, 
 from yuyutsava.cli.attach import TerminalFiles
 from yuyutsava.cli.background_approvals import BackgroundApprovals
 from yuyutsava.cli.commands.options import ChatOptions
+from yuyutsava.cli.commands.permissions import chat_permissions
 from yuyutsava.cli.line_reader import read_line
 from yuyutsava.cli.model_command import ModelCommand
 from yuyutsava.cli.model_prompt import ModelPrompt
@@ -422,6 +423,11 @@ SLASH_COMMANDS: tuple[SlashCommand, ...] = (
     SlashCommand("/subagents", "dedicated subagents: /subagents off face-watcher", group=2),
     SlashCommand("/model", "this chat's model: /model to list, /model <n|name> to switch", group=2),
     SlashCommand("/think", "how hard this chat thinks: /think to list, /think <level>", group=2),
+    SlashCommand(
+        "/permissions",
+        "what this chat may do: /permissions remove <id>, /permissions level careful",
+        group=2,
+    ),
     SlashCommand("/usage", "tokens and estimated cost for this session", group=2),
     SlashCommand("/context", "what is in the context window right now, by segment", group=2),
     SlashCommand("/skills", "skills recalled this turn, and all available ones", group=2),
@@ -755,6 +761,7 @@ class ReplCommands:
         report = {
             "/model": self._model,
             "/think": self._think,
+            "/permissions": self._permissions,
             "/usage": self._usage,
             "/context": self._context,
             "/skills": self._skills,
@@ -804,6 +811,12 @@ class ReplCommands:
 
     async def _context(self, cmd: CommandLine) -> None:
         reports.print_context(self.session.thread_id, self.console)
+
+    async def _permissions(self, cmd: CommandLine) -> None:
+        said = await asyncio.to_thread(
+            chat_permissions, cmd.args, self.workspace, self.session.thread_id
+        )
+        print("\n".join(said), file=sys.stderr)
 
     async def _skills(self, cmd: CommandLine) -> None:
         reports.print_skills(self.bundle.layout)

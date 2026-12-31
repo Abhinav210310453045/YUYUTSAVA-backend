@@ -42,6 +42,8 @@ from yuyutsava.llm.selection import TaskModels
 from yuyutsava.llm.target import ModelTarget
 from yuyutsava.mcp.loader import start_manager_for_workspace
 from yuyutsava.permissions import Gateway
+from yuyutsava.permissions.overview import carried_over_notice
+from yuyutsava.permissions.store import access_store
 from yuyutsava.skills.registry import SkillRegistry
 from yuyutsava.storage.paths import WorkspaceLayout
 
@@ -153,6 +155,8 @@ async def build_agent_stack(
         outputs_override=execution.local.output_dir,
     )
     await asyncio.to_thread(layout.check)
+    if notice := await asyncio.to_thread(carried_over_notice, access_store()):
+        logger.warning("%s", notice)
     # MCP: the daemon passes its manager; standalone, start our own from the
     # merged global + workspace config (None when nothing is configured), first
     # and alongside everything else. The bundle owns — and stops — only the one

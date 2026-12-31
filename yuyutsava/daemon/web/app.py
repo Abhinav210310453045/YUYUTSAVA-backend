@@ -72,6 +72,9 @@ from yuyutsava.daemon.web.routers import (
     models as models_router,
 )
 from yuyutsava.daemon.web.routers import (
+    permissions as permissions_router,
+)
+from yuyutsava.daemon.web.routers import (
     proposals as proposals_router,
 )
 from yuyutsava.daemon.web.routers import (
@@ -213,6 +216,7 @@ def _mount_routers(app: FastAPI) -> None:
         artifacts_router.router,
         attachments_router.router,
         mcp_router.router,
+        permissions_router.router,
         models_router.router,
         setup_router.router,
     ]

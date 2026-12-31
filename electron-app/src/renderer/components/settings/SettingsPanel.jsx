@@ -7,6 +7,7 @@ import {
   HardDrives,
   Microphone,
   Palette,
+  ShieldCheck,
   Wrench,
 } from '@phosphor-icons/react'
 import { useNav } from '../../nav/NavProvider'
@@ -16,6 +17,7 @@ import { TabList } from '../ui'
 import AppearanceSettings from './AppearanceSettings'
 import { SaveBar, ServiceStatus } from './DaemonControls'
 import GeneralSettings from './GeneralSettings'
+import PermissionSettings from './PermissionSettings'
 import { SubagentSettings, VoiceModeSettings } from './RuntimeToggles'
 import { SchemaSections } from './schemaField'
 import SetupStatus from './SetupStatus'
@@ -33,6 +35,7 @@ const ICONS = {
   voice: Microphone,
   agents: Wrench,
   memory: ClockCounterClockwise,
+  permissions: ShieldCheck,
   usage: ChartBar,
   system: HardDrives,
 }
@@ -50,6 +53,8 @@ function TabBody({ tab, form }) {
   switch (tab) {
     case 'appearance':
       return <AppearanceSettings />
+    case 'permissions':
+      return <PermissionSettings />
     case 'usage':
       return <UsageSettings />
     case 'general':

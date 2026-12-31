@@ -1700,6 +1700,7 @@ async def build_web(
         web_hub,
         host=cfg.web_host,
         deps=AppDeps(
+            workspace=boot.workspace,
             todo_exchange=st.board,
             session_store=st.session_store,
             visual_store=st.visual_store,

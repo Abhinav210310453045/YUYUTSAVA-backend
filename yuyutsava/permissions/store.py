@@ -36,7 +36,7 @@ import os
 import secrets
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -281,6 +281,9 @@ class AccessStore:
         files = [self.zones_file, self.rules_file]
         files += [self.project_file(project)] if project else []
         files += [self.session_file(session)] if session else []
+        return self.problems_in(files)
+
+    def problems_in(self, files: Iterable[Path]) -> list[Problem]:
         return [h.problem for h in map(self._get, files) if h.problem]
 
     # -- writing -----------------------------------------------------------
@@ -348,6 +351,21 @@ class AccessStore:
 
         self.change(path, _edit, about=about)
 
+    def set_folder(
+        self, path: Path, folder: str, *, read: bool, change: bool, about: str = ""
+    ) -> None:
+        """Open *folder* to the agent; neither *read* nor *change* takes it back."""
+        real = real_path(folder)
+
+        def _edit(raw: dict[str, Any]) -> None:
+            kept = [f for f in raw.get("folders", []) if real_path(f["path"]) != real]
+            if read or change:
+                words = {"read": "allow" if read else "ask", "change": "allow" if change else "ask"}
+                kept.append({"path": real, **words})
+            raw["folders"] = kept
+
+        self.change(path, _edit, about=about)
+
     def remember_question(self, session: str, call_id: str, fingerprint: str) -> None:
         """What *call_id* asked, so its answer cannot be used for something else."""
 
@@ -360,13 +378,15 @@ class AccessStore:
     def forget_session(self, session: str) -> None:
         """Delete a chat's file, with the chat."""
         path = self.session_file(session)
+        if not path.exists():
+            return
         with self._lock, self._disk_lock():
             self._write(path, None)
             self._held.pop(path, None)
 
     def files(self) -> list[Path]:
         """Every file that can hold rules and exists."""
-        found = [self.rules_file]
+        found = [self.rules_file, self.zones_file]
         for name in ("projects", "sessions"):
             found += sorted((self.folder / name).glob("*.json"))
         return [p for p in found if p.exists()]

@@ -21,7 +21,8 @@ export function askHeadline(ask) {
 
 // A question's title comes from the agent's side; a permission reads as what it is.
 export const askTitle = (ask) =>
-  (isQuestion(ask) ? ask.title : 'Allow this?') || 'A question for you'
+  (isQuestion(ask) ? ask.title : `${ask.interrupt_value?.title || 'Allow this'}?`) ||
+  'A question for you'
 
 // The server formats bodies into readable text; an older producer's raw blob
 // still shouldn't reach the screen as one.
@@ -33,8 +34,8 @@ export const prettyBody = (body) => readable(body)
 // to a one-shot.
 const OPTIONS = {
   approve: { label: 'Allow once', affirmative: true },
-  session: { label: 'Allow for this chat', affirmative: true },
-  project: { label: 'Allow for this project', affirmative: true },
+  session: { label: 'Allow in this chat', affirmative: true },
+  project: { label: 'Always in this project', affirmative: true },
   reject: { label: 'Don’t allow', affirmative: false },
   yes: { label: 'Yes', affirmative: true },
   no: { label: 'No', affirmative: false },
@@ -50,23 +51,10 @@ export function optionWords(option) {
   )
 }
 
-// The word a block uses for the same thing, so the popup and the chat agree.
-const toolVerb = (operation) => {
-  const word = String(operation || '').toUpperCase()
-  return word === 'EXECUTE' ? 'RUN' : word
-}
-
-// One-line gist: the operation and its target, not the whole multi-line body.
+// One line about it, where there is no room for the card.
 export function askSummary(ask) {
   const iv = ask.interrupt_value || {}
-  if (iv.type === 'task_runner_permission') {
-    const paths = Array.isArray(iv.paths) ? iv.paths : iv.paths ? [iv.paths] : []
-    const op = toolVerb(iv.operation)
-    const first = paths[0] || ''
-    const more = paths.length > 1 ? ` +${paths.length - 1} more` : ''
-    return `${op} ${first}${more}`.trim()
-  }
-  if (iv.type === 'permission_request') return iv.command || iv.reason || ''
+  if (iv.type === 'permission') return (iv.lines?.[0]?.text || '').split('\n')[0]
   if (isQuestion(ask)) return iv.question || ask.body || ''
   return (ask.body || '').split('\n')[0]
 }

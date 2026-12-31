@@ -3,6 +3,8 @@ import { CaretRight } from '@phosphor-icons/react'
 import { agoFrom } from '../../lib/time'
 import { Tile } from '../ui'
 import AskQuestions from './AskQuestions'
+import PermissionAsk from './PermissionAsk'
+import { isPermission } from './permission'
 import { askerOf, askSummary, askTitle, isQuestion, optionWords, prettyBody } from './askWords'
 import './askCard.css'
 
@@ -10,12 +12,9 @@ import './askCard.css'
 // always-on-top overlay — all three render this, so an ask looks and behaves
 // identically wherever you happen to answer it.
 //
-// Collapsed: who is asking, a one-line summary, the options.
-// Expanded: the full command, every path, the reason, risk and zone, the session
-// it belongs to and the agent path. That detail comes from the structured
-// `interrupt_value`, which the wire record now carries — without it a card can
-// only ever show a truncated summary, which is not enough to judge a
-// permission request by.
+// A permission always shows everything it is about, without a click: that is what
+// is being decided. Details only adds where it comes from: the chat, the task, the
+// agent's path.
 
 function DetailRow({ label, children }) {
   if (children == null || children === '') return null
@@ -28,16 +27,9 @@ function DetailRow({ label, children }) {
 }
 
 function Details({ ask, who }) {
-  const iv = ask.interrupt_value || {}
-  const paths = Array.isArray(iv.paths) ? iv.paths : iv.paths ? [iv.paths] : []
-  const scope = [iv.zone && `zone: ${iv.zone}`, iv.risk_level && `risk: ${iv.risk_level}`]
   return (
     <dl className="ask-card__details">
-      {ask.body !== iv.command && <DetailRow label="What">{prettyBody(ask.body)}</DetailRow>}
-      <DetailRow label="Command">{iv.command}</DetailRow>
-      <DetailRow label="Paths">{paths.join('\n')}</DetailRow>
-      <DetailRow label="Reason">{iv.reason}</DetailRow>
-      <DetailRow label="Scope">{scope.filter(Boolean).join(', ')}</DetailRow>
+      {!isPermission(ask) && <DetailRow label="What">{prettyBody(ask.body)}</DetailRow>}
       <DetailRow label="Chat">{ask.thread_id || ask.session_id}</DetailRow>
       <DetailRow label="TODO">{ask.card_id}</DetailRow>
       <DetailRow label="Task">{ask.task_id}</DetailRow>
@@ -70,7 +62,6 @@ export default function AskCard({
   const who = askerOf(ask)
   const age = agoFrom(ask.created_ts)
   const summary = askSummary(ask)
-  const high = /high|critical/i.test(iv.risk_level || '')
   // The first affirmative option is the one you'll reach for most, so it's the
   // primary one. Rejection is a real decision too, so it stays a full tile.
   const primary = options.find((o) => optionWords(o).affirmative) || options[0]
@@ -80,11 +71,7 @@ export default function AskCard({
       <div className="ask-card__head">
         <i className="ask-card__dot" aria-hidden />
         <p title={ask.agent_path || undefined}>{[who, age].filter(Boolean).join(', ')}</p>
-        {iv.risk_level && (
-          <span className="ask-card__risk" data-high={high}>
-            {iv.risk_level.charAt(0).toUpperCase() + iv.risk_level.slice(1).toLowerCase()} risk
-          </span>
-        )}
+        {iv.serious && <span className="ask-card__risk">Look twice</span>}
         <span className="ask-card__acts">
           {count && <span className="ask-card__count">{count}</span>}
           <Tile
@@ -104,7 +91,9 @@ export default function AskCard({
 
       {expanded && <Details ask={ask} who={who} />}
 
-      {question ? (
+      {isPermission(ask) ? (
+        <PermissionAsk ask={ask} answering={answering} onAnswer={onAnswer} />
+      ) : question ? (
         !expanded && <AskQuestions ask={ask} answering={answering} onAnswer={onAnswer} />
       ) : (
         <>

@@ -42,6 +42,7 @@ EXPECTED = {
     "/think",
     "/usage",
     "/context",
+    "/permissions",
     "/skills",
 }
 
