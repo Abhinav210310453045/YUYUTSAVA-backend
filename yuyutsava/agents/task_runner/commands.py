@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import threading
 import time
 import uuid
@@ -29,7 +30,8 @@ from typing import Any
 
 from yuyutsava.async_subagents.launch_index import LaunchIndex, LaunchRecord
 from yuyutsava.async_subagents.mirror import AsyncTaskMirror, MirroredTask
-from yuyutsava.platform.process import Program, born, pid_alive, stop_orphan
+from yuyutsava.platform.filelock import FileLock
+from yuyutsava.platform.process import Program, born, stop_orphan
 from yuyutsava.ports.channels import (
     AsyncTaskCompletedPayload,
     AsyncTaskProgressPayload,
@@ -54,11 +56,17 @@ _ESCAPES = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)
 _ID = "command-"
 
 
+#: Locked in a chat's folder for as long as the chat is open.
+_OPEN = "open.lock"
+#: Seconds to wait for another chat that is opening and clearing up.
+_AT_THE_DOOR = 10.0
+
+
 class Output:
     """What a command has written, on disk, by position. Safe from any thread."""
 
     def __init__(self, path: Path, keep: int = KEEP_BYTES) -> None:
-        self._path, self._keep = path, keep
+        self.path, self._keep = path, keep
         self._lock = threading.Lock()
         #: How much was dropped from the front: positions count from the very start.
         self._dropped = 0
@@ -104,7 +112,6 @@ class Output:
     def close(self) -> None:
         with self._lock:
             self._file.close()
-            self._path.unlink(missing_ok=True)
 
 
 def plain(data: bytes) -> str:
@@ -159,12 +166,18 @@ class Commands:
     async def open(cls, mirror: AsyncTaskMirror, launches: LaunchIndex) -> Commands:
         """The table of a chat, or of the daemon's chats, once what an earlier one left
         behind is gone. In our own folder: output can hold what is nobody's business."""
-        folder = state_dir() / "commands"
-        await asyncio.to_thread(stop_orphans, folder)
-        return cls(mirror, launches, folder)
+        everyones = state_dir() / "commands"
+        folder, lock = await asyncio.to_thread(_move_in, everyones)
+        return cls(mirror, launches, folder, lock)
 
-    def __init__(self, mirror: AsyncTaskMirror, launches: LaunchIndex, folder: Path) -> None:
-        self.mirror, self.launches, self._folder = mirror, launches, folder
+    def __init__(
+        self,
+        mirror: AsyncTaskMirror,
+        launches: LaunchIndex,
+        folder: Path,
+        lock: FileLock | None = None,
+    ) -> None:
+        self.mirror, self.launches, self._folder, self._lock = mirror, launches, folder, lock
         self._all: dict[str, Command] = {}
         self._driving: dict[str, asyncio.Task[None]] = {}
         #: Called when one ends by itself; the chat's front brings the news to the agent.
@@ -260,7 +273,8 @@ class Commands:
                 finally:
                     if not ended.done():
                         await asyncio.shield(asyncio.to_thread(program.stop))
-                    note.unlink(missing_ok=True)
+                    with contextlib.suppress(OSError):
+                        note.unlink()
             if moved := [*moved, *launch.notes]:
                 command.note = f"{command.note}\n{_moved(moved)}".strip()
         except Exception as exc:
@@ -353,6 +367,9 @@ class Commands:
         for command in self._all.values():
             await asyncio.to_thread(command.output.close)
         self._all.clear()
+        if self._lock is not None:
+            self._lock.release()
+        await asyncio.to_thread(shutil.rmtree, self._folder, ignore_errors=True)
 
     # -- reading and typing ----------------------------------------------------------
 
@@ -421,7 +438,6 @@ def _moved(names: list[str]) -> str:
 
 def _write_note(path: Path, program: Program) -> None:
     note = {
-        "ours": os.getpid(),
         "pid": program.pid,
         "mark": program.mark,
         "born": born(program.pid),
@@ -429,18 +445,47 @@ def _write_note(path: Path, program: Program) -> None:
     path.write_text(json.dumps(note), encoding="utf-8")
 
 
-def stop_orphans(folder: Path) -> None:
-    """Stop what a program of ours left running when it was killed itself."""
-    for path in folder.glob(f"{_ID}*.run"):
+def _move_in(everyones: Path) -> tuple[Path, FileLock]:
+    """A folder for one chat, and the lock that says it is open. The system lets go of
+    the lock when we end, however we end, so a later chat can tell whose folder is left."""
+    folder = everyones / uuid.uuid4().hex
+    lock = FileLock(folder / _OPEN)
+    # One at a time, or another chat takes the folder for a left one before it is locked.
+    door = FileLock(everyones / "door.lock")
+    try:
+        if door.acquire(timeout=_AT_THE_DOOR):
+            stop_orphans(everyones)
+        lock.acquire(blocking=False)
+    except OSError:
+        logger.warning("could not clear up %s", everyones, exc_info=True)
+    finally:
+        door.release()
+    return folder, lock
+
+
+def stop_orphans(everyones: Path) -> None:
+    """Clear up after chats that were killed: stop what they left running, and drop what
+    it wrote. Never raises: a chat has to open whatever is left here."""
+    try:
+        folders = [path for path in everyones.iterdir() if path.is_dir()]
+    except OSError:
+        return
+    for folder in folders:
+        lock = FileLock(folder / _OPEN)
         try:
-            note = json.loads(path.read_text(encoding="utf-8"))
-            if pid_alive(int(note["ours"])):
+            if not lock.acquire(blocking=False):
+                continue  # its chat is open
+        except OSError:
+            continue
+        for path in folder.glob(f"{_ID}*.run"):
+            try:
+                note = json.loads(path.read_text(encoding="utf-8"))
+                stop_orphan(int(note["pid"]), str(note["mark"]), float(note["born"]))
+            except (OSError, ValueError, KeyError, TypeError):
                 continue
-            stop_orphan(int(note["pid"]), str(note["mark"]), float(note["born"]))
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
-        path.unlink(missing_ok=True)
-        path.with_suffix(".txt").unlink(missing_ok=True)
+        lock.release()
+        # Windows does not delete a file somebody holds. The next chat tries again.
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 __all__ = ["TAIL_CHARS", "CannotStay", "Command", "Commands", "Output", "plain", "stop_orphans"]

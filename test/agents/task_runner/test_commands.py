@@ -37,7 +37,6 @@ class WhatACommandWrote(unittest.TestCase):
         output.add(b"two\n")
         self.assertEqual((text, output.read(end)[0]), ("één\n", "two\n"))
         output.close()
-        self.assertFalse(self.path.exists())
         output.add(b"after the end")  # a late thread must not fail
 
     def test_too_much_drops_the_oldest_and_says_so(self) -> None:
@@ -152,29 +151,50 @@ class InTheBackground(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(psutil.pid_exists(pid))
         await self.commands.aclose()
         self.assertFalse(psutil.pid_exists(pid))
-        self.assertEqual(list((self.folder / "commands").iterdir()), [])
+        self.assertFalse((self.folder / "commands").exists())
 
-    async def test_what_a_killed_chat_left_running_is_stopped_by_the_next(self) -> None:
-        command = await self.start("import time; time.sleep(60)")
-        program = command.program
-        note = self.folder / "commands" / f"{command.record.task_id}.run"
-        said = json.loads(note.read_text())
-        self.assertEqual(said["ours"], os.getpid())
-        subject.stop_orphans(note.parent)
-        self.assertTrue(psutil.pid_exists(program.pid), "its owner, this program, is alive")
-        note.write_text(json.dumps({**said, "ours": 999_999_999}))
-        await asyncio.to_thread(subject.stop_orphans, note.parent)
-        await self.over(command)
-        self.assertFalse(psutil.pid_exists(program.pid))
+    async def test_what_a_killed_chat_left_is_cleared_up_by_the_next(self) -> None:
+        with mock.patch.dict(os.environ, {"YUYUTSAVA_HOME": str(self.folder)}):
+            ours = await Commands.open(self.mirror, self.launches)
+            sleeps = [sys.executable, "-c", "import time; time.sleep(60)"]
+            command = await ours.start(
+                "chat", "sleep", executor.ready(sleeps, self.folder), sandboxed=False
+            )
+            pid, folder = command.program.pid, command.output.path.parent
+            other = await Commands.open(self.mirror, self.launches)
+            await other.aclose()
+            self.assertTrue(psutil.pid_exists(pid), "its chat is open")
+            self.assertTrue(folder.exists())
+            # As if the chat had been killed: the system lets go of its lock and files.
+            command.output.close()
+            ours._lock.release()
+            next_one = await Commands.open(self.mirror, self.launches)
+            await self.over(command)
+            self.assertFalse(psutil.pid_exists(pid))
+            self.assertFalse(folder.exists())
+            await next_one.aclose()
+
+    async def test_clearing_up_never_keeps_a_chat_from_opening(self) -> None:
+        """On Windows a virus scanner can hold a file, and a note can be half written."""
+        root = self.folder / "commands"
+        for name, text in (("1-1", "not json"), ("no-number", '{"pid": 1}'), ("2", "[]")):
+            (root / name).mkdir(parents=True)
+            (root / name / "command-x.run").write_text(text)
+        (root / "a file").write_text("")
+        with mock.patch("shutil.os.unlink", side_effect=PermissionError("held")):
+            subject.stop_orphans(root)
+        subject.stop_orphans(root)
+        self.assertEqual([p.name for p in root.iterdir()], ["a file"])
+        subject.stop_orphans(self.folder / "not there")
 
     async def test_a_number_given_out_again_is_not_mistaken_for_it(self) -> None:
         """The note's process ended long ago, and its number is somebody else's now."""
-        folder = self.folder / "commands"
-        folder.mkdir()
-        mine = {"ours": 999_999_999, "pid": os.getpid(), "mark": "x", "born": born(os.getpid()) - 9}
-        (folder / "command-old.run").write_text(json.dumps(mine))
-        await asyncio.to_thread(subject.stop_orphans, folder)
-        self.assertEqual(list(folder.iterdir()), [])  # and we are still here
+        dead = self.folder / "commands" / "left"
+        dead.mkdir(parents=True)
+        mine = {"pid": os.getpid(), "mark": "x", "born": born(os.getpid()) - 9}
+        (dead / "command-old.run").write_text(json.dumps(mine))
+        await asyncio.to_thread(subject.stop_orphans, dead.parent)
+        self.assertFalse(dead.exists())  # and we are still here
 
 
 if __name__ == "__main__":
