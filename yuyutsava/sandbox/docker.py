@@ -48,7 +48,17 @@ _PORT = 3128
 _HELPER = "/yuyutsava-inside.py"
 
 #: Of the command's environment, what is about the command and not this computer.
-_ENV_KEPT = ("HOME", "TMPDIR", "TMP", "TEMP", "PYTHONPYCACHEPREFIX", "YUYUTSAVA_SANDBOX")
+_ENV_KEPT = (
+    "HOME",
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+    "PYTHONPYCACHEPREFIX",
+    "YUYUTSAVA_SANDBOX",
+    "RUFF_CACHE_DIR",
+    "MYPY_CACHE_DIR",
+    "PYTEST_ADDOPTS",
+)
 
 
 def missing(image: str) -> tuple[str, str]:

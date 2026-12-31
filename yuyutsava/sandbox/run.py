@@ -106,7 +106,15 @@ _NO_NETWORK = re.compile(
 )
 
 
-def _hint(found: Status, stdout: str, stderr: str, exit_code: int, refused: Sequence[str]) -> str:
+def _hint(
+    found: Status,
+    stdout: str,
+    stderr: str,
+    exit_code: int,
+    refused: Sequence[str],
+    *,
+    may_delete: bool,
+) -> str:
     """What to ask for, when the sandbox is likely why a command failed."""
     said = f"{stderr}\n{stdout[-4000:]}"
     hints = []
@@ -123,6 +131,10 @@ def _hint(found: Status, stdout: str, stderr: str, exit_code: int, refused: Sequ
             "read=. What `git init`, `git clone` and `git config` write would run outside the "
             "sandbox later, so those need tr_execute."
         )
+    elif exit_code and not hints and not may_delete:
+        # `python -m venv` and others only say that a step of theirs failed.
+        limit = "delete or rename" if found.writes_project else "change files"
+        hints.append(f"If this had to {limit} in the workspace, name the folder in delete=.")
     return " ".join(f"[sandbox] {h}" for h in hints)
 
 
@@ -214,6 +226,8 @@ class Sandbox:
                     f"it was allowed in the sandbox, and there is none: {found.says}"
                 )
         stdout, stderr = (b.decode(errors="replace").strip() for b in (out, err))
-        if hint := _hint(found, stdout, stderr, code, gate.refused):
+        if hint := _hint(
+            found, stdout, stderr, code, gate.refused, may_delete=bool(spec.delete_in)
+        ):
             stderr = f"{stderr}\n{hint}".strip()
         return {"stdout": stdout, "stderr": stderr, "exit_code": code}

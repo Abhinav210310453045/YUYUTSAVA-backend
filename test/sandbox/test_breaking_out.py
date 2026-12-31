@@ -134,6 +134,18 @@ class InTheSandbox(PermissionCase):
                 self.sh(command)
                 self.assertEqual((self.project / "a.txt").read_text(), "hello")
 
+    def test_a_failure_that_hides_its_reason_still_says_what_to_name(self) -> None:
+        hidden = "rm a.txt 2>/dev/null || { echo a step failed; exit 1; }"
+        self.assertIn("delete=", self.sh(hidden)[1])
+        self.assertNotIn("[sandbox]", self.allowed("false", delete=["."])[1])
+        self.assertNotIn("[sandbox]", self.sh("true")[1])
+
+    def test_tools_keep_their_caches_out_of_the_project(self) -> None:
+        shown = self.sh('echo "$PYTEST_ADDOPTS|$RUFF_CACHE_DIR|$MYPY_CACHE_DIR"')[1].split("|")
+        scratch = str(self.project / ".yuyutsava" / "tmp")
+        for place in shown:
+            self.assertIn(scratch, place)
+
     def test_starting_in_the_project_does_not_change_that(self) -> None:
         for folder in (".", str(self.project)):
             answer = self.call(

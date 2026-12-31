@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -36,6 +37,7 @@ from yuyutsava.config.network import DEFAULT_DAEMON_PORT
 from yuyutsava.permissions import Permit
 from yuyutsava.permissions.facts import Do, Touch
 from yuyutsava.permissions.zones import ZoneMap, is_within, own_files, real_path
+from yuyutsava.platform import host_profile
 from yuyutsava.storage.paths import WorkspaceLayout, state_dir
 
 #: What a command keeps of this process's environment. A list of what to keep: a
@@ -157,6 +159,22 @@ def _mac_tools(path: str) -> dict[str, str]:
     return found
 
 
+def _caches(home: str) -> dict[str, str]:
+    """Where tools keep what they remember between runs: not in the project.
+
+    They save it by renaming, so there it would fail, and pytest would leave the
+    half-made folder behind.
+    """
+    found = {
+        "RUFF_CACHE_DIR": os.path.join(home, ".ruff_cache"),
+        "MYPY_CACHE_DIR": os.path.join(home, ".mypy_cache"),
+    }
+    # In Docker on Windows the path is another one, and this holds it inside a text.
+    if not host_profile().is_windows:
+        found["PYTEST_ADDOPTS"] = f"-o cache_dir={shlex.quote(os.path.join(home, '.pytest_cache'))}"
+    return found
+
+
 def environment(home: str, tmp: str) -> dict[str, str]:
     """What the command is told: no keys, a home folder of its own."""
     env = {k: v for k, v in os.environ.items() if k in _ENV_KEPT or k.startswith("LC_")}
@@ -176,6 +194,7 @@ def environment(home: str, tmp: str) -> dict[str, str]:
         "TEMP": tmp,
         # Python saves these by renaming, which the project does not allow.
         "PYTHONPYCACHEPREFIX": os.path.join(home, ".pycache"),
+        **_caches(home),
         "YUYUTSAVA_SANDBOX": "1",
     }
 
