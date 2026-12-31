@@ -145,7 +145,7 @@ class InThePretendSandbox(TypingAndStaying):
         )
         self.assertEqual(self.questions(), 0)
         self.assertIn(
-            "got y", self.call("tr_command_output", number=number, wait=10, until="got")["output"]
+            "got y", self.call("tr_command_output", number=number, wait=10, until="got y")["output"]
         )
         self.assertEqual(self.call("tr_command_stop", number=number)["state"], "stopped")
         self.assertEqual(self.call("tr_command_output", number=number)["state"], "stopped")

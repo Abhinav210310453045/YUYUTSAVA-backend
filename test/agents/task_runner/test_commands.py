@@ -125,7 +125,7 @@ class InTheBackground(unittest.IsolatedAsyncioTestCase):
             "import time; print('booting'); time.sleep(.5); print('ready on 1'); time.sleep(60)"
         )
         begun = time.monotonic()
-        await self.commands.wait(command, 20, until="ready on")
+        await self.commands.wait(command, 20, until="ready on 1")
         self.assertIn("ready on 1", command.output.read()[0])
         await self.commands.wait(command, 0.2, until="never")
         self.assertLess(time.monotonic() - begun, 15)
