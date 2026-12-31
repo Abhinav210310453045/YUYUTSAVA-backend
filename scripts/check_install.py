@@ -58,14 +58,18 @@ class Computer:
             "PYTHON_DOTENV_DISABLED": "1",
         }
         self.folders = [self.home / "one", self.home / "two words"]
-        for made in self.folders:
+        #: Where the installing is done: pip leaves things of its own there.
+        self.elsewhere = self.home / "elsewhere"
+        for made in (*self.folders, self.elsewhere):
             made.mkdir(parents=True)
 
-    def run(self, command: list[str], *, ends: int = 0, folder: int = 0, **env: str) -> str:
+    def run(
+        self, command: list[str], *, ends: int = 0, folder: int | None = None, **env: str
+    ) -> str:
         done = subprocess.run(
             command,
             env=self.env | env,
-            cwd=self.folders[folder] if hasattr(self, "folders") else None,
+            cwd=self.folders[folder] if folder is not None else getattr(self, "elsewhere", None),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -106,7 +110,9 @@ def fail(why: str, said: str = "") -> None:
 
 def first_start(computer: Computer, command: str) -> None:
     """The start that gets a Python, when much goes wrong."""
-    said = computer.run([command, "config", "check"], ends=1, UV_OFFLINE="1", UV_NO_CACHE="1")
+    said = computer.run(
+        [command, "config", "check"], folder=0, ends=1, UV_OFFLINE="1", UV_NO_CACHE="1"
+    )
     if "Check the internet connection" not in said or "Traceback" in said:
         fail("without the internet it did not say so:", said)
     if made := [p for p in computer.own.iterdir() if (p / "yuyutsava.json").exists()]:
@@ -155,7 +161,7 @@ def check(wheel: Path, python: str, extra: str = "", tool: str = "uv") -> None:
             kept = computer.run([command, "config", "check"], folder=place, UV_OFFLINE="1")
             if KEPT not in kept or "getting its own" in kept:
                 fail("it did not say where chats are kept, or got itself ready again:", kept)
-        said = computer.run([command, "hello"], ends=2, UV_OFFLINE="1")
+        said = computer.run([command, "hello"], folder=0, ends=2, UV_OFFLINE="1")
         if NO_MODEL not in said or "Traceback" in said or "Warning" in said:
             fail(f"it did not start cleanly on {python}:", said)
         if left := [p for place in computer.folders for p in place.iterdir()]:
