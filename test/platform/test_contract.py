@@ -167,7 +167,9 @@ class RunCaptureIsLoopAgnostic(unittest.TestCase):
 
     def _background(self, pidfile: Path, *, detached: bool) -> list[str]:
         """A command that starts a 60 s program and then waits for it."""
-        child = f"import os,time; open({str(pidfile)!r},'w').write(str(os.getpid())); time.sleep(60)"
+        child = (
+            f"import os,time; open({str(pidfile)!r},'w').write(str(os.getpid())); time.sleep(60)"
+        )
         parent = (
             "import subprocess,sys,time; "
             f"subprocess.Popen([sys.executable,'-c',{child!r}],start_new_session={detached}); "

@@ -43,12 +43,13 @@ from yuyutsava.core.streaming import (
     turn_input,
 )
 from yuyutsava.core.tool_result import guard_tool_result, is_tool_error
-from yuyutsava.models.interrupts import (
-    PermissionRequestInterrupt,
-    TaskRunnerPermissionInterrupt,
-    UserQuestionInterrupt,
+from yuyutsava.models.interrupts import UserQuestionInterrupt
+from yuyutsava.permissions.answers import decision_token, permission_keys
+from yuyutsava.policy.interrupt_format import (
+    body_for_interrupt,
+    options_for_interrupt,
+    title_for_interrupt,
 )
-from yuyutsava.policy.interrupt_format import body_for_interrupt
 from yuyutsava.ports.agent import Agent
 from yuyutsava.storage.interrupts import InterruptsStore
 from yuyutsava.storage.models import InterruptRecord
@@ -87,8 +88,7 @@ def _fmt_agent_path(path: str | None) -> str:
 def _print_scoping_chips(payload: Any, *, colour: str) -> None:
     """Print agent_path + session tail underneath the interrupt header.
 
-    No-op when neither field is present, so the bare PermissionRequestInterrupt
-    branch stays clean if the daemon never populated them.
+    No-op when neither field is present.
     """
     if not isinstance(payload, dict):
         return
@@ -111,45 +111,6 @@ def _shown(value: Any) -> str:
     otherwise redraw the lines above and make the question say something else.
     """
     return " ".join(visible(str(value)).split())
-
-
-# Accepted yes/no synonyms — also used by the chat REPL's _ask_handler
-# (yuyutsava.cli.commands.chat_repl) so both surfaces accept the same
-# vocabulary. Anything outside these sets falls through to "reject".
-_AFFIRMATIVE: frozenset[str] = frozenset(
-    {
-        "y",
-        "yes",
-        "a",
-        "approve",
-        "ok",
-        "allow",
-    }
-)
-
-_NEGATIVE: frozenset[str] = frozenset(
-    {
-        "n",
-        "no",
-        "r",
-        "reject",
-        "deny",
-        "cancel",
-    }
-)
-
-
-def _normalize_yes_no(answer: str) -> str:
-    """Map common synonyms to the canonical 'approve' / 'reject' tokens.
-
-    The permission middleware and TaskRunner gateway compare the decision
-    string strictly against ``"approve"`` — without normalization the
-    user typing ``y`` or ``yes`` would silently reject.
-    """
-    a = (answer or "").strip().lower()
-    if a in _AFFIRMATIVE:
-        return "approve"
-    return "reject"
 
 
 async def _record_interrupt(
@@ -203,16 +164,18 @@ def _said(answer: str | None) -> str:
     return _NOBODY if answer is None else answer.strip() or "no response"
 
 
-async def _read_decision() -> str:
-    """``approve`` or ``reject``. With nobody to ask it is ``reject``, and says why."""
-    answer = await _read("  Allow? [y/N]: ")
+async def _read_decision(options: list[str]) -> str:
+    """One of *options*. With nobody to ask it is ``reject``, and says why."""
+    answer = await _read(f"  {permission_keys(options)}\n  Allow? ")
     if answer is None:
         print(
             f"{DIM}  Nobody is here to answer, so no. "
             f"--no-permission-check runs without asking.{RESET}",
             file=sys.stderr,
         )
-    return _normalize_yes_no(answer or "")
+    token = decision_token(answer) or "reject"
+    offered = token.removeprefix("approve_") in options
+    return token if offered else "reject"
 
 
 async def _ask_question(interrupt_value: dict) -> tuple[str, str]:
@@ -239,60 +202,25 @@ async def _ask_question(interrupt_value: dict) -> tuple[str, str]:
     return response, "answered"
 
 
-async def _ask_task_runner(interrupt_value: dict) -> tuple[str, str]:
-    """TaskRunnerAgent: a filesystem operation needs approval."""
-    iv = TaskRunnerPermissionInterrupt.model_validate(interrupt_value)
-    print(f"\n{MAGENTA}{_SEP}{RESET}", file=sys.stderr)
-    print(f"{MAGENTA}🔐  TASK RUNNER PERMISSION REQUEST{RESET}", file=sys.stderr)
-    print(f"{MAGENTA}{_SEP}{RESET}", file=sys.stderr)
-    print(f"  Operation : {iv.operation.upper()}", file=sys.stderr)
-    print(f"  Path(s)   : {', '.join(map(_shown, iv.paths))}", file=sys.stderr)
-    print(f"  Zone      : {iv.zone.upper()}", file=sys.stderr)
-    agent_line = f"  Agent     : {_shown(iv.requesting_agent)}"
-    if iv.parent_agent:
-        agent_line += f"  (parent: {iv.parent_agent})"
-    print(agent_line, file=sys.stderr)
-    print(f"  Reason    : {_shown(iv.reason)}", file=sys.stderr)
-    print(f"  Risk      : {iv.risk_level}", file=sys.stderr)
-    _print_scoping_chips(interrupt_value, colour="35")
-    print(f"{MAGENTA}{_SEP}{RESET}", file=sys.stderr)
+async def _ask_permission(interrupt_value: Any) -> tuple[str, str]:
+    """The gateway asks whether a tool call may go ahead."""
+    iv = interrupt_value if isinstance(interrupt_value, dict) else {"reason": str(interrupt_value)}
+    options = options_for_interrupt(iv)
+    colour = YELLOW if iv.get("serious") else MAGENTA
+    print(f"\n{colour}{_SEP}{RESET}", file=sys.stderr)
+    print(f"{colour}{_shown(title_for_interrupt(iv))}?{RESET}", file=sys.stderr)
+    print(f"{colour}{_SEP}{RESET}", file=sys.stderr)
+    for line in visible(body_for_interrupt(iv)).splitlines():
+        print(f"  {line}", file=sys.stderr)
+    _print_scoping_chips(iv, colour="35")
+    print(f"{colour}{_SEP}{RESET}", file=sys.stderr)
 
-    decision = await _read_decision()
-    if decision == "approve":
-        print(f"{GREEN}  ✅  Approved{RESET}\n", file=sys.stderr)
+    decision = await _read_decision(options)
+    if decision == "reject":
+        print(f"{RED}  Not allowed{RESET}\n", file=sys.stderr)
     else:
-        print(f"{RED}  🚫  Rejected{RESET}\n", file=sys.stderr)
-    return decision, decision
-
-
-async def _ask_command(interrupt_value: Any) -> tuple[str, str]:
-    """PermissionPolicy: a raw execute call triggered a pattern check."""
-    if isinstance(interrupt_value, dict):
-        iv = PermissionRequestInterrupt.model_validate(
-            {
-                "command": interrupt_value.get("command", "<unknown>"),
-                "reason": interrupt_value.get("reason", "Potentially dangerous operation"),
-            }
-        )
-    else:
-        iv = PermissionRequestInterrupt(
-            command=str(interrupt_value),
-            reason="Potentially dangerous operation",
-        )
-    print(f"\n{YELLOW}{_SEP}{RESET}", file=sys.stderr)
-    print(f"{YELLOW}🛑  PERMISSION REQUEST{RESET}", file=sys.stderr)
-    print(f"{YELLOW}{_SEP}{RESET}", file=sys.stderr)
-    print(f"  Command : {_shown(iv.command)}", file=sys.stderr)
-    print(f"  Reason  : {_shown(iv.reason)}", file=sys.stderr)
-    _print_scoping_chips(interrupt_value, colour="33")
-    print(f"{YELLOW}{_SEP}{RESET}", file=sys.stderr)
-
-    decision = await _read_decision()
-    if decision == "approve":
-        print(f"{GREEN}  ✅  Approved — running command{RESET}\n", file=sys.stderr)
-    else:
-        print(f"{RED}  🚫  Rejected — command will not run{RESET}\n", file=sys.stderr)
-    return decision, decision
+        print(f"{GREEN}  Allowed{RESET}\n", file=sys.stderr)
+    return decision, "reject" if decision == "reject" else "approve"
 
 
 async def prompt_permission(
@@ -310,7 +238,7 @@ async def prompt_permission(
     Failures to write are swallowed (best-effort audit, never block the user).
 
     Returns the user's response string:
-      • "approve" / "reject"  for permission prompts
+      • "approve" (once), "approve_session", "approve_project" or "reject"
       • free-text answer      for user questions
     """
     interrupt_type = interrupt_value.get("type", "") if isinstance(interrupt_value, dict) else ""
@@ -323,10 +251,8 @@ async def prompt_permission(
     )
     if interrupt_type == "user_question":
         response, outcome = await _ask_question(interrupt_value)
-    elif interrupt_type == "task_runner_permission":
-        response, outcome = await _ask_task_runner(interrupt_value)
     else:
-        response, outcome = await _ask_command(interrupt_value)
+        response, outcome = await _ask_permission(interrupt_value)
     if interrupts_store is not None and row_id:
         if outcome == "answered":
             await interrupts_store.resolve(row_id, outcome=outcome, user_response=response)

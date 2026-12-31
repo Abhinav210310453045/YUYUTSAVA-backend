@@ -71,13 +71,14 @@ from yuyutsava.llm.target import ModelTarget
 from yuyutsava.memory.agent_memory import AgentMemoryStore
 from yuyutsava.memory.agent_memory_tools import make_agent_memory_tools
 from yuyutsava.memory.tools import make_memory_tools
+from yuyutsava.permissions import Gateway
 from yuyutsava.policy.adapter import (
     LangChainPolicyAdapter,
     collapse_policy_adapters,
 )
 from yuyutsava.policy.builtin.budget import BudgetPolicy
 from yuyutsava.policy.builtin.filesystem_prompt import FilesystemPromptPolicy
-from yuyutsava.policy.builtin.permission import PermissionPolicy
+from yuyutsava.policy.builtin.permission import GatewayPolicy
 from yuyutsava.policy.builtin.retrieval_injection import RetrievalInjectionPolicy
 from yuyutsava.policy.builtin.subagent_gate import SubagentGatePolicy
 from yuyutsava.policy.builtin.tool_filter import ToolFilterPolicy
@@ -341,7 +342,7 @@ POLICY_ORDER_PRE: tuple[PolicyKind, ...] = (
 POLICY_ORDER_POST: tuple[PolicyKind, ...] = (
     PolicyKind.BUDGET,
     PolicyKind.USAGE,
-    PolicyKind.PERMISSION,
+    PolicyKind.GATEWAY,
 )
 
 
@@ -354,8 +355,7 @@ def _policy_middleware(
     budget_tokens: int | None = None,
     usage_store: Any | None = None,
     model: Any | None = None,
-    workspace_root: Path | None = None,
-    permission_check: bool = False,
+    gateway: Gateway | None = None,
     usage_ids: tuple[str | None, str | None] = (None, None),
     active: Any | None = None,
 ) -> list:
@@ -424,13 +424,11 @@ def _policy_middleware(
                     ]
                 )
             )
-        elif policy is PolicyKind.PERMISSION and permission_check and workspace_root:
-            # PermissionPolicy imports no framework and is tested without one
-            # (test/policy/test_permission_parity.py); the adapter is what
-            # attaches it to the graph.
-            out.append(
-                LangChainPolicyAdapter([PermissionPolicy(workspace_root=workspace_root.resolve())])
-            )
+        elif policy is PolicyKind.GATEWAY:
+            # Never conditional: a master without its gateway must not build.
+            if gateway is None:
+                raise ValueError(f"{role}: no permission gateway")
+            out.append(LangChainPolicyAdapter([GatewayPolicy(gateway, agent=role, main=True)]))
     return out
 
 
@@ -769,8 +767,8 @@ def subagent_spec(
 ) -> dict:
     """One delegation spec, wired the way every builder wires one.
 
-    What is the same everywhere: the filter that hides the master's prefixed
-    tools from a subagent, the context controllers, and the ``ctx_*`` pair a
+    What is the same everywhere: the permission gateway, the filter that hides
+    the master's prefixed tools from a subagent, the context controllers, and the ``ctx_*`` pair a
     subagent needs to read back its own offloaded results — fresh instances per
     spec, never shared across graphs.
 
@@ -788,6 +786,7 @@ def subagent_spec(
             LangChainPolicyAdapter([ToolFilterPolicy()]),
             *context_middleware,
             *extra_middleware,
+            LangChainPolicyAdapter([GatewayPolicy(sa.gateway, agent=sa.name)]),
         ]
     )
     if artifact_store is not None:
@@ -868,7 +867,7 @@ def _master_middleware(
     profile: AgentProfile,
     deps: MasterDeps,
     model: BaseChatModel,
-    workspace_root: Path,
+    gateway: Gateway,
     *,
     usage_ids: tuple[str | None, str | None] = (None, None),
     note_index: Any | None = None,
@@ -933,8 +932,7 @@ def _master_middleware(
             budget_tokens=deps.budget_tokens,
             usage_store=deps.usage_store,
             model=model,
-            workspace_root=workspace_root,
-            permission_check=deps.permission_check,
+            gateway=gateway,
             usage_ids=usage_ids,
             active=active,
         )
@@ -1074,14 +1072,6 @@ def build_cli_deepagent(
     deps = deps or MasterDeps()
     model = chat_model(settings)
     checkpointer = deps.checkpointer or MemorySaver()
-    middleware = _master_middleware(
-        CLI_PROFILE,
-        deps,
-        model,
-        workspace_root,
-        switch=_model_switch(deps.model_chooser, task="chat", built=settings),
-    )
-
     loc = local_settings or LocalSettings()
     layout = WorkspaceLayout.for_workspace(
         workspace_root,
@@ -1089,6 +1079,14 @@ def build_cli_deepagent(
         outputs_override=loc.output_dir,
     )
     ws, sandbox_root, output_dir = layout.root, layout.sandbox, layout.outputs
+    task_runner = deps.task_runner or TaskRunnerAgent(ws, sandbox_root=sandbox_root)
+    middleware = _master_middleware(
+        CLI_PROFILE,
+        deps,
+        model,
+        task_runner.gateway,
+        switch=_model_switch(deps.model_chooser, task="chat", built=settings),
+    )
 
     context_tools, agent_memory_block = _shared_master_tools(
         profile=CLI_PROFILE,
@@ -1111,7 +1109,7 @@ def build_cli_deepagent(
     )
     startup_tools, _registry = _build_tool_registry_and_tools(
         _bind_task_runner_tools(
-            deps.task_runner or TaskRunnerAgent(ws, sandbox_root=sandbox_root),
+            task_runner,
             exec_backend=sandbox.exec_backend,
         ),
         deps.search_config,
@@ -1368,6 +1366,13 @@ def _orchestrator_subagents(
     return specs, async_mw
 
 
+def _orchestrator_gateway(deps: "OrchestratorDeps") -> Gateway:
+    """The gateway its subagents go through, so both see one set of refusals."""
+    for sa in deps.subagents.values():
+        return sa.gateway
+    return Gateway(deps.workspace_root or Path.cwd())
+
+
 def _orchestrator_backend(deps: "OrchestratorDeps") -> Any:
     """A tight, isolated shell: the orchestrator runs unattended.
 
@@ -1446,6 +1451,7 @@ def build_orchestrator(
             budget_tokens=budget_tokens,
             usage_store=getattr(deps, "usage_store", None),
             model=model,
+            gateway=_orchestrator_gateway(deps),
             usage_ids=(
                 getattr(usage_context, "task_id", ""),
                 getattr(usage_context, "thread_id", ""),
@@ -1528,11 +1534,12 @@ def build_tinker_agent(
     layout = WorkspaceLayout.for_workspace(card_workspace)
     ws, sandbox_root, output_dir = layout.root, layout.sandbox, layout.outputs
 
+    task_runner = deps.task_runner or TaskRunnerAgent(ws, sandbox_root=sandbox_root)
     middleware = _master_middleware(
         TINKER_PROFILE,
         deps,
         model,
-        ws,
+        task_runner.gateway,
         usage_ids=(f"tinker:{card_id}", f"todo:{card_id}"),
         note_index=note_index,
         switch=_model_switch(deps.model_chooser, task="orchestrator", built=settings),
@@ -1560,7 +1567,7 @@ def build_tinker_agent(
     backend = _scratch_root_backend(_local_shell_backend(ws, deps.bash_timeout_sec), _SCRATCH_ROOT)
     startup_tools, _registry = _build_tool_registry_and_tools(
         _bind_task_runner_tools(
-            deps.task_runner or TaskRunnerAgent(ws, sandbox_root=sandbox_root),
+            task_runner,
             agent_name="tinker",
         ),
         deps.search_config,

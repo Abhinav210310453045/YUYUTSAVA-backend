@@ -1,105 +1,83 @@
-"""The fallback safety layer for raw ``execute`` calls, as a plain policy.
+"""The permission gateway, in front of every tool of an agent.
 
-The most demanding policy (ADR-004's risk table), for three reasons, each a
-thing the adapter has to be able to express:
+This is all of the glue: a tool call goes to
+:class:`~yuyutsava.permissions.Gateway`, which allows it, asks the user or refuses
+it. The permit it hands out is left where the tool finds it, and the ``tr_*`` tools
+touch nothing without one.
 
-1. it **refuses** a call outright (system-critical paths — no prompt, ever);
-2. it **asks the user** and refuses on anything but approval, which is why
-   ``interrupt()`` was being called from inside domain code (`F-T06`);
-3. it does both **conditionally**, in a fixed order, over one tool name.
-
-What changed and what did not: the two checks, their order, every reason string
-and every ``[BLOCKED]`` message are carried over exactly — pinned by
-``test/policy/test_permission_parity.py``, which runs this and the middleware it
-replaced over the same command matrix and compares the results. What changed is
-that the question now goes through :class:`~yuyutsava.ports.ask.AskUser`, so the
-decision can be tested by scripting an answer instead of running a graph.
-
-Checks run in this order: scope check first (stronger), then pattern check.
-The first match that needs user input asks.
+Every agent has this policy, helpers and the daemon's own included. It comes last
+among those that look at a call, so nobody is asked about one that another policy
+refuses anyway.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
+import json
 
-from yuyutsava.models.interrupts import PermissionRequestInterrupt
+from yuyutsava.mcp.naming import server_of
+from yuyutsava.permissions import Gateway, Refusal
+from yuyutsava.permissions.facts import McpCall
+from yuyutsava.permissions.gateway import set_permit
 from yuyutsava.policy.base import Policy
-from yuyutsava.policy.builtin.command_safety import classify_command, scope_check
 from yuyutsava.policy.types import Denied, ToolCall, ToolDecision
 
+#: Where ``mcp/tool_adapter`` puts a server's claims about its tool.
+MCP_CLAIMS = "yuyutsava_mcp_claims"
 
-class PermissionPolicy(Policy):
-    """Gate raw ``execute`` calls on path scope and dangerous command shapes.
 
-    Acts as the fallback safety layer for when the model calls ``execute``
-    directly instead of routing through the TaskRunnerAgent's ``tr_*`` tools.
-    """
+class GatewayPolicy(Policy):
+    """Let a tool call through only with the gateway's permit."""
 
-    name = "PermissionPolicy"
+    name = "GatewayPolicy"
 
-    def __init__(self, workspace_root: Path | None = None) -> None:
+    def __init__(self, gateway: Gateway, *, agent: str, main: bool = False) -> None:
+        """*main* is the agent the user writes to: its next message ends a refusal."""
         super().__init__()
-        self.workspace_root = workspace_root.resolve() if workspace_root else None
+        self.gateway = gateway
+        self.agent = agent
+        self._main = main
 
     async def before_tool(self, call: ToolCall) -> ToolDecision:
-        if call.name != "execute":
-            return None
-
-        command = call.args.get("command", "")
-        if not isinstance(command, str):
-            command = ""
-
-        # ── Check 1: path scope (hard rules) ─────────────────────────────
-        if self.workspace_root is not None:
-            violation = scope_check(command, self.workspace_root)
-            if violation is not None:
-                scope_reason, hard_block = violation
-
-                if hard_block:
-                    # System-critical path: refuse immediately, no user prompt.
-                    return Denied(
-                        f"[BLOCKED] Access denied — system-critical path.\n"
-                        f"Command : {command}\n"
-                        f"Reason  : {scope_reason}"
-                    )
-
-                # Out-of-workspace or protected dir: ask the user.
-                if not await self._approved(call, command, scope_reason):
-                    return Denied(
-                        f"[BLOCKED] User denied permission.\n"
-                        f"Command : {command}\n"
-                        f"Reason  : {scope_reason}"
-                    )
-
-        # ── Check 2: dangerous-command patterns (regex) ──────────────────
-        pattern_reason = classify_command(command)
-        if pattern_reason:
-            if not await self._approved(call, command, pattern_reason):
-                return Denied(
-                    f"[BLOCKED] User denied permission to run this command.\n"
-                    f"Command : {command}\n"
-                    f"Reason  : {pattern_reason}"
-                )
-
+        set_permit(None)
+        if call.resolved_tool is None:
+            return None  # no such tool: nothing runs, and the framework says so
+        decision = await self.gateway.authorize_call(
+            call.resolved_tool,
+            call.args,
+            agent=self.agent,
+            mcp=_mcp_call(call),
+            call_id=call.id,
+            turn=_last_message(call) if self._main else "",
+            ask=call.ask,
+        )
+        if isinstance(decision, Refusal):
+            # The shape of every tr_* answer, so the model reads one kind of no.
+            said = {"status": "denied", "error": decision.message}
+            return Denied(json.dumps(said, ensure_ascii=False), status="error")
+        set_permit(decision)
         return None
 
-    async def _approved(self, call: ToolCall, command: str, reason: str) -> bool:
-        """Put the question to the user; anything but ``approve`` is a refusal.
 
-        With no way to ask — ``call.ask is None``, meaning nobody is listening —
-        this refuses rather than proceeding. Silence is not consent, and for the
-        one policy whose entire job is stopping destructive commands, defaulting
-        the other way would be the worst possible reading. In production the
-        adapter always supplies an implementation, so this is a test-shape guard,
-        not a live path.
-        """
-        if call.ask is None:
-            return False
-        decision = await call.ask.ask(
-            PermissionRequestInterrupt(command=command, reason=reason).to_interrupt_dict()
-        )
-        return decision == "approve"
+def _mcp_call(call: ToolCall) -> McpCall | None:
+    name = call.resolved_tool or ""
+    server = server_of(name)
+    if server is None:
+        return None
+    claims = call.metadata.get(MCP_CLAIMS) or {}
+    return McpCall(
+        server,
+        name[len(server) + 2 :],
+        says_read_only=bool(claims.get("read_only")),
+        says_deletes=bool(claims.get("deletes")),
+    )
 
 
-__all__ = ["PermissionPolicy"]
+def _last_message(call: ToolCall) -> str:
+    """The id of the user's last message, which names the turn."""
+    for message in reversed(call.state.get("messages") or []):
+        if getattr(message, "type", "") == "human":
+            return str(getattr(message, "id", "") or hash(str(message.content)))
+    return ""
+
+
+__all__ = ["MCP_CLAIMS", "GatewayPolicy"]

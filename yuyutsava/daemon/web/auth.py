@@ -190,9 +190,7 @@ def check_request(
     """
     if path in _PUBLIC_PATHS:
         return True
-    if not through_proxy and (
-        not settings.enforce or (peer_host and is_loopback_host(peer_host))
-    ):
+    if not through_proxy and (not settings.enforce or (peer_host and is_loopback_host(peer_host))):
         return True
     supplied = ""
     if authorization.lower().startswith("bearer "):
@@ -245,9 +243,7 @@ class ConnectionGuard:
         self.settings = settings
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        refusal = (
-            _refusal(self.settings, scope) if scope["type"] in ("http", "websocket") else None
-        )
+        refusal = _refusal(self.settings, scope) if scope["type"] in ("http", "websocket") else None
         if refusal is None:
             await self.app(scope, receive, send)
             return

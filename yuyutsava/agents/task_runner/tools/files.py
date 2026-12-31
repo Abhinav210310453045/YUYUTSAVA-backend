@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import uuid
 from pathlib import Path
 from typing import Any
 
@@ -54,14 +53,12 @@ def make_files_tools(ctx: ToolContext) -> list[BaseTool]:
         real_path = resolve_path(path, workspace_root)
         _log.debug("[tr_read_file] path=%s offset=%s limit=%s", real_path, offset, limit)
         request = OperationRequest(
-            request_id=str(uuid.uuid4()),
             requesting_agent=agent_name,
-            task_id=str(uuid.uuid4()),
-            task_description=reason,
             operation=OperationType.READ,
-            paths=[real_path],
-            reason=reason,
-            additional_context={"offset": offset, "limit": limit},
+            tool="tr_read_file",
+            args={"path": path, "reason": reason},
+            path=real_path,
+            options={"offset": offset, "limit": limit},
         )
         response = await agent.handle(request)
         _log.debug("[tr_read_file] status=%s", response.status)
@@ -81,22 +78,18 @@ def make_files_tools(ctx: ToolContext) -> list[BaseTool]:
         """
         real_path = resolve_path(path, workspace_root)
         thread_id = thread_id_from_runtime(default="")
+        request = OperationRequest(
+            requesting_agent=agent_name,
+            operation=OperationType.READ,
+            tool="tr_view_file",
+            args={"path": path, "reason": reason},
+            path=real_path,
+            options={"view": True},
+        )
+        response = await agent.handle(request)
+        if response.status != "success":
+            return response.model_dump_json(), {}
         store = attachment_store()
-        # A file the user put in this chat was given to be looked at: nothing to ask.
-        if not await asyncio.to_thread(store.given_to, thread_id, Path(real_path)):
-            request = OperationRequest(
-                request_id=str(uuid.uuid4()),
-                requesting_agent=agent_name,
-                task_id=str(uuid.uuid4()),
-                task_description=reason,
-                operation=OperationType.READ,
-                paths=[real_path],
-                reason=reason,
-                additional_context={"view": True},
-            )
-            response = await agent.handle(request)
-            if response.status != "success":
-                return response.model_dump_json(), {}
         try:
             opened = await asyncio.to_thread(store.look_at, Path(real_path), thread_id=thread_id)
         except (AttachmentError, OSError) as exc:
@@ -135,14 +128,12 @@ def make_files_tools(ctx: ToolContext) -> list[BaseTool]:
             append,
         )
         request = OperationRequest(
-            request_id=str(uuid.uuid4()),
             requesting_agent=agent_name,
-            task_id=str(uuid.uuid4()),
-            task_description=reason,
             operation=OperationType.WRITE,
-            paths=[real_path],
-            reason=reason,
-            additional_context={"content": content, "append": append},
+            tool="tr_write_file",
+            args={"path": path, "content": content, "append": append, "reason": reason},
+            path=real_path,
+            options={"content": content, "append": append},
         )
         response = await agent.handle(request)
         _log.debug("[tr_write_file] status=%s", response.status)
@@ -153,7 +144,7 @@ def make_files_tools(ctx: ToolContext) -> list[BaseTool]:
         """Delete a file or directory (zone-checked). Returns JSON {status, result: {deleted}, error}.
 
         Use to clean up temp scripts after tr_execute_in_sandbox.
-        WORKSPACE zone prompts the user; SANDBOX is auto-allowed.
+        Outside the sandbox dir it asks the user every time.
 
         Args:
             path: Absolute real path to delete.
@@ -162,13 +153,11 @@ def make_files_tools(ctx: ToolContext) -> list[BaseTool]:
         real_path = resolve_path(path, workspace_root)
         _log.debug("[tr_delete_file] path=%s", real_path)
         request = OperationRequest(
-            request_id=str(uuid.uuid4()),
             requesting_agent=agent_name,
-            task_id=str(uuid.uuid4()),
-            task_description=reason,
             operation=OperationType.DELETE,
-            paths=[real_path],
-            reason=reason,
+            tool="tr_delete_file",
+            args={"path": path, "reason": reason},
+            path=real_path,
         )
         response = await agent.handle(request)
         _log.debug("[tr_delete_file] status=%s", response.status)

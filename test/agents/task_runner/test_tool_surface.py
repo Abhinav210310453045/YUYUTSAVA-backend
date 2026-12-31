@@ -25,7 +25,7 @@ EXPECTED: dict[str, list[str]] = {
     "tr_ask_user": ["options", "question", "questions"],
     "tr_delete_file": ["path", "reason"],
     "tr_execute": ["command", "elevated", "reason", "timeout"],
-    "tr_execute_in_sandbox": ["command", "reason", "timeout"],
+    "tr_execute_in_sandbox": ["command", "delete", "hosts", "reason", "timeout"],
     "tr_fetch_url": ["dest_path", "expected_type", "reason", "timeout", "url"],
     "tr_glob": ["max_entries", "path", "pattern", "reason"],
     "tr_grep": [
@@ -38,7 +38,7 @@ EXPECTED: dict[str, list[str]] = {
     ],
     "tr_ls": ["max_entries", "path", "reason"],
     "tr_read_file": ["limit", "offset", "path", "reason"],
-    "tr_run_python": ["reason", "script_path", "timeout"],
+    "tr_run_python": ["delete", "hosts", "reason", "script_path", "timeout"],
     "tr_sysinfo": ["reason"],
     "tr_view_file": ["path", "reason"],
     "tr_write_file": ["append", "content", "path", "reason"],

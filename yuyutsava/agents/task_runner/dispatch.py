@@ -1,10 +1,8 @@
-"""What an allowed operation runs.
+"""What an allowed operation runs: one executor call per operation type.
 
-The gateway (:class:`~yuyutsava.agents.task_runner.agent.TaskRunnerAgent`)
-decides *whether*; this decides *what*: one executor call per operation type,
-and for EXECUTE, whatever the tool put in ``additional_context`` — a grep, a
-fetch, a Python script, or a shell command (sandboxed through the exec backend,
-or on the host).
+Every path comes out of the permit (:meth:`~yuyutsava.permissions.Permit.path`),
+which gives the real one that was allowed and checks that it still is. Every
+command comes out of it too. An operation the permit does not name raises.
 """
 
 from __future__ import annotations
@@ -24,6 +22,8 @@ from yuyutsava.models.results import (
     WriteResult,
 )
 from yuyutsava.models.tool_messages import SuppressedContentNotice
+from yuyutsava.permissions import NotPermitted, Permit
+from yuyutsava.permissions.facts import Do
 
 
 def _shell_result(raw: dict) -> ShellResult:
@@ -48,40 +48,74 @@ def _list_result(path: Path, pattern: str | None, data: dict) -> ListResult:
 
 
 async def run_operation(
-    request: OperationRequest, *, exec_backend: ExecBackend, sandbox_root: Path
+    request: OperationRequest, permit: Permit, *, exec_backend: ExecBackend, sandbox_root: Path
 ) -> ShellResult | WriteResult | DeleteResult | ReadResult | ListResult:
-    """Run an allowed *request* and return its typed result.
+    """Run *request* as *permit* allows it and return its typed result.
 
     ``exec_backend`` decides where sandboxed commands and scripts run;
-    ``sandbox_root`` is their default working directory. Executor errors
-    propagate — the gateway turns them into an error response.
+    ``sandbox_root`` is their working directory. Executor errors propagate — the
+    caller turns them into an error response.
     """
-    path = Path(request.paths[0])
-    ctx = request.additional_context or {}
+    options = request.options
+
+    def allowed(do: Do) -> Path:
+        return permit.path(do, request.path)
 
     match request.operation:
         case OperationType.READ:
-            return await _read(path, ctx)
-        case OperationType.WRITE | OperationType.CREATE:
-            content = str(ctx.get("content", ""))
-            await _exec.execute_write(path, content, append=bool(ctx.get("append", False)))
+            return await _read(allowed(Do.READ), options)
+        case OperationType.WRITE:
+            path = allowed(Do.CHANGE)
+            await _exec.execute_write(
+                path, str(options.get("content", "")), append=bool(options.get("append", False))
+            )
             return WriteResult(written_to=str(path))
         case OperationType.DELETE:
+            path = allowed(Do.DELETE)
             await _exec.execute_delete(path)
             return DeleteResult(deleted=str(path))
-        case OperationType.EXECUTE:
-            return _shell_result(await _run_execute(ctx, exec_backend, sandbox_root))
         case OperationType.LIST:
-            data = await _exec.execute_list(path, max_entries=_max_entries(ctx))
+            path = allowed(Do.READ)
+            data = await _exec.execute_list(path, max_entries=_max_entries(options))
             return _list_result(path, None, data)
         case OperationType.GLOB:
-            pattern = str(ctx.get("pattern", "*"))
-            data = await _exec.execute_glob(path, pattern, max_entries=_max_entries(ctx))
-            return _list_result(path, pattern, data)
-        case _:
-            raise NotImplementedError(
-                f"Operation '{request.operation.value}' execution not implemented."
+            path = allowed(Do.READ)
+            pattern = str(options.get("pattern", "*"))
+            data = await _exec.execute_glob(
+                path,
+                pattern,
+                max_entries=_max_entries(options),
+                look=permit.zones.search(str(path)),
             )
+            return _list_result(path, pattern, data)
+        case OperationType.SEARCH:
+            path = allowed(Do.READ)
+            look = permit.zones.search(str(path))
+            return _shell_result(await _exec.execute_grep(path=path, look=look, **options))
+        case OperationType.FETCH:
+            dest = allowed(Do.CHANGE)
+            return _shell_result(await _exec.execute_fetch(dest=dest, **options))
+        case OperationType.PYTHON:
+            return _shell_result(
+                await exec_backend.run_python(
+                    allowed(Do.READ), sandbox_root, int(options["timeout"]), permit
+                )
+            )
+        case OperationType.EXECUTE:
+            return _shell_result(await _command(options, permit, exec_backend, sandbox_root))
+
+
+async def _command(
+    options: dict, permit: Permit, exec_backend: ExecBackend, sandbox_root: Path
+) -> dict:
+    """The command the permit names, where it says: in the sandbox, or on the host."""
+    run = permit.run
+    if run.command != str(options["command"]):
+        raise NotPermitted("this is not the command that was allowed")
+    timeout = int(options["timeout"])
+    if run.sandboxed:
+        return await exec_backend.run(run.command, sandbox_root, timeout, permit)
+    return await _exec.execute_run(run.command, Path(options["cwd"]), timeout, elevated=run.admin)
 
 
 async def _read(path: Path, ctx: dict) -> ReadResult:
@@ -119,50 +153,3 @@ async def _read(path: Path, ctx: dict) -> ReadResult:
         has_more=data["has_more"],
         truncation_notice=notice,
     )
-
-
-async def _run_execute(ctx: dict, exec_backend: ExecBackend, sandbox_root: Path) -> dict:
-    """Run an EXECUTE request; ``additional_context`` says what it is.
-
-    tr_grep / tr_fetch_url route pure-Python ops through EXECUTE so the
-    zone/permission path is byte-identical to a shell command.
-    """
-    if "search" in ctx:
-        sc = ctx["search"]
-        return await _exec.execute_grep(
-            str(sc["pattern"]),
-            Path(str(sc["path"])),
-            context_lines=int(sc.get("context_lines", 3)),
-            case_insensitive=bool(sc.get("case_insensitive", False)),
-            max_matches=int(sc.get("max_matches", 100)),
-        )
-    if "fetch" in ctx:
-        fc = ctx["fetch"]
-        return await _exec.execute_fetch(
-            str(fc["url"]),
-            Path(str(fc["dest"])),
-            user_agent=str(fc["user_agent"]),
-            timeout=int(fc.get("timeout", 120)),
-        )
-    if "python" in ctx:
-        pc = ctx["python"]
-        # tr_run_python: the exec backend decides WHERE (host or the Docker
-        # container); cwd is always the sandbox.
-        return await exec_backend.run_python(
-            Path(str(pc["script_path"])),
-            Path(str(pc.get("cwd", sandbox_root))),
-            int(pc.get("timeout", 120)),
-        )
-    command = str(ctx.get("command", ""))
-    _timeout = ctx.get("timeout", 120)
-    timeout = int(_timeout) if isinstance(_timeout, (int, float, str)) else 120
-    _cwd = ctx.get("cwd")
-    cwd = Path(str(_cwd)) if _cwd is not None else sandbox_root
-    elevated = bool(ctx.get("elevated", False))
-    if ctx.get("sandboxed") and not elevated:
-        # tr_execute_in_sandbox: sandbox-cwd shell command — the exec
-        # backend decides WHERE it runs.
-        return await exec_backend.run(command, cwd, timeout)
-    # tr_execute: the host's native shell (L3 channel), and any elevated
-    # run — host-side by definition.
-    return await _exec.execute_run(command, cwd, timeout, elevated=elevated)

@@ -10,10 +10,10 @@ import contextlib
 import json
 import logging
 import os
-import uuid
 
 from langchain_core.tools import BaseTool, tool
 
+from yuyutsava.agents.task_runner.executor import FAILED_CHECK
 from yuyutsava.agents.task_runner.tools.support import (
     ToolContext,
     resolve_path,
@@ -67,8 +67,12 @@ def looks_like_html(head: bytes) -> bool:
     )
 
 
-def verify_download(path: str, expected_type: str) -> tuple[bool, str, str | None]:
+def verify_download(
+    path: str, expected_type: str, *, name: str = ""
+) -> tuple[bool, str, str | None]:
     """Verify a downloaded file is real: non-empty and matching its expected type.
+
+    *name* is what it will be called, when *path* is only where it is for now.
 
     Returns ``(ok, reason, detected_type)``. Catches the common failure where a
     server returns a ``200 OK`` HTML interstitial (Cloudflare "Just a moment…")
@@ -86,7 +90,7 @@ def verify_download(path: str, expected_type: str) -> tuple[bool, str, str | Non
 
     ext = (expected_type or "").lower()
     if ext in ("", "auto"):
-        ext = os.path.splitext(path)[1].lstrip(".").lower()
+        ext = os.path.splitext(name or path)[1].lstrip(".").lower()
 
     is_html = looks_like_html(head)
 
@@ -155,25 +159,17 @@ def make_web_tools(ctx: ToolContext) -> list[BaseTool]:
             timeout:       Max seconds (default 120).
         """
         dest = resolve_path(dest_path, workspace_root)
-        # Pure-Python download (executor.execute_fetch via httpx) — routed through
-        # EXECUTE on the /host sentinel so it still prompts the user once; no curl,
-        # no shell quoting. The verification below is unchanged.
         request = OperationRequest(
-            request_id=str(uuid.uuid4()),
             requesting_agent=agent_name,
-            task_id=str(uuid.uuid4()),
-            task_description=reason,
-            operation=OperationType.EXECUTE,
-            paths=["/host"],
-            reason=reason,
-            additional_context={
-                "fetch": {
-                    "url": url,
-                    "dest": dest,
-                    "user_agent": _FETCH_UA,
-                    "timeout": timeout,
-                },
-                "cwd": str(workspace_root),
+            operation=OperationType.FETCH,
+            tool="tr_fetch_url",
+            args={"url": url, "dest_path": dest_path, "reason": reason},
+            path=dest,
+            options={
+                "url": url,
+                "user_agent": _FETCH_UA,
+                "timeout": timeout,
+                "check": lambda path: verify_download(path, expected_type, name=dest),
             },
         )
         response = await agent.handle(request)
@@ -183,26 +179,9 @@ def make_web_tools(ctx: ToolContext) -> list[BaseTool]:
 
         result = response.result
         exit_code = int(getattr(result, "exit_code", 0) or 0)
-        if exit_code != 0:
-            stderr = (getattr(result, "stderr", "") or "")[:300]
-            with contextlib.suppress(OSError):
-                if os.path.exists(dest):
-                    os.remove(dest)
-            return json.dumps(
-                {
-                    "status": "error",
-                    "error_code": "TR_FETCH_HTTP",
-                    "error": f"Download failed (exit {exit_code}). {stderr}".strip(),
-                    "url": url,
-                    "hint": "URL may be dead, blocked, or need auth. Try a direct/raw host "
-                    "(e.g. raw.githubusercontent.com, archive.org).",
-                }
-            )
-
-        ok, why, detected = verify_download(dest, expected_type)
-        if not ok:
-            with contextlib.suppress(OSError):
-                os.remove(dest)
+        detected = getattr(result, "stdout", "") or None
+        why = (getattr(result, "stderr", "") or "")[:300]
+        if exit_code == FAILED_CHECK:
             return json.dumps(
                 {
                     "status": "error",
@@ -212,6 +191,17 @@ def make_web_tools(ctx: ToolContext) -> list[BaseTool]:
                     "detected": detected,
                     "hint": "Server returned an interstitial or wrong content. Pick a "
                     "direct-download source and retry.",
+                }
+            )
+        if exit_code != 0:
+            return json.dumps(
+                {
+                    "status": "error",
+                    "error_code": "TR_FETCH_HTTP",
+                    "error": f"Download failed (exit {exit_code}). {why}".strip(),
+                    "url": url,
+                    "hint": "URL may be dead, blocked, or need auth. Try a direct/raw host "
+                    "(e.g. raw.githubusercontent.com, archive.org).",
                 }
             )
 

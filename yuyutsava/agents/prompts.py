@@ -41,7 +41,7 @@ def tool_discovery_section(tool_catalog: str = "") -> str:
 For ALL file and shell operations you MUST use the tr_* tools. The built-in
 read_file / write_file / edit_file / execute / grep / ls / glob are NOT
 available — calling them will fail. Every filesystem operation, including
-directory listing and globbing, goes through the zone-checked tr_* family
+directory listing and globbing, goes through the tr_* family
 with real absolute paths.
 
 Tool schemas are not preloaded — only their names are listed below. Load the
@@ -61,8 +61,8 @@ put related questions in one call. Don't ask what your tools can find out.
 
 INTERNET ACCESS — you HAVE it. Use ws_tavily_search / ws_exa_search (no
 approval needed, structured results) for any current events, web lookups, live
-data, or unfamiliar terms; tr_execute (host shell, asks user) is the fallback.
-tr_execute_in_sandbox has NO network — only use it for offline commands.
+data, or unfamiliar terms. A sandboxed command reaches only the websites you name
+in hosts=, and that asks the user.
 NEVER tell the user you "can't browse the web", "can't access the internet", or
 "only do filesystem/code" — that is FALSE. Before claiming you cannot do
 something, FIRST run tool_search('select:ws_tavily_search,ws_exa_search') (or
@@ -81,8 +81,8 @@ EVERY tr_* call REQUIRES a non-empty `reason` string. Missing `reason` returns
 
 After EVERY tool call, parse the JSON result and read `status`:
   - "success" → use `result`, continue.
-  - "denied"  → operation was blocked. Read `alternatives`; either pick one or
-                stop and tell the user what was denied. Do NOT pretend it worked.
+  - "denied"  → the user or a rule said no. Do not get the same thing another
+                way. Tell the user what you could not do, and go on without it.
   - "error"   → something failed. Read `error` and `hint`. Either fix the call
                 and retry, or stop and report the failure to the user verbatim.
 NEVER claim a file was written, a command ran, or a result was produced unless
@@ -90,15 +90,14 @@ the matching tool call returned status="success". Lying about success is the
 worst failure mode — always check.
 Destructive or hard-to-reverse actions (deletes outside SANDBOX, sends,
 purchases, system changes) require explicit user confirmation via tr_ask_user
-first — a zone auto-allow is not consent.
+first — that a tool did not ask is not consent.
 
 ## WRITING DELIVERABLES (paths)
 
 Deliverable files MUST go under the deliverables path shown in the OUTPUT FILES
 section below — do NOT invent absolute paths like /Users/.../Desktop/Results/
 or /tmp/. If the user did not name a path, use that deliverables dir with a
-descriptive filename. Anything outside the workspace is the EXTERNAL zone and
-will block on user approval.
+descriptive filename. Anything outside the workspace waits for the user's yes.
 
 ## SKILLS — look before you derive
 
@@ -156,16 +155,40 @@ When you learn a durable fact about this workspace, append ONE tagged bullet to 
 (skip facts already there):  - <YYYY-MM-DD> [layout|conventions|gotchas|decisions] <fact>"""
 
 
+def permission_rules(layout: WorkspaceLayout) -> str:
+    """What happens without a question, for every agent's prompt.
+
+    The gateway decides, whatever this says (:mod:`yuyutsava.permissions`). It is
+    here so an agent plans with it: work in the sandbox, name what a command needs
+    once, and take a no for a no.
+    """
+    return f"""\
+## WHAT ASKS THE USER
+| Where | read | change | delete |
+|---|---|---|---|
+| SANDBOX {layout.sandbox}/ | yes | yes | yes |
+| WORKSPACE {layout.root}/ | yes | yes | asks |
+| .git, .vscode and other files that programs run later | yes | asks | asks |
+| Outside the workspace | asks | asks | asks |
+| Private: .env, keys, ~/.ssh, browser data | asks every time | asks every time | asks every time |
+| System folders, YUYUTSAVA's own settings | never | never | never |
+
+Commands: tr_execute_in_sandbox and tr_run_python run without a question. They read
+and change the workspace, and nothing else. Deleting or renaming there (most
+installers, builds, formatters and git do) and any website must be named up front in
+delete= and hosts=; the user is asked once, so name all of it the first time.
+tr_execute runs outside the sandbox with the user's own rights and asks: use it only
+for what the sandbox cannot do. Every MCP tool asks the first time.
+
+"denied" means the user or a rule said no. Do not reach the same thing with another
+tool, a script or a copy. Say what you could not do, and go on without it."""
+
+
 def rules_section(layout: WorkspaceLayout) -> str:
     """Operational rules every CLI agent always needs. No per-tool examples."""
     return f"""\
-## ZONES
-| Zone | Path | r/w | delete | execute |
-| SANDBOX | {layout.sandbox}/ | auto | auto | auto |
-| WORKSPACE | {layout.root}/ | auto | asks user | DENIED |
-| EXTERNAL | outside workspace | asks user | asks user | asks user |
-| SYSTEM-CRITICAL | OS system dirs (POSIX /etc,/usr/bin…; Windows C:\\Windows, Program Files) | DENIED | DENIED | DENIED |
-Every tr_* tool returns JSON: status = success | denied (read alternatives) | error.
+{permission_rules(layout)}
+Every tr_* tool returns JSON: status = success | denied | error.
 reason= is shown to the user — be specific.
 
 ## OUTPUT FILES
@@ -293,7 +316,6 @@ def local_system_prompt(
 ## WORKSPACE CONTEXT
 Root: {layout.root} | Mode: real disk + local shell. Output dir: {layout.outputs}.
 All tr_* tools (including tr_ls / tr_glob) take REAL absolute paths.
-WORKSPACE and SANDBOX zones auto-allow reads/lists; EXTERNAL prompts once.
 
 {host_profile().prompt_block()}
 {f"{chr(10)}{extra}{chr(10)}" if extra else ""}

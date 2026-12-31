@@ -261,30 +261,12 @@ class InterruptRecord:
             payload=payload,
             kind=str(payload.get("type") or "other"),
             agent_path=str(payload.get("agent_path") or invocation_mode or "unknown"),
-            requesting_agent=payload.get("requesting_agent"),
+            requesting_agent=payload.get("requesting_agent") or payload.get("agent"),
             parent_agent=payload.get("parent_agent"),
-            operation=payload.get("operation"),
+            operation=payload.get("operation") or payload.get("tool"),
             paths=paths,
             zone=payload.get("zone"),
             risk_level=payload.get("risk_level"),
             reason=payload.get("reason"),
             question=payload.get("question"),
         )
-
-
-@dataclass(frozen=True)
-class Grant:
-    """A remembered consent decision for a subject within a scope."""
-
-    grant_id: str
-    domain: str  # "tool_permission" | "event" | …
-    subject_key: str  # domain-built normalized key (what is being allowed)
-    decision: str  # Verdict.ALLOW / Verdict.DENY value
-    scope: str  # ConsentScope value
-    scope_ref: str  # session_id / workspace root / "*" (persistent)
-    created_ts: float
-    expires_ts: float | None = None
-
-    def is_active(self, now: float | None = None) -> bool:
-        now = now if now is not None else time.time()
-        return self.expires_ts is None or self.expires_ts > now

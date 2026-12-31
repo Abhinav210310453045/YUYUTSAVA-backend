@@ -30,7 +30,7 @@ from typing import Any, Deque
 
 from yuyutsava.cli import bg_labels as bg
 from yuyutsava.cli.ask_prompt import AskView, permission_keys, prompt_for_ask
-from yuyutsava.consent import is_permission_ask
+from yuyutsava.permissions.answers import is_permission_ask
 from yuyutsava.ports.channels import (
     AskPrompt,
     AsyncTaskAwaitingUserPayload,

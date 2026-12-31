@@ -43,7 +43,6 @@ from yuyutsava.channels.config import ChannelsConfig
 from yuyutsava.channels.plugin import InboundSink
 from yuyutsava.channels.registry import ChannelPluginRegistry
 from yuyutsava.config.search import SearchConfig
-from yuyutsava.consent import ConsentRegistry
 from yuyutsava.context.config import ContextSettings
 from yuyutsava.conversation.starters import StarterService
 from yuyutsava.core.async_host import (
@@ -96,7 +95,7 @@ from yuyutsava.mcp.loader import MCPClientManager
 from yuyutsava.memory.config import MemorySettings
 from yuyutsava.memory.embedder import Embedder
 from yuyutsava.memory.store import MemoryStore
-from yuyutsava.policy.builtin.tool_permissions import PermissionsPolicy, StorePolicyCapEnforcer
+from yuyutsava.policy.builtin.tool_permissions import StorePolicyCapEnforcer, load_daily_caps
 from yuyutsava.ports import CapEnforcer
 from yuyutsava.ports.channels import ChannelEvent, TimelinePayload
 from yuyutsava.ports.models import TaskModelSource
@@ -507,30 +506,20 @@ async def build_storage(opts: DaemonOptions) -> StorageSubsystem:
 
 @dataclass(frozen=True)
 class PolicySubsystem:
-    """User preferences, permission rules and consent grants.
+    """User preferences, the runtime switches and the daily search limits.
 
-    Cohesive because all three read from the
-    same events store and all three answer one question: *what is this agent
-    allowed to do?* Extracted together rather than split, because separating
-    them would produce three builders that each take ``store`` and are never
-    used apart.
+    All three read from the same events store, and none is used without it. What
+    an agent may *touch* is not here: that is :mod:`yuyutsava.permissions`.
     """
 
     prefs_store: PrefsStore
     prefs_injector: PrefsInjector
     runtime_settings: RuntimeSettings
-    policy: PermissionsPolicy
     cap_enforcer: CapEnforcer
-    consent_registry: ConsentRegistry
 
 
 async def build_policy(store: Store) -> PolicySubsystem:
-    """Load preferences, permission rules and consent grants.
-
-    The policy and the consent registry are handed to every TaskRunner gateway
-    the daemon builds — the orchestrator's subagents directly, the chat and
-    tinker stacks through their wiring — so there is one of each per daemon.
-    """
+    """Load preferences, the runtime switches and the daily search limits."""
     # ── user prefs store --------------------------------------------------
     prefs_store = PrefsStore(store)
     prefs_injector = PrefsInjector(prefs_store)
@@ -546,25 +535,17 @@ async def build_policy(store: Store) -> PolicySubsystem:
             _voice_toggles.tts_enabled,
         )
 
-    # ── permissions policy (Tier-1.5: auto_approve, ws_* daily caps) ------
-    policy = PermissionsPolicy.from_file()
-    cap_enforcer = StorePolicyCapEnforcer(policy=policy, store=store)
-    if policy.entries:
-        logger.info("  policy    : %d rule(s) from permissions.json", len(policy.entries))
-
-    # ── consent / allowlist registry (Tier-2: "allow for session/project") -
-    # One per daemon, shared by every gateway (see the docstring). Persisted
-    # PROJECT grants are loaded from state.db; SESSION grants live in memory
-    # for the process.
-    consent_registry = ConsentRegistry(store=store)
+    # ── daily limits for ws_* searches ------------------------------------
+    caps = load_daily_caps()
+    cap_enforcer = StorePolicyCapEnforcer(caps, store)
+    if caps:
+        logger.info("  limits    : %d daily limit(s) from permissions.json", len(caps))
 
     return PolicySubsystem(
         prefs_store=prefs_store,
         prefs_injector=prefs_injector,
         runtime_settings=runtime_settings,
-        policy=policy,
         cap_enforcer=cap_enforcer,
-        consent_registry=consent_registry,
     )
 
 
@@ -1234,8 +1215,6 @@ class SubagentSubsystem:
 def build_subagents(
     *,
     workspace: Path,
-    policy: Any,
-    consent: Any,
     store: Store,
     skill_registry: SkillRegistry,
     search_config: SearchConfig,
@@ -1253,12 +1232,7 @@ def build_subagents(
     capability difference between siblings. They share one ``**common`` dict
     now, so a new shared dependency is added once and cannot reach two of three.
     """
-    task_runner = TaskRunnerAgent(
-        workspace_root=workspace,
-        sandbox_root=WorkspaceLayout.for_workspace(workspace).sandbox,
-        policy=policy,
-        consent=consent,
-    )
+    task_runner = TaskRunnerAgent(workspace)
     common: dict[str, Any] = {
         "skill_registry": skill_registry,
         "can_write_skills": True,
@@ -1289,8 +1263,6 @@ def build_subagents(
         cap_enforcer=cap_enforcer,
         memory_store=memory_store,
         skill_store=skill_store,
-        policy=policy,
-        consent=consent,
         board=board,
         visual_store=visual_store,
     )
@@ -1438,8 +1410,6 @@ async def build_boot_state(opts: DaemonOptions) -> BootState:
 
     subs = build_subagents(
         workspace=workspace,
-        policy=pol.policy,
-        consent=pol.consent_registry,
         store=st.events,
         skill_registry=rtv.skill_registry,
         search_config=search_config,
@@ -1699,8 +1669,6 @@ async def build_web(
             runtime_settings=pol.runtime_settings,
             cap_enforcer=pol.cap_enforcer,
             extra_subagents=boot.subagents.make_peers(),
-            policy=pol.policy,
-            consent=pol.consent_registry,
             board=st.board,
             visual_store=st.visual_store,
             task_mirror=async_subs.mirror,

@@ -33,8 +33,6 @@ def _build(**over):
 
     kw = dict(
         workspace=Path(tempfile.gettempdir()),
-        policy=None,
-        consent=None,
         store=None,
         skill_registry=None,
         search_config=SearchConfig(),

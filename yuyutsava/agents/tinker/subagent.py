@@ -99,8 +99,8 @@ need. Never guess parameter names.
 ## TOOL CALL CONTRACT
 
 Every ``tr_*`` call REQUIRES a non-empty ``reason``. Parse each tool result's
-JSON envelope and branch on ``status``: "success" → continue; "denied" → pick
-an alternative or report the denial; "error" → fix and retry, or report. Never
+JSON envelope and branch on ``status``: "success" → continue; "denied" → the
+user said no, so leave it and report that; "error" → fix and retry, or report. Never
 claim something was written or found unless the call returned success.
 
 ## ASKING THE USER
@@ -178,8 +178,6 @@ def make_tinker_subagent(
     cap_enforcer: object | None = None,
     memory_store: object | None = None,
     skill_store: object | None = None,
-    policy: object | None = None,
-    consent: object | None = None,
     board: object,
     visual_store: object | None = None,
 ) -> TinkerSubAgent:
@@ -195,8 +193,6 @@ def make_tinker_subagent(
     task_runner = TaskRunnerAgent(
         workspace_root=board_workspace_root(),
         sandbox_root=blobs_dir() / "tinker_sandbox",
-        policy=policy,
-        consent=consent,
     )
     return TinkerSubAgent(
         task_runner,

@@ -92,7 +92,7 @@ class RunArgv(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_run_execs_sh_in_the_container_sandbox(self) -> None:
-        res = asyncio.run(self.backend.run("echo hi", self.layout.sandbox, 30))
+        res = asyncio.run(self.backend.run("echo hi", self.layout.sandbox, 30, None))
         argv, kw = self.calls[0]
         self.assertEqual(
             argv,
@@ -104,7 +104,7 @@ class RunArgv(unittest.TestCase):
 
     def test_run_python_maps_the_script(self) -> None:
         script = self.layout.scripts / "job.py"
-        asyncio.run(self.backend.run_python(script, self.layout.sandbox, 10))
+        asyncio.run(self.backend.run_python(script, self.layout.sandbox, 10, None))
         argv, _ = self.calls[0]
         self.assertEqual(
             argv,
@@ -122,7 +122,9 @@ class RunArgv(unittest.TestCase):
     def test_unmapped_script_never_reaches_docker(self) -> None:
         with tempfile.TemporaryDirectory() as other:
             with self.assertRaises(ValueError):
-                asyncio.run(self.backend.run_python(Path(other) / "x.py", self.layout.sandbox, 10))
+                asyncio.run(
+                    self.backend.run_python(Path(other) / "x.py", self.layout.sandbox, 10, None)
+                )
         self.assertEqual(self.calls, [])
 
 
@@ -131,7 +133,7 @@ class HostBackend(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "s.py"
             script.write_text("import sys; print(sys.executable)", encoding="utf-8")
-            res = asyncio.run(HostExecBackend().run_python(script, Path(tmp) / "sb", 30))
+            res = asyncio.run(HostExecBackend().run_python(script, Path(tmp) / "sb", 30, None))
         self.assertEqual(res["exit_code"], 0)
         self.assertEqual(res["stdout"], sys.executable)
 

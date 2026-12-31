@@ -39,8 +39,6 @@ class MasterDeps:
 
     # -- execution ---------------------------------------------------------
     bash_timeout_sec: int = 120
-    #: Attach ``PermissionPolicy``, which asks before dangerous shell commands.
-    permission_check: bool = True
     #: Adds the ws_* web search tools to the discoverable catalog.
     search_config: SearchConfig | None = None
     #: Persists the graph; ``None`` falls back to an in-process ``MemorySaver``.
@@ -101,9 +99,9 @@ class MasterDeps:
     mcp_connectors: str = ""
     extra_tools: list[Any] | None = None
     runtime_settings: Any | None = None
-    #: The TaskRunnerAgent every tr_* tool of this master goes through (zones,
-    #: policy, consent). A stack passes the one its subagents share; absent,
-    #: the builder makes one for the workspace with neither policy nor consent.
+    #: The TaskRunnerAgent every tr_* tool of this master goes through, and with
+    #: it the permission gateway of all its tools. A stack passes the one its
+    #: subagents share; absent, the builder makes one for the workspace.
     task_runner: Any | None = None
     #: The TODO board (``TodoExchange``) behind the todo_* tools; required by a
     #: profile that declares that family.
@@ -143,12 +141,6 @@ class StackWiring:
     cap_enforcer: Any | None = None
     extra_subagents: list[Any] | None = None
     extra_tools: list[Any] | None = None
-    #: The daemon's permissions policy and consent registry. Every gateway a
-    #: stack builds uses these, so a grant made in a chat is the daemon's grant
-    #: (persisted, visible to every surface). Absent: no policy, and the stack
-    #: starts its own in-memory registry.
-    policy: Any | None = None
-    consent: Any | None = None
     #: The daemon's board (``TodoExchange``: its routed store and note index),
     #: so a chat or tinker writes the same board the app shows. Absent: the
     #: stack builds its own (``core.stores.standalone_board``).

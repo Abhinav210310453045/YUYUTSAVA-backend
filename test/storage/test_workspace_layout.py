@@ -173,7 +173,15 @@ class NeverThroughALink(unittest.TestCase):
         path.symlink_to(self.private)
 
     def test_a_linked_folder_is_refused_before_anything_is_written(self) -> None:
-        for name in ("", "tmp", "sandbox", "scripts", "outputs", "skills", "tmp/large_tool_results"):
+        for name in (
+            "",
+            "tmp",
+            "sandbox",
+            "scripts",
+            "outputs",
+            "skills",
+            "tmp/large_tool_results",
+        ):
             with self.subTest(name or "the whole folder"):
                 path = self.layout.state / name if name else self.layout.state
                 self._link(path)

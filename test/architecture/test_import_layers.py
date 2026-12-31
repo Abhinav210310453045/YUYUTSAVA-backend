@@ -73,12 +73,13 @@ LAYERS: dict[str, int] = {
     "config.checks": 2,
     # Starts the containers those probes look for.
     "setup": 2,
+    # The gateway every tool call goes through; knows files and rules, no agent.
+    "permissions": 2,
     # L3 — agent capabilities
     "policy": 3,
     "context": 3,
     "mcp": 3,
     "docker_sandbox": 3,
-    "consent": 3,
     # L4 — agent assembly
     "core": 4,
     "agents": 4,

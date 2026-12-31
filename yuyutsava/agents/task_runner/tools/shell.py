@@ -7,7 +7,6 @@ Split out of the 609-line ``bind_tools`` (`R-RDB-02`); the factory in
 from __future__ import annotations
 
 import logging
-import uuid
 
 from langchain_core.tools import BaseTool, tool
 
@@ -29,10 +28,17 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
         command: str,
         reason: str,
         timeout: int = 120,
+        delete: list[str] | None = None,
+        hosts: list[str] | None = None,
     ) -> str:
-        """Run a shell command in the sandbox (auto-allowed, cwd = the sandbox dir). Returns JSON {status, result: {stdout, stderr, exit_code}, error}.
+        """Run a shell command in the sandbox (no question asked, cwd = the sandbox dir). Returns JSON {status, result: {stdout, stderr, exit_code}, error}.
 
-        No network. CWD = sandbox dir (created on demand); use relative paths.
+        CWD = sandbox dir (created on demand). It can read and change files in the
+        workspace (cd there first), and read nothing else of the user's. It cannot
+        delete or rename there and has no network, unless you say what it needs:
+        delete and hosts. Many programs save a file by renaming a new one over it,
+        so installers, builds, formatters and git need delete. Each asks the user
+        once, so name everything the command needs the first time.
         Script lifecycle: tr_write_file → this → read result.stdout → tr_delete_file.
         Do NOT tr_read_file a script you just wrote; read the execution result.
 
@@ -40,33 +46,30 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
             command: Shell command to run.
             reason: Why you are running this command.
             timeout: Max seconds (default 120).
+            delete: Workspace folders it may delete and rename in, e.g. ["node_modules"].
+            hosts: Websites it may connect to, e.g. ["registry.npmjs.org"].
         """
-        sandbox_path = str(agent.sandbox_root)
         _log.debug("[tr_execute_in_sandbox] cmd=%s", command[:200])
         request = OperationRequest(
-            request_id=str(uuid.uuid4()),
             requesting_agent=agent_name,
-            task_id=str(uuid.uuid4()),
-            task_description=reason,
             operation=OperationType.EXECUTE,
-            paths=[sandbox_path],
-            reason=reason,
-            additional_context={
-                "command": command,
-                "timeout": timeout,
-                "cwd": sandbox_path,
-                # Marks the sandbox-cwd shell path so the dispatcher can hand
-                # it to the exec backend (docker mode) without path heuristics.
-                "sandboxed": True,
-            },
+            tool="tr_execute_in_sandbox",
+            args={"command": command, "delete": delete, "hosts": hosts, "reason": reason},
+            options={"command": command, "timeout": timeout},
         )
         response = await agent.handle(request)
         _log.debug("[tr_execute_in_sandbox] status=%s", response.status)
         return response.model_dump_json()
 
     @tool
-    async def tr_run_python(script_path: str, reason: str, timeout: int = 120) -> str:
-        """Run a Python script in the sandbox with the daemon's own interpreter (auto-allowed).
+    async def tr_run_python(
+        script_path: str,
+        reason: str,
+        timeout: int = 120,
+        delete: list[str] | None = None,
+        hosts: list[str] | None = None,
+    ) -> str:
+        """Run a Python script in the sandbox with the daemon's own interpreter (no question asked).
 
         PORTABLE — runs identically on Windows/macOS/Linux (uses sys.executable,
         no shell, no quoting). Prefer this over writing a bash/.sh script for ANY
@@ -83,21 +86,18 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
             script_path: Path to the .py file to run (absolute, or relative to workspace).
             reason: Why you are running this script.
             timeout: Max seconds (default 120).
+            delete: Workspace folders it may delete and rename in; asks the user.
+            hosts: Websites it may connect to; asks the user.
         """
         real = resolve_path(script_path, workspace_root)
-        sandbox_path = str(agent.sandbox_root)
         _log.debug("[tr_run_python] script=%s", real)
         request = OperationRequest(
-            request_id=str(uuid.uuid4()),
             requesting_agent=agent_name,
-            task_id=str(uuid.uuid4()),
-            task_description=reason,
-            operation=OperationType.EXECUTE,
-            paths=[sandbox_path],
-            reason=reason,
-            additional_context={
-                "python": {"script_path": real, "cwd": sandbox_path, "timeout": timeout},
-            },
+            operation=OperationType.PYTHON,
+            tool="tr_run_python",
+            args={"script_path": script_path, "delete": delete, "hosts": hosts, "reason": reason},
+            path=real,
+            options={"timeout": timeout},
         )
         response = await agent.handle(request)
         _log.debug("[tr_run_python] status=%s", response.status)
@@ -110,14 +110,14 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
         timeout: int = 120,
         elevated: bool = False,
     ) -> str:
-        """Run a native shell command on the host (workspace cwd, full network, asks every time).
+        """Run a native shell command on the host (workspace cwd, all of the user's rights, asks the user).
 
         The command runs in the host's NATIVE shell — PowerShell on Windows,
         bash on macOS/Linux — so write OS-native syntax for the current host
-        (call tr_sysinfo if unsure which OS this is). Use this for OS-native
-        administration (services, installs, diagnostics) and internet-required
-        commands. For portable multi-step logic prefer tr_run_python; for
-        local-only work with no network use tr_execute_in_sandbox.
+        (call tr_sysinfo if unsure which OS this is). Use this only for what the
+        sandbox cannot do: administration (services, system installs), and files
+        outside the workspace. For everything else use tr_execute_in_sandbox or
+        tr_run_python, which don't ask.
 
         Set elevated=True for commands needing admin/root — this triggers the OS
         elevation prompt (UAC on Windows, admin auth on macOS, pkexec/sudo on
@@ -130,23 +130,12 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
             elevated: Run with admin/root via the OS elevation prompt.
         """
         _log.debug("[tr_execute] cmd=%s elevated=%s", command[:200], elevated)
-        # Use "/host" as the sentinel path — it is outside workspace and sandbox,
-        # so classify_zone() returns EXTERNAL, and EXTERNAL + EXECUTE = PROMPT.
-        # This forces a user permission check before every execution.
         request = OperationRequest(
-            request_id=str(uuid.uuid4()),
             requesting_agent=agent_name,
-            task_id=str(uuid.uuid4()),
-            task_description=reason,
             operation=OperationType.EXECUTE,
-            paths=["/host"],
-            reason=reason,
-            additional_context={
-                "command": command,
-                "timeout": timeout,
-                "cwd": str(workspace_root),
-                "elevated": elevated,
-            },
+            tool="tr_execute",
+            args={"command": command, "elevated": elevated, "reason": reason},
+            options={"command": command, "timeout": timeout, "cwd": str(workspace_root)},
         )
         response = await agent.handle(request)
         _log.debug("[tr_execute] status=%s", response.status)

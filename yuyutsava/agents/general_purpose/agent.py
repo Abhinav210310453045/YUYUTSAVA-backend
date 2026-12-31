@@ -51,8 +51,8 @@ Every ``tr_*`` call REQUIRES a non-empty ``reason`` string. After every tool
 call, parse the JSON envelope and branch on ``status``:
 
   - "success" → use ``result``, continue.
-  - "denied"  → blocked; read ``alternatives``. Either pick one or stop and
-                tell the orchestrator what was denied. Do NOT pretend it worked.
+  - "denied"  → the user or a rule said no. Do not get the same thing another
+                way. Tell the orchestrator what was denied, and go on without it.
   - "error"   → read ``error`` + ``hint``. Fix and retry, or stop and report.
 
 Never claim a file was written, a command ran, or a fact was found unless the

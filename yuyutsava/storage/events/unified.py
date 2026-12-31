@@ -6,10 +6,9 @@ persistent connection with eager schema) rather than each owning a
 ``BaseSqliteStore``. :class:`~yuyutsava.storage.dialect.EventsSqliteDialect`
 bridges that; everything else follows the established pattern.
 
-**All seven events domains are migrated**: ``EventStore``, ``ProposalStore``,
-``DecisionStore``, ``ConsentRuleStore``, ``ConsentGrantStore``,
-``ToolCounterStore``, ``PendingAskStore``. The events package has no
-hand-written twin pair.
+**All six events domains are migrated**: ``EventStore``, ``ProposalStore``,
+``DecisionStore``, ``ConsentRuleStore``, ``ToolCounterStore``, ``PendingAskStore``.
+The events package has no hand-written twin pair.
 
 Two non-dialect differences had to be resolved rather than papered over:
 
@@ -19,11 +18,8 @@ read so callers always see the JSON *string* the ``ConsentRule`` dataclass
 declares.
 
 **Write semantics are per-domain, and deliberately not shared.** ``proposals``
-uses ``ON CONFLICT DO NOTHING`` (first write wins — a redelivered event must not
-resurrect a proposal the user already decided on) while ``consent_grants``
-*replaces* (re-granting the same consent with a wider scope must take effect).
-Both twins already agreed on this; it is recorded because the two look alike
-enough that a helper unifying them would be exactly the wrong DRY.
+uses ``ON CONFLICT DO NOTHING``: first write wins, because a redelivered event must
+not resurrect a proposal the user already decided on.
 
 **Counter increments.** Postgres used one ``INSERT ... ON CONFLICT DO UPDATE
 ... RETURNING count``; SQLite did the upsert then a separate ``SELECT``. The
@@ -44,7 +40,6 @@ from ulid import ULID
 
 from yuyutsava.storage.dialect import Dialect
 from yuyutsava.storage.events.abc import (
-    ConsentGrantStore,
     ConsentRuleStore,
     DecisionStore,
     EventStore,
@@ -57,7 +52,7 @@ from yuyutsava.storage.events.ask_wire import (
     ask_record_to_params,
     ask_row_to_record,
 )
-from yuyutsava.storage.models import ConsentRule, Decision, EventRecord, Grant, Proposal
+from yuyutsava.storage.models import ConsentRule, Decision, EventRecord, Proposal
 
 logger = logging.getLogger("yuyutsava.storage.events.unified")
 
@@ -179,8 +174,7 @@ class UnifiedProposalStore(ProposalStore):
 
         async def _do(conn):
             # DO NOTHING, not DO UPDATE: a redelivered event must not resurrect
-            # a proposal the user already approved or skipped. (consent_grants
-            # below deliberately does the opposite — see the module docstring.)
+            # a proposal the user already approved or skipped.
             await conn.execute(
                 f"INSERT INTO proposals(proposal_id, event_id, topic, summary, proposed, "
                 f"subagent, urgency, created_ts, expires_ts, status, session_id, agent_path) "
@@ -339,72 +333,6 @@ class UnifiedDecisionStore(DecisionStore):
             }
             for r in rows
             if fnmatch.fnmatchcase(r["topic"], topic_glob)
-        ]
-
-
-class UnifiedConsentGrantStore(ConsentGrantStore):
-    """``consent_grants`` — the durable allowlist, loaded once at boot."""
-
-    def __init__(self, dialect: Dialect) -> None:
-        self._d = dialect
-
-    async def put(self, grant: Grant) -> None:
-        d = self._d
-
-        async def _do(conn):
-            # REPLACE, unlike proposals: re-granting the same consent with a
-            # wider scope must take effect rather than be silently dropped.
-            await conn.execute(
-                f"INSERT INTO consent_grants(grant_id, domain, subject_key, decision, "
-                f"scope, scope_ref, created_ts, expires_ts) "
-                f"VALUES({d.ph(6)}, {d.ts_param()}, {d.ts_param()}) "
-                f"ON CONFLICT (grant_id) DO UPDATE SET "
-                f"domain = EXCLUDED.domain, subject_key = EXCLUDED.subject_key, "
-                f"decision = EXCLUDED.decision, scope = EXCLUDED.scope, "
-                f"scope_ref = EXCLUDED.scope_ref, created_ts = EXCLUDED.created_ts, "
-                f"expires_ts = EXCLUDED.expires_ts",
-                (
-                    grant.grant_id,
-                    grant.domain,
-                    grant.subject_key,
-                    grant.decision,
-                    grant.scope,
-                    grant.scope_ref,
-                    grant.created_ts,
-                    grant.expires_ts,
-                ),
-            )
-
-        await d.write(_do)
-
-    async def delete(self, grant_id: str) -> None:
-        d = self._d
-
-        async def _do(conn):
-            await conn.execute(f"DELETE FROM consent_grants WHERE grant_id = {d.ph()}", (grant_id,))
-
-        await d.write(_do)
-
-    async def load(self) -> list[Grant]:
-        d = self._d
-        async with d.reading() as conn:
-            cur = await conn.execute(
-                f"SELECT grant_id, domain, subject_key, decision, scope, scope_ref, "
-                f"{d.epoch('created_ts')}, {d.epoch('expires_ts')} FROM consent_grants"
-            )
-            rows = await cur.fetchall()
-        return [
-            Grant(
-                grant_id=r["grant_id"],
-                domain=r["domain"],
-                subject_key=r["subject_key"],
-                decision=r["decision"],
-                scope=r["scope"],
-                scope_ref=r["scope_ref"],
-                created_ts=r["created_ts"],
-                expires_ts=r["expires_ts"],
-            )
-            for r in rows
         ]
 
 
@@ -606,7 +534,6 @@ class UnifiedPendingAskStore(PendingAskStore):
 
 
 __all__ = [
-    "UnifiedConsentGrantStore",
     "UnifiedConsentRuleStore",
     "UnifiedDecisionStore",
     "UnifiedEventStore",

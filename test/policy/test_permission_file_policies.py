@@ -1,51 +1,41 @@
-"""The policy names ``permissions.json`` accepts, and what happens to the rest.
+"""What ``permissions.json`` still does: daily limits. What it no longer does: allow.
 
-A name the code does not implement is warned about and read as ``propose``.
-``queue_for_user`` and ``refuse_when_no_ui`` used to be accepted silently while
-doing exactly that, which told the user they had configured something real.
+Run:  .venv/bin/python -m pytest test/policy/test_permission_file_policies.py
 """
 
 from __future__ import annotations
 
 import json
-import logging
 import tempfile
 import unittest
 from pathlib import Path
 
-from yuyutsava.policy.builtin.tool_permissions import PermissionsPolicy
+from yuyutsava.policy.builtin.tool_permissions import load_daily_caps
 
 
-def _load(policy: str) -> tuple[PermissionsPolicy, list[str]]:
-    with tempfile.TemporaryDirectory() as td:
-        path = Path(td) / "permissions.json"
-        path.write_text(json.dumps({"tool_categories": {"tr_*": {"policy": policy}}}))
-        with unittest.TestCase().assertLogs(
-            "yuyutsava.policy.builtin.tool_permissions", level="DEBUG"
-        ) as logs:
-            # One debug line so assertLogs never fails on a silent load.
-            logging.getLogger("yuyutsava.policy.builtin.tool_permissions").debug("load")
-            loaded = PermissionsPolicy.from_file(path)
-    return loaded, [r.getMessage() for r in logs.records if r.levelname == "WARNING"]
+class DailyCaps(unittest.TestCase):
+    def _load(self, listed: object) -> dict[str, int]:
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "permissions.json"
+            path.write_text(json.dumps({"tool_categories": listed}))
+            return load_daily_caps(path)
 
+    def test_limits_are_read_in_order(self) -> None:
+        caps = self._load({"ws_exa_*": {"daily_cap": 2}, "ws_*": {"daily_cap": "5"}})
+        self.assertEqual(list(caps.items()), [("ws_exa_*", 2), ("ws_*", 5)])
 
-class ImplementedPolicies(unittest.TestCase):
-    def test_load_quietly_and_keep_their_name(self) -> None:
-        for name in ("auto_approve", "propose", "AUTO_APPROVE"):
-            with self.subTest(name=name):
-                loaded, warnings = _load(name)
-                self.assertEqual(warnings, [])
-                self.assertEqual(loaded.entries[0].policy, name.lower())
+    def test_auto_approve_allows_nothing_and_says_so(self) -> None:
+        with self.assertLogs("yuyutsava.policy.builtin.tool_permissions", "WARNING") as logs:
+            self.assertEqual(self._load({"tr_*": {"policy": "auto_approve"}}), {})
+        self.assertIn("no longer used", logs.output[0])
 
+    def test_a_bad_entry_is_skipped(self) -> None:
+        with self.assertLogs("yuyutsava.policy.builtin.tool_permissions", "WARNING"):
+            caps = self._load({"a": 1, "b": {"daily_cap": "x"}, "c": {"daily_cap": 3}})
+        self.assertEqual(caps, {"c": 3})
 
-class UnimplementedNames(unittest.TestCase):
-    def test_are_warned_about_and_read_as_propose(self) -> None:
-        for name in ("queue_for_user", "refuse_when_no_ui", "made_up"):
-            with self.subTest(name=name):
-                loaded, warnings = _load(name)
-                self.assertEqual(loaded.entries[0].policy, "propose")
-                self.assertEqual(len(warnings), 1)
-                self.assertIn(f"unknown policy {name!r}", warnings[0])
+    def test_no_file_is_no_limit(self) -> None:
+        self.assertEqual(load_daily_caps(Path("/nonexistent/permissions.json")), {})
 
 
 if __name__ == "__main__":

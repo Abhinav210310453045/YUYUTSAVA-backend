@@ -65,7 +65,6 @@ from yuyutsava.cli.tooling import cleanup_local_sandbox
 from yuyutsava.cli.usage import format_usage, session_usage
 from yuyutsava.config.env import env_flag
 from yuyutsava.config.logs import silence_plumbing_loggers
-from yuyutsava.consent import decision_token as _decision_token
 from yuyutsava.conversation import ConversationService
 from yuyutsava.core.agent_stack import build_agent_stack
 from yuyutsava.core.app_context import open_events_store
@@ -76,6 +75,9 @@ from yuyutsava.llm.failures import describe_model_failure
 from yuyutsava.llm.health import model_health
 from yuyutsava.llm.quirks.attached_files import FilePointer
 from yuyutsava.llm.quirks.retrying import add_wait_listener
+from yuyutsava.permissions.answers import decision_token as _decision_token
+from yuyutsava.permissions.answers import permission_keys
+from yuyutsava.policy.interrupt_format import body_for_interrupt, options_for_interrupt
 from yuyutsava.prefs.runtime import UNDISABLEABLE, RuntimeSettings
 from yuyutsava.skills.injector import add_recall_listener
 from yuyutsava.storage.paths import models_config_path, secrets_path, state_dir
@@ -115,7 +117,7 @@ def quieten_chat_loggers(*, debug_plumbing: bool, verbose: bool) -> None:
             "yuyutsava.task_runner",
             "yuyutsava.agents.task_runner.tools",
             "yuyutsava.discovery.tool_registry",
-            "yuyutsava.policy.builtin.command_safety",
+            "yuyutsava.permissions.gateway",
             # Startup chatter folded into the banner status line instead:
             # "pg pool: open", "pg migrations: at vN", "Langfuse not active".
             # REPL-scoped on purpose — the daemon keeps these lines.
@@ -485,16 +487,16 @@ def make_ask_handler(renderer: "ChatRenderer", console: Any = None):
                     return "reject"
                 return answer.strip() or "no response"
 
+            # Only what this question offers: a key that would save nothing
+            # must not be taught.
+            keys = permission_keys(options_for_interrupt(payload))
             if console is not None:
                 panels.print_ask_panel(console, payload)
             else:
                 print(f"{YELLOW}▣ {panels.headline(payload)}{RESET}", file=sys.stderr)
-                reports.print_permission_payload(payload)
-                # Offer the allowlist scopes for every task-runner operation type
-                # (matches the daemon's options_for_interrupt). [s]ession /
-                # [p]roject remember the op for the whole workspace so it isn't
-                # re-asked per file/subfolder.
-                print(f"  {DIM}{panels.options_hint(itype)}{RESET}", file=sys.stderr)
+                for line in body_for_interrupt(payload).splitlines():
+                    print(f"  {line}", file=sys.stderr)
+                print(f"  {DIM}{keys}{RESET}", file=sys.stderr)
 
             # Re-prompt on a blank / unrecognized line instead of silently
             # rejecting: with several parallel asks under prompt_toolkit, a stray
@@ -511,14 +513,7 @@ def make_ask_handler(renderer: "ChatRenderer", console: Any = None):
                 token = _decision_token(raw)
                 if token is not None:
                     return token
-                # The same hint the card printed, not a second spelling of
-                # it: the hardcoded one offered [s]ession and [p]roject for
-                # every interrupt type, including the ones that cannot store
-                # a grant, so it taught keys that do nothing.
-                print(
-                    f"  {DIM}please answer: {panels.options_hint(itype)}{RESET}",
-                    file=sys.stderr,
-                )
+                print(f"  {DIM}please answer: {keys}{RESET}", file=sys.stderr)
             return "reject"
 
     return _ask_handler

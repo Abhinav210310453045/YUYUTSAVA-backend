@@ -71,6 +71,10 @@ class ToolCall:
     #: assume approval. See :class:`~yuyutsava.ports.ask.AskUser`.
     ask: AskUser | None = None
 
+    #: What the bound tool says about itself (``BaseTool.metadata``). For an MCP
+    #: tool, the server's claims about it.
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+
 
 @dataclass(frozen=True)
 class Denied:

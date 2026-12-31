@@ -1,20 +1,18 @@
 """
-Core operation models and enums for the TaskRunnerAgent permission gateway.
+Core operation models for the TaskRunnerAgent.
 
-These are the primary schemas shared across the entire system:
-  - OperationType    — what kind of filesystem operation is requested
-  - FilesystemZone   — which security zone a path falls into
-  - PermissionAction — what the rule engine decides to do
-  - OperationRequest — structured request from any agent to the gateway
+  - OperationType     — what kind of operation is requested
+  - OperationRequest  — structured request from a tr_* tool
   - OperationResponse — structured response returned in all cases (success/denied/error)
 """
 
 from __future__ import annotations
 
+import uuid
 from enum import Enum
-from typing import Literal, Union
+from typing import Any, Literal, Union
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from yuyutsava.models.results import DeleteResult, ListResult, ReadResult, ShellResult, WriteResult
 
@@ -22,25 +20,13 @@ from yuyutsava.models.results import DeleteResult, ListResult, ReadResult, Shell
 class OperationType(str, Enum):
     READ = "read"
     WRITE = "write"
-    CREATE = "create"
     DELETE = "delete"
-    EXECUTE = "execute"
-    CHMOD = "chmod"
     LIST = "list"  # directory listing (tr_ls)
     GLOB = "glob"  # pattern match (tr_glob)
-
-
-class FilesystemZone(str, Enum):
-    SANDBOX = "sandbox"
-    WORKSPACE = "workspace"
-    EXTERNAL = "external"
-    SYSTEM_CRITICAL = "system_critical"
-
-
-class PermissionAction(str, Enum):
-    ALLOW = "allow"
-    DENY = "deny"
-    PROMPT = "prompt"
+    SEARCH = "search"  # text search (tr_grep)
+    FETCH = "fetch"  # download (tr_fetch_url)
+    PYTHON = "python"  # a script in the sandbox (tr_run_python)
+    EXECUTE = "execute"  # a shell command
 
 
 # Union of all concrete result types — replaces bare `Any` on OperationResponse.result
@@ -48,18 +34,20 @@ OperationResult = Union[ShellResult, WriteResult, DeleteResult, ReadResult, List
 
 
 class OperationRequest(BaseModel):
-    """Request from any agent to perform a filesystem operation."""
+    """One tr_* call: the tool and arguments as the model gave them, and what to run.
 
-    request_id: str
-    requesting_agent: str = "deepagent-master"
-    parent_agent: str | None = None
-    task_id: str
-    task_description: str
+    ``tool`` and ``args`` are what the permission gateway decides about.
+    """
+
+    request_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    requesting_agent: str = "agent"
     operation: OperationType
-    paths: list[str]
-    reason: str
-    # Carries operation-specific extras: content (write), command/timeout/cwd (execute)
-    additional_context: dict[str, object] | None = None
+    tool: str
+    args: dict[str, Any] = Field(default_factory=dict)
+    #: The absolute path it is about: a file, a folder, a script, a destination.
+    path: str = ""
+    #: What the executor needs besides: content, command, timeout, …
+    options: dict[str, Any] = Field(default_factory=dict)
 
 
 class OperationResponse(BaseModel):
@@ -74,11 +62,7 @@ class OperationResponse(BaseModel):
 
     # Populated on denied / error
     error: str | None = None
-    error_code: str | None = None  # TR001=path-traversal  TR002=system-critical
-    # TR003=user-denied      TR004=rule-denied
+    error_code: str | None = None  # TR003=user-denied  TR004=not-allowed
     # TR005=execution-error
-    alternatives: list[str] | None = None
 
-    # Context for the calling agent and audit log
-    zone: str | None = None
     operation: str | None = None

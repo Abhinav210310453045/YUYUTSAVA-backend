@@ -28,6 +28,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Protocol
 
 from yuyutsava.agents.task_runner import executor as _exec
+from yuyutsava.permissions import Permit
 from yuyutsava.platform.process import run_capture
 from yuyutsava.storage.paths import (
     CONTAINER_STATE_MOUNT,
@@ -39,18 +40,24 @@ from yuyutsava.storage.paths import (
 class ExecBackend(Protocol):
     """The two sandbox-cwd primitives ``TaskRunnerAgent`` dispatches to."""
 
-    async def run(self, command: str, cwd: Path, timeout: int) -> dict: ...
+    #: Whether what runs here is really kept from the rest of the computer. The
+    #: gateway asks about every command when it is not.
+    sandboxed: bool
 
-    async def run_python(self, script: Path, cwd: Path, timeout: int) -> dict: ...
+    async def run(self, command: str, cwd: Path, timeout: int, permit: Permit) -> dict: ...
+
+    async def run_python(self, script: Path, cwd: Path, timeout: int, permit: Permit) -> dict: ...
 
 
 class HostExecBackend:
-    """Run on the host — the default; byte-identical to the executor calls."""
+    """Run on the host, with all of the user's rights."""
 
-    async def run(self, command: str, cwd: Path, timeout: int) -> dict:
+    sandboxed = False
+
+    async def run(self, command: str, cwd: Path, timeout: int, permit: Permit) -> dict:
         return await _exec.execute_run(command, cwd, timeout)
 
-    async def run_python(self, script: Path, cwd: Path, timeout: int) -> dict:
+    async def run_python(self, script: Path, cwd: Path, timeout: int, permit: Permit) -> dict:
         return await _exec.execute_python(script, cwd, timeout)
 
 
@@ -62,6 +69,8 @@ class DockerExecBackend:
     inside — the state dir at ``state_mount`` and the workspace at
     ``workspace_mount`` — and therefore how to translate them.
     """
+
+    sandboxed = True
 
     def __init__(
         self,
@@ -99,14 +108,14 @@ class DockerExecBackend:
             "only files there are reachable inside the container"
         )
 
-    async def run(self, command: str, cwd: Path, timeout: int) -> dict:
+    async def run(self, command: str, cwd: Path, timeout: int, permit: Permit) -> dict:
         # Host-side mkdir, exactly like execute_run: the dir is created by the
         # host user (a container-side mkdir would leave it root-owned on Linux).
         cwd.mkdir(parents=True, exist_ok=True)
         argv = [*self._backend.exec_argv(cwd=self.map_path(cwd)), "sh", "-c", command]
         return await _capture(argv, cwd, timeout)
 
-    async def run_python(self, script: Path, cwd: Path, timeout: int) -> dict:
+    async def run_python(self, script: Path, cwd: Path, timeout: int, permit: Permit) -> dict:
         cwd.mkdir(parents=True, exist_ok=True)
         argv = [
             *self._backend.exec_argv(cwd=self.map_path(cwd)),

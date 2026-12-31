@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 
 from yuyutsava.ansi import CYAN, DIM, RESET
 from yuyutsava.cli.line_reader import read_line
-from yuyutsava.consent import decision_token, is_permission_ask
+from yuyutsava.permissions.answers import decision_token, is_permission_ask, permission_keys
 
 #: Suffix an agent path carries when the asker is a background task.
 BACKGROUND_SUFFIX = "#bg"
@@ -46,17 +46,6 @@ class AskView:
         return self.agent_path.endswith(BACKGROUND_SUFFIX)
 
 
-def permission_keys(options: list[str]) -> str:
-    """The answer keys a permission ask offers, e.g. ``[y]es / [n]o``.
-
-    Scope keys appear only when the daemon offered them — a low- or
-    medium-risk operation. Offering ``[p]roject`` for an ask that cannot store
-    a project grant would teach a key that silently does nothing.
-    """
-    scope = " / [s]ession / [p]roject" if ("session" in options or "project" in options) else ""
-    return f"[y]es / [n]o{scope}"
-
-
 def render_ask(view: AskView) -> None:
     """Print the question and what may be answered."""
     tag = " [background]" if view.is_background else ""
@@ -65,7 +54,8 @@ def render_ask(view: AskView) -> None:
     if view.agent_path:
         print(f"  {DIM}from: {view.agent_path}{RESET}", file=sys.stderr)
     if view.body:
-        print(f"  {view.body}", file=sys.stderr)
+        for line in view.body.splitlines():
+            print(f"  {line}", file=sys.stderr)
     if view.is_permission:
         print(f"  {DIM}{permission_keys(view.options)}{RESET}", file=sys.stderr)
     elif view.options:

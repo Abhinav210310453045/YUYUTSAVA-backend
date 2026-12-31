@@ -130,6 +130,7 @@ class LangChainPolicyAdapter(AgentMiddleware):  # type: ignore[misc]
             state=getattr(request, "state", None) or {},
             resolved_tool=resolved if isinstance(resolved, str) else None,
             ask=self._ask,
+            metadata=getattr(tool, "metadata", None) or {},
         )
 
     def _failure(self, call: ToolCall, exc: Exception) -> ToolMessage:

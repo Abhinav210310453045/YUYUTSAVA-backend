@@ -197,11 +197,12 @@ class AgentProfileConformance(unittest.TestCase):
               itself, tinker gained remote-async + the subagent gate, and the
               orchestrator now strips the filesystem prompt block. Those four
               capabilities are now UNIFORM, so they are no longer divergences.
+           7  -1 at 1.0.0: every master has the permission gateway (ADR-007)
         """
         found = divergences()
         self.assertEqual(
             len(found),
-            8,
+            7,
             "The number of capabilities differing across the three masters changed "
             f"from 12 to {len(found)}.\nDivergent now: {sorted(found)}\n"
             "If deliberate, update this baseline. If not, a master just silently "

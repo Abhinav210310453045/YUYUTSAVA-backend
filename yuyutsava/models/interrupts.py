@@ -1,12 +1,11 @@
 """
 Typed interrupt payload models passed to LangGraph's interrupt().
 
-Every call to interrupt() in this system uses one of these three models;
+Every call to interrupt() in this system uses one of these two models;
 surfaces dispatch on the `type` discriminator field.
 
-  UserQuestionInterrupt         — agent asks the user one or more questions (tr_ask_user)
-  TaskRunnerPermissionInterrupt — gateway asks user to approve a filesystem operation
-  PermissionRequestInterrupt    — PermissionPolicy asks user to approve a raw execute call
+  UserQuestionInterrupt — agent asks the user one or more questions (tr_ask_user)
+  PermissionInterrupt   — the permission gateway asks whether a tool call may go ahead
 """
 
 from __future__ import annotations
@@ -62,32 +61,44 @@ class UserQuestionInterrupt(BaseModel):
         return self.model_dump()
 
 
-class TaskRunnerPermissionInterrupt(BaseModel):
-    """Payload produced by the TaskRunnerAgent gateway when a PROMPT rule fires."""
+class PermissionLine(BaseModel):
+    """One fact of a permission question: ``Command`` and the command."""
 
-    type: Literal["task_runner_permission"] = "task_runner_permission"
-    operation: str  # OperationType.value, e.g. "delete"
-    paths: list[str]
-    zone: str  # FilesystemZone.value, e.g. "workspace"
-    reason: str
-    requesting_agent: str
-    parent_agent: str | None = None
-    task_id: str
-    task_description: str
-    risk_level: str  # "LOW" | "MEDIUM" | "HIGH" | "CRITICAL"
-    session_id: str | None = None
-    agent_path: str | None = None
-
-    def to_interrupt_dict(self) -> dict:
-        return self.model_dump()
+    label: str
+    text: str
+    #: Keep its lines and spaces: a command, a file's text.
+    block: bool = False
 
 
-class PermissionRequestInterrupt(BaseModel):
-    """Payload produced by PermissionPolicy when a raw execute call triggers a check."""
+class PermissionChoice(BaseModel):
+    """One answer. ``covers`` says exactly what a remembered one allows."""
 
-    type: Literal["permission_request"] = "permission_request"
-    command: str
-    reason: str
+    answer: str
+    label: str
+    covers: str = ""
+
+
+class PermissionInterrupt(BaseModel):
+    """The gateway asks whether a tool call may go ahead (``permissions.question``).
+
+    The reply is one of the ``answer`` words, or JSON ``{"answer", "tools",
+    "note"}`` from a surface that let the user pick several tools of a server.
+    """
+
+    type: Literal["permission"] = "permission"
+    title: str
+    #: The agent that asks, as the user knows it.
+    agent: str = ""
+    lines: list[PermissionLine]
+    #: The agent's own words. They can say anything, so a surface labels them so.
+    reason: str = ""
+    choices: list[PermissionChoice]
+    tool: str = ""
+    #: Outside the sandbox, as administrator, or private: worth a second look.
+    serious: bool = False
+    #: An MCP server's other tools, when they can be allowed along with this one:
+    #: ``{"name", "read_only", "deletes"}``, the last two in the server's words.
+    server_tools: list[dict[str, Any]] = Field(default_factory=list)
     session_id: str | None = None
     agent_path: str | None = None
 

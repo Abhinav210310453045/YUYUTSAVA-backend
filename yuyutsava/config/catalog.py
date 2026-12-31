@@ -239,6 +239,14 @@ _GROUPS: list[ConfigGroup] = [
         "Execution & Docker",
         [
             ConfigVar(
+                "YUYUTSAVA_PERMISSIONS_LEVEL",
+                "What agents may do without asking",
+                "select",
+                default="standard",
+                options=["standard", "careful", "read_only"],
+                help="A project or a chat can have its own: `yuyutsava permissions level`.",
+            ),
+            ConfigVar(
                 "YUYUTSAVA_EXECUTION",
                 "Execution mode",
                 "select",
@@ -868,6 +876,7 @@ _EVERYDAY = frozenset(
         "TTS_PROVIDER",
         "WAKE_WORDS",
         "YUYUTSAVA_ASYNC_SUBAGENTS",
+        "YUYUTSAVA_PERMISSIONS_LEVEL",
         "YUYUTSAVA_BASH_TIMEOUT",
         "YUYUTSAVA_DAEMON_PORT",
         "YUYUTSAVA_EMBEDDINGS",
@@ -894,6 +903,11 @@ _OPTION_WORDS: dict[str, dict[str, str]] = {
         "groq": "Groq, online",
     },
     "TTS_PROVIDER": {"piper": "On this computer", "elevenlabs": "ElevenLabs, online"},
+    "YUYUTSAVA_PERMISSIONS_LEVEL": {
+        "standard": "Work in the project, ask before anything else",
+        "careful": "Ask before every change and command too",
+        "read_only": "Only read: change nothing, run nothing",
+    },
     "YUYUTSAVA_EXECUTION": {"local": "On this computer", "docker": "In a Docker sandbox"},
     "YUYUTSAVA_DOCKER_NETWORK": {
         "bridge": "Allow network access",

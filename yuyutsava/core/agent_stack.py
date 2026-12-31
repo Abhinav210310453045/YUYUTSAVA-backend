@@ -26,7 +26,6 @@ from yuyutsava.agents.task_runner.agent import TaskRunnerAgent
 from yuyutsava.agents.tinker.subagent import make_tinker_subagent
 from yuyutsava.config.execution import ExecutionSettings
 from yuyutsava.config.search import SearchConfig
-from yuyutsava.consent import ConsentRegistry
 from yuyutsava.core.async_host import (
     Background,
     BackgroundStores,
@@ -42,7 +41,7 @@ from yuyutsava.llm.providers.registry import provider_for
 from yuyutsava.llm.selection import TaskModels
 from yuyutsava.llm.target import ModelTarget
 from yuyutsava.mcp.loader import start_manager_for_workspace
-from yuyutsava.policy.builtin.tool_permissions import PermissionsPolicy, PolicyEntry
+from yuyutsava.permissions import Gateway
 from yuyutsava.skills.registry import SkillRegistry
 from yuyutsava.storage.paths import WorkspaceLayout
 
@@ -92,16 +91,6 @@ def refresh_when_tools_change(manager: Any, rebuild: Callable[[], Any]) -> Calla
     return refresh
 
 
-def stack_consent(wiring: StackWiring) -> Any:
-    """The consent registry every gateway in this stack asks.
-
-    Under the daemon it is the daemon's, so a grant made in a chat is persisted
-    and seen by every surface. Standalone, a session-scoped registry of its own
-    (no events store to persist PROJECT grants into).
-    """
-    return wiring.consent if wiring.consent is not None else ConsentRegistry()
-
-
 def _general_purpose_agent(
     task_runner: TaskRunnerAgent,
     skill_registry: SkillRegistry,
@@ -124,18 +113,6 @@ def _general_purpose_agent(
         skill_store=skill_store,
         visual_store=visual_store,
     )
-
-
-def gateway_policy(wiring: StackWiring, *, permission_check: bool) -> Any:
-    """The policy every gateway in this stack asks before it asks the user.
-
-    The daemon's when it hands one over. Standalone there is none, unless the user
-    switched the questions off: then everything that would ask is approved. What
-    never asks stays refused (system paths), and an admin command still asks.
-    """
-    if wiring.policy is not None or permission_check:
-        return wiring.policy
-    return PermissionsPolicy([PolicyEntry("*", "auto_approve")])
 
 
 async def build_agent_stack(
@@ -228,15 +205,13 @@ async def build_agent_stack(
     # Idempotent, so the daemon's ConversationManager building this same stack
     # lazily is harmless.
     await asyncio.to_thread(layout.ensure)
-    consent = stack_consent(wiring)
-    policy = gateway_policy(wiring, permission_check=permission_check)
-    # One gateway for the master and its general-purpose subagent: they share
-    # its zones, policy, consent and — in docker mode — its container.
+    # One gateway for the master and its general-purpose subagent: what the user
+    # said no to for one is refused to the other, and in docker mode they share
+    # the container.
     task_runner = TaskRunnerAgent(
-        workspace_root=workspace,
-        sandbox_root=layout.sandbox,
-        policy=policy,
-        consent=consent,
+        workspace,
+        layout.sandbox,
+        gateway=Gateway(workspace, layout=layout, say_yes=not permission_check),
     )
     general_purpose = _general_purpose_agent(
         task_runner, skill_registry, search_config, memory_store, skill_store, visual_store
@@ -261,8 +236,6 @@ async def build_agent_stack(
             memory_store=memory_store,
             skill_store=skill_store,
             mcp_manager=mcp_manager,
-            policy=policy,
-            consent=consent,
             board=board,
             visual_store=visual_store,
         )
@@ -295,7 +268,6 @@ async def build_agent_stack(
             settings,
             deps=MasterDeps(
                 bash_timeout_sec=bash_timeout_sec,
-                permission_check=permission_check,
                 search_config=search_config,
                 checkpointer=checkpointer,
                 subagents=[general_purpose, *(wiring.extra_subagents or [])],

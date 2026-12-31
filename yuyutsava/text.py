@@ -14,9 +14,7 @@ from typing import Any, Iterable
 # What a terminal obeys rather than prints (control codes, in both their 7-bit and
 # 8-bit form) and what no screen shows at all (zero-width and text-direction
 # marks). Tab and newline are not here.
-_HIDDEN = re.compile(
-    "[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]"
-)
+_HIDDEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]")
 
 
 def without_controls(text: str) -> str:
@@ -31,6 +29,7 @@ def visible(text: str) -> str:
     a command that is not the one that runs.
     """
     return _HIDDEN.sub(lambda m: m.group().encode("unicode_escape").decode("ascii"), text)
+
 
 # Scalar ``response_metadata`` keys that providers send once per *logical*
 # response but that some OpenAI-compatible backends (e.g. OpenRouter) echo in

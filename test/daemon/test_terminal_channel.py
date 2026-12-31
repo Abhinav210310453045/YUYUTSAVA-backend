@@ -66,7 +66,9 @@ class Asks(unittest.TestCase):
             interrupt_value=None,
         )
         self.assertEqual(asyncio.run(ch.post_ask(ask)), "approve_session")
-        self.assertIn("[y]es / [n]o / [s]ession / [p]roject", out.getvalue())
+        self.assertIn(
+            "[y] allow once   [s] allow in this chat   [p] always in this project", out.getvalue()
+        )
         self.assertEqual(prompts, ["  Allow? [y/N]: "])
 
     def test_a_question_passes_the_answer_through(self) -> None:

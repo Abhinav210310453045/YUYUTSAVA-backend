@@ -61,53 +61,6 @@ def print_kv(label: str, value: str) -> None:
     print(f"  {CHROME}{label:<10}{RESET} {value}", file=sys.stderr)
 
 
-def print_permission_payload(payload: dict[str, Any]) -> None:
-    """Render the typed interrupt body so the user knows what's being asked.
-
-    Mirrors the field layout used by ``prompt_permission`` (non-chat CLI)
-    and the Electron card builder in ``daemon/orchestrator_loop`` so the
-    three surfaces stay consistent.
-    """
-    itype = payload.get("type", "")
-
-    if itype == "task_runner_permission":
-        op = str(payload.get("operation") or "?").upper()
-        paths = payload.get("paths") or []
-        path_str = ", ".join(paths) if isinstance(paths, list) else str(paths)
-        zone = str(payload.get("zone") or "?").upper()
-        reason = payload.get("reason") or ""
-        risk = payload.get("risk_level") or ""
-        agent = payload.get("requesting_agent") or ""
-        parent = payload.get("parent_agent") or ""
-
-        print_kv("Operation", op)
-        if path_str:
-            print_kv("Path(s)", path_str)
-        print_kv("Zone", zone)
-        if agent:
-            line = agent + (f"  (parent: {parent})" if parent else "")
-            print_kv("Agent", line)
-        if reason:
-            print_kv("Reason", reason)
-        if risk:
-            print_kv("Risk", str(risk).upper())
-        return
-
-    if itype == "permission_request":
-        command = payload.get("command") or ""
-        reason = payload.get("reason") or ""
-        if command:
-            print_kv("Command", command)
-        if reason:
-            print_kv("Reason", reason)
-        return
-
-    # Unknown / loose payload — best-effort body so something is visible.
-    body = payload.get("body") or payload.get("command") or payload.get("reason") or ""
-    if body:
-        print(f"  {body}", file=sys.stderr)
-
-
 async def print_usage_summary(store: Any, thread_id: str, since: float) -> None:
     """``/usage``: session totals, broken down by model."""
     rows = await session_usage(store, thread_id, since)
@@ -218,7 +171,6 @@ __all__ = [
     "print_context",
     "print_help",
     "print_kv",
-    "print_permission_payload",
     "print_skills",
     "print_usage_summary",
 ]

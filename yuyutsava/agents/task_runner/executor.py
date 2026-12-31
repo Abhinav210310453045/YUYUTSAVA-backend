@@ -8,16 +8,21 @@ No permission logic lives here — only I/O.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import os
 import re
+import secrets
 import shutil
+import socket
 import stat
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
 
 from yuyutsava.agents.task_runner.file_tree import IGNORED_DIRS, matching
+from yuyutsava.permissions.zones import SearchFilter
 from yuyutsava.platform import host_profile
 from yuyutsava.platform.elevation import get_elevation_provider
 from yuyutsava.platform.process import run_capture
@@ -91,14 +96,16 @@ async def execute_glob(
     root: Path,
     pattern: str,
     max_entries: int = 500,
+    *,
+    look: SearchFilter | None = None,
 ) -> dict:
     """Glob *pattern* under *root* (real filesystem).
 
     Patterns follow :func:`~yuyutsava.agents.task_runner.file_tree.matching`.
     Returns the same shape as ``execute_list``: files first, newest first, so the
-    cap cuts the oldest.
+    cap cuts the oldest. *look* leaves out what the user was not asked about.
     """
-    return await asyncio.to_thread(_sync_glob, root, pattern, max_entries)
+    return await asyncio.to_thread(_sync_glob, root, pattern, max_entries, look)
 
 
 async def execute_run(
@@ -150,6 +157,7 @@ async def execute_grep(
     context_lines: int = 3,
     case_insensitive: bool = False,
     max_matches: int = 100,
+    look: SearchFilter | None = None,
 ) -> dict:
     """Pure-Python recursive regex search — replaces shelling out to ``grep -rn``.
 
@@ -157,11 +165,47 @@ async def execute_grep(
     the tool contract is unchanged. ``stdout`` lines are ``relpath:lineno:text``
     for matches and ``relpath-lineno-text`` for context (mirrors ``grep -n``),
     so returned line numbers still feed ``tr_read_file`` offsets. ``exit_code``
-    follows grep: 0 = matches found, 1 = none, 2 = error.
+    follows grep: 0 = matches found, 1 = none, 2 = error. *look* leaves out what
+    the user was not asked about; ``stderr`` says how much that was.
     """
     return await asyncio.to_thread(
-        _sync_grep, pattern, path, context_lines, case_insensitive, max_matches
+        _sync_grep, pattern, path, context_lines, case_insensitive, max_matches, look
     )
+
+
+#: ``execute_fetch``'s exit code for a download that is not what was wanted.
+FAILED_CHECK = 65
+
+#: A chain longer than this is a loop.
+_MAX_REDIRECTS = 10
+
+
+def _is_public(host: str) -> bool:
+    """Whether every address *host* has is on the internet, not on this network."""
+    try:
+        found = {info[4][0] for info in socket.getaddrinfo(host, None)}
+        return all(ipaddress.ip_address(a.split("%")[0]).is_global for a in found)
+    except (OSError, ValueError):
+        return False
+
+
+async def _open_following(client: httpx.AsyncClient, url: str, headers: dict) -> httpx.Response:
+    """GET *url*, following redirects, but never from the internet to this network.
+
+    The user said yes to the address they read. One on the internet that sends
+    the request on to a router or a service on this computer is not that address.
+    """
+    started_public = await asyncio.to_thread(_is_public, httpx.URL(url).host)
+    for _ in range(_MAX_REDIRECTS):
+        response = await client.send(client.build_request("GET", url, headers=headers), stream=True)
+        if response.next_request is None:
+            return response
+        await response.aclose()
+        url = str(response.next_request.url)
+        host = response.next_request.url.host
+        if started_public and not await asyncio.to_thread(_is_public, host):
+            raise ValueError(f"the address leads to {host}, which is not on the internet")
+    raise ValueError("too many redirects")
 
 
 async def execute_fetch(
@@ -170,39 +214,58 @@ async def execute_fetch(
     *,
     user_agent: str,
     timeout: int = 120,
+    check: Callable[[str], tuple[bool, str, str | None]] = lambda _path: (True, "", None),
 ) -> dict:
     """Download *url* to *dest* with httpx — replaces shelling out to ``curl -fSL``.
 
     Follows redirects, sends a browser User-Agent, streams to disk, retries a
-    couple of times on transport errors. Returns a ShellResult-shaped dict so
-    ``tr_fetch_url``'s existing verification (which reads ``exit_code`` and
-    ``stderr``) works unchanged. ``exit_code`` mirrors curl: 0 ok, 22 HTTP
-    error, 7 connect/transport failure.
+    couple of times on transport errors. Returns a ShellResult-shaped dict:
+    ``exit_code`` mirrors curl (0 ok, 22 HTTP error, 7 connect/transport failure)
+    or is :data:`FAILED_CHECK`; ``stdout`` is the type *check* found.
+
+    It is written beside *dest* first and takes its place only once *check* is
+    content, so a bad download never costs the file that is there now.
     """
     dest.parent.mkdir(parents=True, exist_ok=True)
     headers = {"User-Agent": user_agent}
+    part = dest.with_name(f".{dest.name}.{secrets.token_hex(4)}.part")
     try:
-        async with httpx.AsyncClient(follow_redirects=True, timeout=timeout) as client:
-            last_err = "unreachable"
+        async with httpx.AsyncClient(timeout=timeout) as client:
             for attempt in (1, 2, 3):
                 try:
-                    async with client.stream("GET", url, headers=headers) as resp:
-                        if resp.status_code >= 400:
-                            last_err = f"HTTP {resp.status_code}"
-                            if attempt < 3 and resp.status_code >= 500:
-                                continue
-                            return {"stdout": "", "stderr": last_err, "exit_code": 22}
-                        with dest.open("wb") as fh:
-                            async for chunk in resp.aiter_bytes():
-                                fh.write(chunk)
-                        return {"stdout": str(dest), "stderr": "", "exit_code": 0}
+                    failed = await _fetch_once(client, url, part, headers)
                 except (httpx.TransportError, httpx.TimeoutException) as exc:
-                    last_err = str(exc)
-                    if attempt == 3:
-                        return {"stdout": "", "stderr": last_err, "exit_code": 7}
-            return {"stdout": "", "stderr": last_err, "exit_code": 7}
+                    failed = (7, str(exc) or type(exc).__name__)
+                if failed is None:
+                    break
+                code, said = failed
+                if attempt == 3 or (code == 22 and not said.startswith("HTTP 5")):
+                    return {"stdout": "", "stderr": said, "exit_code": code}
+        ok, why, kind = await asyncio.to_thread(check, str(part))
+        if not ok:
+            return {"stdout": kind or "", "stderr": why, "exit_code": FAILED_CHECK}
+        await asyncio.to_thread(os.replace, part, dest)
+        return {"stdout": kind or "", "stderr": "", "exit_code": 0}
     except Exception as exc:  # noqa: BLE001 — surface any client-construction failure
         return {"stdout": "", "stderr": str(exc), "exit_code": 1}
+    finally:
+        part.unlink(missing_ok=True)
+
+
+async def _fetch_once(
+    client: httpx.AsyncClient, url: str, part: Path, headers: dict
+) -> tuple[int, str] | None:
+    """One try. ``None`` when *part* holds the file, else ``(exit code, why)``."""
+    response = await _open_following(client, url, headers)
+    try:
+        if response.status_code >= 400:
+            return 22, f"HTTP {response.status_code}"
+        with part.open("wb") as fh:
+            async for chunk in response.aiter_bytes():
+                fh.write(chunk)
+        return None
+    finally:
+        await response.aclose()
 
 
 async def execute_python(script_path: Path, cwd: Path, timeout: int = 120) -> dict:
@@ -267,7 +330,7 @@ def _sync_write(path: Path, content: str, append: bool = False) -> None:
 
 
 def _sync_delete(path: Path) -> None:
-    if path.is_dir():
+    if path.is_dir() and not path.is_symlink():
         shutil.rmtree(path)
     else:
         path.unlink(missing_ok=True)
@@ -303,12 +366,14 @@ def _sync_list(path: Path, max_entries: int) -> dict:
     }
 
 
-def _sync_glob(root: Path, pattern: str, max_entries: int) -> dict:
+def _sync_glob(
+    root: Path, pattern: str, max_entries: int, look: SearchFilter | None = None
+) -> dict:
     if not root.exists():
         raise FileNotFoundError(f"Root path does not exist: {root}")
     if not root.is_dir():
         raise NotADirectoryError(f"Root path is not a directory: {root}")
-    found = sorted(matching(root, pattern), key=_files_newest_first)
+    found = sorted(matching(root, pattern, look), key=_files_newest_first)
     return {
         "entries": [_entry_dict(p) for p in found[:max_entries]],
         "total": len(found),
@@ -335,6 +400,7 @@ def _sync_grep(
     context_lines: int,
     case_insensitive: bool,
     max_matches: int,
+    look: SearchFilter | None = None,
 ) -> dict:
     try:
         rx = re.compile(pattern, re.IGNORECASE if case_insensitive else 0)
@@ -347,8 +413,10 @@ def _sync_grep(
     elif path.is_dir():
         files = []
         for root, dirs, names in os.walk(path):
-            dirs[:] = [d for d in dirs if d not in IGNORED_DIRS]
-            files.extend(Path(root) / n for n in names)
+            dirs[:] = [
+                d for d in dirs if d not in IGNORED_DIRS and _may_see(look, os.path.join(root, d))
+            ]
+            files.extend(Path(root) / n for n in names if _may_see(look, os.path.join(root, n)))
         base = path
     else:
         return {"stdout": "", "stderr": f"path not found: {path}", "exit_code": 2}
@@ -382,4 +450,10 @@ def _sync_grep(
 
     while out and out[-1] == "--":
         out.pop()
-    return {"stdout": "\n".join(out), "stderr": "", "exit_code": 0 if count else 1}
+    left_out = look.left_out if look is not None else 0
+    note = f"{left_out} private files or outside links were not searched" if left_out else ""
+    return {"stdout": "\n".join(out), "stderr": note, "exit_code": 0 if count else 1}
+
+
+def _may_see(look: SearchFilter | None, path: str) -> bool:
+    return look is None or look.keeps(path, is_link=os.path.islink(path))

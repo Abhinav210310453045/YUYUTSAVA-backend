@@ -565,7 +565,6 @@ def capture_cli(
     )
     deps, rest = _split_overrides(
         overrides,
-        permission_check=True,
         search_config=search,
         subagents=[gp],
         board=_board(),
@@ -594,7 +593,6 @@ def fingerprint_tinker(**overrides: Any) -> dict[str, Any]:
     card_ws.mkdir(parents=True, exist_ok=True)
     deps, rest = _split_overrides(
         overrides,
-        permission_check=True,
         search_config=SearchConfig(tavily_api_key="dummy", exa_api_key="dummy"),
         board=_board(),
         visual_store=_visuals(),
