@@ -79,6 +79,8 @@ class Access:
     about: str = ""
     #: Tool call id → fingerprint of what the user was asked about it.
     asked: dict[str, str] = field(default_factory=dict)
+    #: ``bundles.json``: name → the permissions saved under it.
+    bundles: dict[str, tuple[Rule, ...]] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict)
 
 
@@ -95,6 +97,9 @@ def _read(raw: Any) -> Access:
     rules = raw.get("rules", [])
     if not isinstance(asked, dict) or not isinstance(rules, list):
         raise BadRule("asked must be an object and rules a list")
+    bundles = raw.get("bundles", {})
+    if not isinstance(bundles, dict) or not all(isinstance(b, list) for b in bundles.values()):
+        raise BadRule("bundles must be an object of lists")
     return Access(
         rules=tuple(Rule.from_json(r) for r in rules),
         folders=added_folders(raw.get("folders", [])),
@@ -102,6 +107,7 @@ def _read(raw: Any) -> Access:
         level=level,
         about=str(raw.get("about", "")),
         asked={str(k): str(v) for k, v in asked.items()},
+        bundles={n: tuple(Rule.from_json(r) for r in b) for n, b in bundles.items()},
         raw=raw,
     )
 
@@ -366,6 +372,20 @@ class AccessStore:
 
         self.change(path, _edit, about=about)
 
+    def bundles(self) -> dict[str, tuple[Rule, ...]]:
+        """The user's named groups of permissions. They allow nothing by themselves."""
+        return self.access(self.bundles_file).bundles
+
+    def save_bundle(self, name: str, rules: Iterable[Rule]) -> None:
+        """Keep *rules* under *name*; no rules takes the bundle away."""
+        saved = [r.to_json() for r in rules]
+
+        def _edit(raw: dict[str, Any]) -> None:
+            kept = {n: b for n, b in raw.get("bundles", {}).items() if n != name}
+            raw["bundles"] = {**kept, name: saved} if saved else kept
+
+        self.change(self.bundles_file, _edit)
+
     def remember_question(self, session: str, call_id: str, fingerprint: str) -> None:
         """What *call_id* asked, so its answer cannot be used for something else."""
 
@@ -386,7 +406,7 @@ class AccessStore:
 
     def files(self) -> list[Path]:
         """Every file that can hold rules and exists."""
-        found = [self.rules_file, self.zones_file]
+        found = [self.rules_file, self.zones_file, self.bundles_file]
         for name in ("projects", "sessions"):
             found += sorted((self.folder / name).glob("*.json"))
         return [p for p in found if p.exists()]

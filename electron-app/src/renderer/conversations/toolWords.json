@@ -24,6 +24,7 @@
     "tr_fetch_url": ["WEBFETCH", "url"],
     "ws_exa_get_contents": ["WEBFETCH", "urls"],
     "tr_ask_user": ["ASK", "question"],
+    "tr_request_access": ["ASK", "reason"],
     "write_todos": ["STEPS", "todos"],
     "task": ["AGENT", "description"],
     "start_async_task": ["BACKGROUND", "description"],

@@ -25,6 +25,7 @@ from mcp.types import Tool as MCPTool
 
 from yuyutsava.discovery.tool_registry import CATALOG_GROUP, CATALOG_LIMIT
 from yuyutsava.mcp.naming import tool_name
+from yuyutsava.permissions.facts import McpToolInfo
 
 logger = logging.getLogger("yuyutsava.mcp.tool_adapter")
 
@@ -81,6 +82,15 @@ def adapt(
         # "<server>__*" — the glob that finds this server's tools.
         metadata={CATALOG_GROUP: f"{server_name}_", CATALOG_LIMIT: catalog_limit},
     )
+
+
+def claims(mcp_tool: MCPTool) -> McpToolInfo:
+    """What the server says about one tool. Nothing said means nothing claimed."""
+    hints = getattr(mcp_tool, "annotations", None)
+    reads = sdk_field(hints, "read_only_hint", "readOnlyHint") is True
+    # The protocol: destructive counts only for a tool that is not read-only.
+    deletes = not reads and sdk_field(hints, "destructive_hint", "destructiveHint") is True
+    return McpToolInfo(mcp_tool.name, says_read_only=reads, says_deletes=deletes)
 
 
 def sdk_field(obj: Any, snake: str, camel: str) -> Any:

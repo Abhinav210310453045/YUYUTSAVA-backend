@@ -5,11 +5,13 @@
     yuyutsava permissions remove <id>           take one back
     yuyutsava permissions level [name]          standard, careful or read_only, for this folder
     yuyutsava permissions folder <path>         let agents read a folder outside the project
+    yuyutsava permissions bundle save <name>    keep what is allowed here under a name
+    yuyutsava permissions bundle use <name>     allow the same in this folder
     yuyutsava permissions confirm               use files something else changed
     yuyutsava permissions log                   the latest decisions
 
-There is no command that allows an action in advance: that is an answer to a
-question, where everything about it is on screen.
+Nothing here allows an action you have not seen: that is an answer to a question,
+where everything about it is on screen. A bundle repeats answers you gave before.
 """
 
 from __future__ import annotations
@@ -19,7 +21,9 @@ import asyncio
 import json
 import sys
 import time
+import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from yuyutsava.ansi import DIM, ERR, KEY, OK, RESET, WARN
@@ -71,6 +75,9 @@ def run_permissions(argv: list[str]) -> int:
     folder.add_argument("--write", action="store_true", help="let them change files there too")
     folder.add_argument("--remove", action="store_true", help="ask about it again")
     folder.add_argument("--everywhere", action="store_true", help="in every project")
+    bundle = command("bundle", "keep a group of permissions, and use it elsewhere", _bundle)
+    bundle.add_argument("what", nargs="?", choices=("save", "use", "remove"))
+    bundle.add_argument("name", nargs="?", default="")
     command("confirm", "use files that something other than YUYUTSAVA changed", _confirm)
     log = command("log", "the latest decisions", _log)
     log.add_argument("-n", type=int, default=20, help="how many (default 20)")
@@ -174,6 +181,47 @@ def _folder(args: argparse.Namespace, store: AccessStore) -> int:
         _say(f"Asks again: {short_path(str(folder))}")
     else:
         _say(f"May {'read and write' if args.write else 'read'} {short_path(str(folder))}")
+    return 0
+
+
+def _bundle(args: argparse.Namespace, store: AccessStore) -> int:
+    here = store.project_file(args.workspace)
+    if args.what is None:
+        bundles = store.bundles()
+        if not bundles:
+            _say("No bundles yet. `yuyutsava permissions bundle save <name>` makes one.")
+        for name, rules in bundles.items():
+            _say(f"{KEY}{visible(name)}{RESET}")
+            for rule in rules:
+                _say(f"  {visible(rule_words(rule))}")
+        return 0
+    if not args.name:
+        raise ValueError(f"which bundle? `yuyutsava permissions bundle {args.what} <name>`")
+    if args.what == "save":
+        rules = store.access(here).rules
+        if not rules:
+            raise ValueError("nothing is allowed for this folder yet, so there is nothing to keep")
+        store.save_bundle(args.name, rules)
+        _say(f"Saved {len(rules)} as {visible(args.name)}.")
+        return 0
+    rules = store.bundles().get(args.name, ())
+    if not rules:
+        raise ValueError(f"there is no bundle called {args.name}")
+    if args.what == "remove":
+        store.save_bundle(args.name, ())
+        _say(f"Removed {visible(args.name)}. What it allowed in a project stays allowed there.")
+        return 0
+    for rule in rules:
+        _say(f"  {visible(rule_words(rule))}")
+    folder = short_path(real_path(args.workspace))
+    said = asyncio.run(read_line(f"Allow all of this in {folder}? [y/N] "))
+    if (said or "").strip().lower() not in ("y", "yes"):
+        _say("Nothing changed.")
+        return 1
+    for rule in rules:
+        new = replace(rule, id=f"r_{uuid.uuid4().hex[:10]}")
+        store.add_rule(here, new, about=real_path(args.workspace))
+    _say(f"Allowed. {DIM}Take one back: yuyutsava permissions remove <id>{RESET}")
     return 0
 
 

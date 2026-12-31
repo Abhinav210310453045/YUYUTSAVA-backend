@@ -44,7 +44,7 @@ from yuyutsava.core.streaming import (
 )
 from yuyutsava.core.tool_result import guard_tool_result, is_tool_error
 from yuyutsava.models.interrupts import UserQuestionInterrupt
-from yuyutsava.permissions.answers import decision_token, permission_keys
+from yuyutsava.permissions.answers import answer_of, decision_token, permission_keys
 from yuyutsava.policy.interrupt_format import (
     body_for_interrupt,
     options_for_interrupt,
@@ -173,8 +173,8 @@ async def _read_decision(options: list[str]) -> str:
             f"--no-permission-check runs without asking.{RESET}",
             file=sys.stderr,
         )
-    token = decision_token(answer) or "reject"
-    offered = token.removeprefix("approve_") in options
+    token = decision_token(answer, names=True) or "reject"
+    offered = answer_of(token) in options
     return token if offered else "reject"
 
 

@@ -36,6 +36,34 @@ def _question_text(iv: dict) -> str:
     return "\n\n".join(blocks)
 
 
+def pick_hint(iv: dict) -> str:
+    """How to answer about several things at once; empty when there is only one.
+
+    The groups are the app's: a tool the server says can delete is in none of them.
+    """
+    if len(iv.get("items") or []) > 1:
+        return "To allow only some, add their numbers: s 1 2"
+    tools = iv.get("server_tools") or []
+    safe = [t for t in tools if not t.get("deletes")]
+    reading = [t for t in safe if t.get("read_only")]
+    ways = [f"s read: its {len(reading)} reading tools"] if len(reading) > 1 else []
+    if len(safe) > max(len(reading), 1):
+        ways.append(f"s all: all {len(safe)} that don't delete")
+    if len(tools) > 1:
+        ways.append("s and their names: the ones you name")
+        names = [f"{t['name']} (can delete)" if t.get("deletes") else t["name"] for t in tools]
+        more = f" and {len(names) - 40} more" if len(names) > 40 else ""
+        ways.append(f"its tools: {', '.join(names[:40])}{more}")
+    return (
+        "\n".join(
+            ["More of its tools at once, with s for this chat or p for this project:"]
+            + [f"  {w}" for w in ways]
+        )
+        if ways
+        else ""
+    )
+
+
 def _permission_text(iv: dict) -> str:
     """Every line of a permission question, for a surface that shows plain text."""
     lines: list[str] = []
@@ -50,6 +78,8 @@ def _permission_text(iv: dict) -> str:
     covers = next((c["covers"] for c in iv.get("choices") or [] if c.get("covers")), "")
     if covers:
         lines += ["", f"If you allow more than once: {covers}"]
+    if hint := pick_hint(iv):
+        lines += ["", hint]
     return "\n".join(lines)
 
 

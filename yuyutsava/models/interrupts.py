@@ -81,8 +81,8 @@ class PermissionChoice(BaseModel):
 class PermissionInterrupt(BaseModel):
     """The gateway asks whether a tool call may go ahead (``permissions.question``).
 
-    The reply is one of the ``answer`` words, or JSON ``{"answer", "tools",
-    "note"}`` from a surface that let the user pick several tools of a server.
+    The reply is one of the ``answer`` words, or JSON ``{"answer", "pick", "note"}``
+    from a surface where the user picked among ``server_tools`` or ``items``.
     """
 
     type: Literal["permission"] = "permission"
@@ -99,6 +99,9 @@ class PermissionInterrupt(BaseModel):
     #: An MCP server's other tools, when they can be allowed along with this one:
     #: ``{"name", "read_only", "deletes"}``, the last two in the server's words.
     server_tools: list[dict[str, Any]] = Field(default_factory=list)
+    #: Several permissions asked for ahead, to tick: ``{"id", "says", "warning"}``.
+    #: ``lines`` says the same for a surface that only shows text.
+    items: list[dict[str, str]] = Field(default_factory=list)
     session_id: str | None = None
     agent_path: str | None = None
 

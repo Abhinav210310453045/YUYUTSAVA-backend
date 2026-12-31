@@ -31,6 +31,7 @@ describe('toolWord', () => {
       tr_fetch_url: 'WEBFETCH',
       ws_exa_get_contents: 'WEBFETCH',
       tr_ask_user: 'ASK',
+      tr_request_access: 'ASK',
       write_todos: 'STEPS',
       task: 'AGENT',
       start_async_task: 'BACKGROUND',

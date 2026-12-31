@@ -170,7 +170,8 @@ installers, builds, formatters and git do), any website, and private files like 
 must be named up front in delete=, hosts= and read=; the user is asked once, so name
 all of it the first time.
 tr_execute runs outside the sandbox with the user's own rights and asks: use it only
-for what the sandbox cannot do. Every MCP tool asks the first time.
+for what the sandbox cannot do. Every MCP tool asks the first time. When a task will ask
+three times or more, ask for all of it at once first, with tr_request_access.
 
 "denied" means the user or a rule said no. Do not reach the same thing with another
 tool, a script or a copy. Say what you could not do, and go on without it."""

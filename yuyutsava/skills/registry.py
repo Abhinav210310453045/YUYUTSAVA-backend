@@ -30,6 +30,9 @@ _FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 _MAX_INDEX_CHARS = LIMITS.max_skill_index_chars
 _MAX_DESC_CHARS = LIMITS.max_skill_desc_chars
 
+#: Whoever made the project wrote these, so the user decides about each once.
+_FROM_PROJECT = "(It came with this project: reading it asks the user.)"
+
 
 @dataclass
 class SkillMeta:
@@ -160,6 +163,7 @@ class SkillRegistry:
 
         # 1. workspace (./.skills/)
         for skill in _scan_dir(self._workspace_dir, scope="workspace"):
+            skill.description = f"{skill.description} {_FROM_PROJECT}"
             seen.setdefault(skill.name, skill)
 
         # 2. personal (~/.yuyutsava/skills/)
@@ -185,16 +189,26 @@ class SkillRegistry:
 # ---------------------------------------------------------------------------
 
 
+def project_skill(workspace_dir: Path, name: str) -> SkillMeta | None:
+    """The skill *name* that came with the project, which goes before any other."""
+    found = _scan_dir(workspace_dir, scope="workspace")
+    return next((s for s in found if s.name == name), None)
+
+
 def _scan_dir(directory: Path, *, scope: str, agent: str | None = None) -> list[SkillMeta]:
     """Scan a skill directory for <name>/SKILL.md entries."""
     if not directory.exists():
         return []
     skills: list[SkillMeta] = []
+    here = directory.resolve()
     for entry in sorted(directory.iterdir()):
         if not entry.is_dir():
             continue
         skill_file = entry / "SKILL.md"
         if not skill_file.exists():
+            continue
+        if scope == "workspace" and not skill_file.resolve().is_relative_to(here):
+            logger.warning("skill %s is a link to somewhere else and is left out", skill_file)
             continue
         meta = _parse_frontmatter(skill_file, scope=scope, agent=agent)
         if meta:

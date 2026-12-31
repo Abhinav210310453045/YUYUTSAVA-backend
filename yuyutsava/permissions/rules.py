@@ -14,7 +14,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
 from typing import Any
 
-from yuyutsava.permissions.facts import Connect, Do, Fact, McpCall, Run, Touch, UseTool
+from yuyutsava.permissions.facts import (
+    Connect,
+    Do,
+    Fact,
+    McpCall,
+    ProjectSkill,
+    Run,
+    Touch,
+    UseTool,
+)
 from yuyutsava.permissions.zones import is_within
 
 ALLOW, ASK, DENY = "allow", "ask", "deny"
@@ -72,7 +81,7 @@ class Rule:
     """One saved permission. ``do`` decides which of the other fields count."""
 
     decision: str
-    #: ``read`` ``change`` ``delete`` ``run`` ``connect`` ``mcp`` ``tool``
+    #: ``read`` ``change`` ``delete`` ``run`` ``connect`` ``mcp`` ``tool`` ``skill``
     do: str
     id: str = field(default_factory=lambda: f"r_{uuid.uuid4().hex[:10]}")
     # read, change, delete
@@ -83,7 +92,9 @@ class Rule:
     command: str = ""
     may_delete_in: tuple[str, ...] = ()
     hosts: tuple[str, ...] = ()
-    # mcp and tool
+    # skill: of the text that was allowed
+    digest: str = ""
+    # mcp, tool and skill
     server: str = ""
     tools: tuple[str, ...] = ()
     #: Which agents it is for: names, or ``*`` for all.
@@ -113,7 +124,7 @@ class Rule:
             raise BadRule("decision is 'allow', 'ask' or 'deny'")
         if values.get("do") not in _NEEDS:
             raise BadRule(f"do is one of {', '.join(_NEEDS)}")
-        for name in ("path", "where", "command", "server", "says", "id"):
+        for name in ("path", "where", "command", "server", "digest", "says", "id"):
             if not isinstance(values.get(name, ""), str):
                 raise BadRule(f"{name} must be text")
         rule = cls(**values)
@@ -148,6 +159,9 @@ class Rule:
                 return self.do == "mcp" and self.server == fact.server and fact.tool in self.tools
             case UseTool():
                 return self.do == "tool" and fact.tool in self.tools
+            case ProjectSkill():
+                named = self.do == "skill" and fact.name in self.tools
+                return named and (self.decision == DENY or fact.digest == self.digest)
 
     def _covers_touch(self, touch: Touch) -> bool:
         if self.do != touch.do.value:
@@ -181,4 +195,5 @@ _NEEDS: dict[str, tuple[str, ...]] = {
     "connect": ("hosts",),
     "mcp": ("server", "tools"),
     "tool": ("tools",),
+    "skill": ("tools", "digest"),
 }

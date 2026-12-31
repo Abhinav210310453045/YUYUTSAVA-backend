@@ -77,7 +77,25 @@ class UseTool:
     tool: str
 
 
-Fact = Touch | Run | Connect | McpCall | UseTool
+@dataclass(frozen=True)
+class ProjectSkill:
+    """Instructions that came with the project, which the agent wants to follow."""
+
+    name: str
+    #: Of its text, so a changed one asks again.
+    digest: str
+
+
+Fact = Touch | Run | Connect | McpCall | UseTool | ProjectSkill
+
+
+@dataclass(frozen=True)
+class McpToolInfo:
+    """One tool of an MCP server, with what the server says about it."""
+
+    name: str
+    says_read_only: bool = False
+    says_deletes: bool = False
 
 
 @dataclass(frozen=True)
@@ -100,6 +118,9 @@ class Action:
     reason: str = ""
     #: More for the question: the text of a file, the arguments of an MCP tool.
     shown: tuple[Shown, ...] = field(default=())
+    #: Several permissions asked for ahead of time (``tr_request_access``). Nothing
+    #: happens now, so the only answers are the ones that are remembered.
+    ahead: bool = False
 
     def fingerprint(self) -> str:
         """The same for the same facts. An answer counts only for what was asked."""

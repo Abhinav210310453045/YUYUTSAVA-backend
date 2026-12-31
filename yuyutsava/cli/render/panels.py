@@ -29,6 +29,7 @@ from yuyutsava.permissions.answers import permission_keys
 from yuyutsava.policy.interrupt_format import (
     body_for_interrupt,
     options_for_interrupt,
+    pick_hint,
     title_for_interrupt,
 )
 from yuyutsava.text import visible
@@ -72,6 +73,8 @@ def print_ask_panel(console: Console, payload: dict[str, Any]) -> None:
             covers = ("If you allow more than once: ", "chrome")
             parts.append(Text.assemble(covers, visible(str(choice["covers"]))))
             break
+    if hint := pick_hint(payload):
+        parts.append(Text(visible(hint), style="chrome"))
     parts.append(Text(permission_keys(options_for_interrupt(payload)), style="warn"))
     console.print(
         Panel(

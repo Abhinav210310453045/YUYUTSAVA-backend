@@ -32,9 +32,20 @@ from pathlib import Path
 from typing import Any
 
 from yuyutsava.attachments.store import attachment_store
+from yuyutsava.permissions import mcp_claims
 from yuyutsava.permissions import question as q
 from yuyutsava.permissions.describe import Place, describe, short_path
-from yuyutsava.permissions.facts import Action, Connect, Do, Fact, McpCall, Run, Touch, UseTool
+from yuyutsava.permissions.facts import (
+    Action,
+    Connect,
+    Do,
+    Fact,
+    McpCall,
+    ProjectSkill,
+    Run,
+    Touch,
+    UseTool,
+)
 from yuyutsava.permissions.rules import ALLOW, ASK, DENY, Rule
 from yuyutsava.permissions.store import LEVELS, Access, AccessStore, access_store
 from yuyutsava.permissions.zones import Verdict, Zone, ZoneMap, is_within, real_path
@@ -55,6 +66,8 @@ class Permit:
 
     action: Action
     zones: ZoneMap
+    #: For permissions asked ahead: what came of it, for the agent.
+    said: str = ""
 
     def path(self, do: Do, path: str) -> Path:
         """The real path to use for *path*, if that is what was allowed.
@@ -146,8 +159,6 @@ class Gateway:
         self.sandbox_ready = sandbox_ready
         self._say_yes = say_yes
         self._turns: dict[str, _Turn] = {}
-        #: ``server -> its tools``, set by whoever holds the MCP connections.
-        self.server_tools: Callable[[str], Sequence[q.McpToolInfo]] = lambda _server: ()
 
     @property
     def store(self) -> AccessStore:
@@ -199,7 +210,7 @@ class Gateway:
                 return q.Finding(fact, verdict, placed.zone_name)
             case Run():
                 return self._default_run(fact, zones, level)
-            case Connect() | McpCall() | UseTool():
+            case Connect() | McpCall() | UseTool() | ProjectSkill():
                 return q.Finding(fact, Verdict.ASK)
 
     def _as_it_runs(self, fact: Fact) -> Fact:
@@ -299,6 +310,10 @@ class Gateway:
         facts = await asyncio.to_thread(lambda: tuple(map(self._as_it_runs, action.facts)))
         action = replace(action, facts=facts)
         zones, findings, notes = await asyncio.to_thread(self._look, action, session, agent)
+        if action.ahead:
+            return await self._ahead(
+                action, findings, notes, zones, agent, call_id, ask, turn, context
+            )
 
         never = next((f for f in findings if f.verdict is Verdict.NEVER), None)
         if never is not None:
@@ -320,6 +335,51 @@ class Gateway:
             self._log(action, agent, session, "allowed", "--no-permission-check")
             return Permit(action, zones)
         return await self._put(action, asking, notes, zones, state, agent, call_id, ask, context)
+
+    async def _ahead(  # noqa: PLR0913 — one question, everything it needs
+        self,
+        action: Action,
+        findings: list[q.Finding],
+        notes: list[str],
+        zones: ZoneMap,
+        agent: str,
+        call_id: str,
+        ask: AskUser | None,
+        turn: str,
+        context: Mapping[str, Any],
+    ) -> Permit | Refusal:
+        """Ask for several permissions before they are needed.
+
+        What can never be allowed, and what is asked every time, is left out: a
+        remembered yes would not count for it.
+        """
+        session = context.get("session_id") or ""
+        refused = self._turn(session, turn).refused
+        asking, have, left = [], [], []
+        for f in findings:
+            if f.verdict is Verdict.ALLOW:
+                have.append(f)
+            elif (
+                f.verdict is Verdict.ASK
+                and q.rule_for(f.fact)
+                and not any(_same_target(f.fact, r) for r in refused)
+            ):
+                asking.append(f)
+            else:
+                left.append(f)
+        said = [f"Already allowed: {_listed(have)}."] if have else []
+        if left:
+            said.append(f"Cannot be allowed ahead: {_listed(left)}.")
+        if not asking:
+            return Permit(action, zones, " ".join(said) or "Nothing here needs a permission.")
+        if self._say_yes:
+            return Permit(action, zones, "Nothing asks in this run.")
+        granted = await self._put(
+            action, asking, notes, zones, self._turn(session, turn), agent, call_id, ask, context
+        )
+        if isinstance(granted, Refusal):
+            return granted
+        return replace(granted, said=" ".join([granted.said, *said]))
 
     async def _put(  # noqa: PLR0913 — one question, everything it needs
         self,
@@ -353,16 +413,20 @@ class Gateway:
                 await asyncio.to_thread(self.store.remember_question, session, call_id, fingerprint)
 
         path = context.get("agent_path") or ""
+        about = {
+            "agent": agent,
+            "session_id": session or None,
+            "agent_path": path
+            if not agent or path.endswith(agent)
+            else f"{path}/{agent}".strip("/"),
+            "notes": notes,
+        }
         server = next((f.fact.server for f in asking if isinstance(f.fact, McpCall)), "")
-        question = q.build(
-            action,
-            asking,
-            agent=agent,
-            session_id=session or None,
-            agent_path=path if not agent or path.endswith(agent) else f"{path}/{agent}".strip("/"),
-            server_tools=self.server_tools(server) if server else (),
-            notes=notes,
-        )
+        if action.ahead:
+            question = q.build_ahead(action, asking, **about)
+        else:
+            tools = mcp_claims.tools_of(server) if server else ()
+            question = q.build(action, asking, server_tools=tools, **about)
         answer = q.parse_answer(await asker.ask(question.prompt))
         if not answer.allowed:
             state.refused += [f.fact for f in asking]
@@ -370,10 +434,19 @@ class Gateway:
             told = f" They said: {answer.note}" if answer.note else ""
             return Refusal(_SAID_NO + told, by_user=True)
         saved = question.saved_by(answer)
+        if action.ahead and not saved:
+            self._log(action, agent, session, "refused", "the user picked nothing")
+            return Refusal(_SAID_NO, by_user=True)
         if saved:
             await asyncio.to_thread(self._save, answer.keep, session, saved)
         self._log(action, agent, session, "allowed", f"the user, {answer.keep or 'once'}")
-        return Permit(action, zones)
+        if not action.ahead:
+            return Permit(action, zones)
+        said = f"Allowed: {'; '.join(r.says for r in saved)}."
+        not_picked = [r.says for r in question.rules if r not in saved]
+        if not_picked:
+            said += f" The user did not allow: {'; '.join(not_picked)}."
+        return Permit(action, zones, said)
 
     def _look(
         self, action: Action, session: str, agent: str
@@ -439,6 +512,10 @@ _SAID_NO = (
 )
 
 
+def _listed(findings: Sequence[q.Finding]) -> str:
+    return "; ".join(_words(f.fact) for f in findings)
+
+
 def _in_scratch(fact: Fact, zones: ZoneMap) -> bool:
     return isinstance(fact, Touch) and zones.place(fact).zone is Zone.SCRATCH
 
@@ -472,3 +549,5 @@ def _words(fact: Fact) -> str:
             return f"{fact.server}: {fact.tool}"
         case UseTool():
             return f"use {fact.tool}"
+        case ProjectSkill():
+            return f"follow the project's skill {fact.name}"

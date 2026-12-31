@@ -23,8 +23,16 @@ export function toolGroups(iv) {
   return groups
 }
 
-// The reply for a button. A plain word, unless several tools were picked.
-export function replyFor(answer, tools) {
-  if (answer === 'approve' || answer === 'reject' || !tools?.length) return answer
-  return JSON.stringify({ answer, tools })
+// What was asked for ahead of time, and what is ticked to begin with: everything
+// but the ones with a warning.
+export const itemsOf = (iv) => iv.items || []
+export const tickedFirst = (iv) =>
+  itemsOf(iv)
+    .filter((i) => !i.warning)
+    .map((i) => i.id)
+
+// The reply for a button. A plain word, unless something was picked.
+export function replyFor(answer, pick) {
+  if (answer === 'approve' || answer === 'reject' || !pick?.length) return answer
+  return JSON.stringify({ answer, pick })
 }

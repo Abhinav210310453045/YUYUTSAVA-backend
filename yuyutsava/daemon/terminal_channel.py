@@ -138,5 +138,5 @@ class TerminalChannel(UserChannel):
         prompt = "  Allow? [y/N]: " if is_permission else "  Response: "
         answer = await self._read(prompt)
         if is_permission:
-            return decision_token(answer) or "reject"
+            return decision_token(answer, names=True) or "reject"
         return (answer or "").strip() or "reject"

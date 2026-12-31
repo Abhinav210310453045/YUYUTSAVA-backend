@@ -80,7 +80,7 @@ async def prompt_for_ask(view: AskView) -> str:
     if line is None:
         return "reject"
     if view.is_permission:
-        return decision_token(line) or "reject"
+        return decision_token(line, names=True) or "reject"
     return line or "reject"
 
 

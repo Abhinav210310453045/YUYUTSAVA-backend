@@ -19,7 +19,18 @@ from typing import Any
 
 from yuyutsava.models.interrupts import PermissionChoice, PermissionInterrupt, PermissionLine
 from yuyutsava.permissions.describe import short_path
-from yuyutsava.permissions.facts import Action, Connect, Do, Fact, McpCall, Run, Touch, UseTool
+from yuyutsava.permissions.facts import (
+    Action,
+    Connect,
+    Do,
+    Fact,
+    McpCall,
+    McpToolInfo,
+    ProjectSkill,
+    Run,
+    Touch,
+    UseTool,
+)
 from yuyutsava.permissions.rules import ALLOW, Rule, pattern_for
 from yuyutsava.permissions.zones import Verdict, real_path
 from yuyutsava.text import visible
@@ -40,23 +51,16 @@ class Finding:
 
 
 @dataclass(frozen=True)
-class McpToolInfo:
-    """One tool of a server, for the choice of several at once."""
-
-    name: str
-    says_read_only: bool = False
-    says_deletes: bool = False
-
-
-@dataclass(frozen=True)
 class Answer:
     """What the person said."""
 
     allowed: bool
     #: ``""`` once, else ``session`` or ``project``.
     keep: str = ""
-    #: MCP: which tools, by name. Empty is the one that was asked about.
-    tools: tuple[str, ...] = ()
+    #: Which of several things on offer: names of an MCP server's tools, ``read`` or
+    #: ``all`` for a group of them, or the numbers of what was asked for ahead.
+    #: Empty is what the question was about.
+    pick: tuple[str, ...] = ()
     note: str = ""
 
 
@@ -64,10 +68,10 @@ def parse_answer(raw: Any) -> Answer:
     """Read a reply. Only the exact words allow; anything unclear is a no.
 
     A plain word, or JSON from a surface that offered more: ``{"answer":
-    "session", "tools": ["get_issue"], "note": ""}``.
+    "session", "pick": ["get_issue"], "note": ""}``.
     """
     text = str(raw or "").strip()
-    tools: tuple[str, ...] = ()
+    pick: tuple[str, ...] = ()
     note = ""
     if text.startswith("{"):
         try:
@@ -76,15 +80,15 @@ def parse_answer(raw: Any) -> Answer:
             return Answer(False)
         if not isinstance(said, dict):
             return Answer(False)
-        listed = said.get("tools") or []
+        listed = said.get("pick") or []
         if not isinstance(listed, list) or not all(isinstance(t, str) for t in listed):
             return Answer(False)
-        text, tools, note = str(said.get("answer", "")), tuple(listed), str(said.get("note", ""))
+        text, pick, note = str(said.get("answer", "")), tuple(listed), str(said.get("note", ""))
     word = text.lower().removeprefix("approve_")
     if word in (SESSION, PROJECT):
-        return Answer(True, word, tools, note)
+        return Answer(True, word, pick, note)
     if word in (ONCE, "once", "yes", "y", "allow", "ok", "a"):
-        return Answer(True, "", tools, note)
+        return Answer(True, "", pick, note)
     return Answer(False, note=note)
 
 
@@ -119,6 +123,8 @@ def _title(findings: Sequence[Finding]) -> str:
             return f"Use {first.server}"
         case UseTool():
             return "Use a tool"
+        case ProjectSkill():
+            return "Follow instructions that came with this project"
         case Touch(do=Do.READ):
             return "Read a folder" if first.whole_folder else "Read a file"
         case Touch(do=Do.CHANGE):
@@ -150,6 +156,8 @@ def _lines(finding: Finding) -> list[PermissionLine]:
                 found.append(line(label="It says", text="it can delete or change things for good"))
         case UseTool():
             found = [line(label="Tool", text=fact.tool)]
+        case ProjectSkill():
+            found = [line(label="Skill", text=fact.name)]
         case Touch():
             label = {Do.READ: "Read", Do.CHANGE: "Write to", Do.DELETE: "Delete"}[fact.do]
             found = [line(label=label, text=short_path(fact.path))]
@@ -184,10 +192,15 @@ def rule_for(fact: Fact) -> Rule | None:
                 return Rule(ALLOW, "read", path=fact.real, says=f"read {short_path(fact.real)}")
             says = f"read files in {short_path(folder)}"
             return Rule(ALLOW, "read", path=folder, whole_folder=True, says=says)
+        case Touch(whole_folder=True) if _too_wide(fact.real):
+            return None
         case Touch(do=Do.CHANGE):
-            return Rule(ALLOW, "change", path=fact.real, says=f"write {short_path(fact.real)}")
+            what = "files in " if fact.whole_folder else ""
+            says = f"write {what}{short_path(fact.real)}"
+            return Rule(ALLOW, "change", path=fact.real, whole_folder=fact.whole_folder, says=says)
         case Touch():
-            says = f"delete {short_path(fact.real)}"
+            what = " and everything in it" if fact.whole_folder else ""
+            says = f"delete {short_path(fact.real)}{what}"
             return Rule(ALLOW, "delete", path=fact.real, whole_folder=fact.whole_folder, says=says)
         case Run(admin=True):
             return None
@@ -218,12 +231,48 @@ def rule_for(fact: Fact) -> Rule | None:
             return mcp_rule(fact.server, (fact.tool,))
         case UseTool():
             return Rule(ALLOW, "tool", tools=(fact.tool,), says=f"use {fact.tool}")
+        case ProjectSkill():
+            says = f"follow the project's skill “{fact.name}” as it is now"
+            return Rule(ALLOW, "skill", tools=(fact.name,), digest=fact.digest, says=says)
 
 
 def mcp_rule(server: str, tools: Iterable[str]) -> Rule:
     named = tuple(sorted(set(tools)))
     listed = ", ".join(named) if len(named) <= 6 else f"{len(named)} tools"
     return Rule(ALLOW, "mcp", server=server, tools=named, says=f"use {listed} of {server}")
+
+
+def reading(tools: Iterable[McpToolInfo]) -> list[str]:
+    """The tools a server says only read."""
+    return [t.name for t in tools if t.says_read_only and not t.says_deletes]
+
+
+def not_deleting(tools: Iterable[McpToolInfo]) -> list[str]:
+    """All but the ones a server says can delete: those are picked one by one."""
+    return [t.name for t in tools if not t.says_deletes]
+
+
+def _picked_tools(pick: Sequence[str], tools: Sequence[McpToolInfo]) -> set[str]:
+    offered = {t.name for t in tools}
+    found: set[str] = set()
+    for word in pick:
+        # A tool that is itself called "read" is meant before the group: less is safer.
+        if word in offered:
+            found.add(word)
+        elif word == "read":
+            found.update(reading(tools))
+        elif word == "all":
+            found.update(not_deleting(tools))
+    return found
+
+
+def _warning(fact: Fact) -> str:
+    """Why this one, asked for ahead, is not ticked by itself."""
+    if isinstance(fact, McpCall) and fact.says_deletes:
+        return f"{fact.server} says it can delete or change things for good"
+    if isinstance(fact, Touch) and fact.do is Do.DELETE:
+        return "deletes"
+    return ""
 
 
 @dataclass(frozen=True)
@@ -233,18 +282,81 @@ class Question:
     prompt: dict[str, Any]
     rules: tuple[Rule, ...] = field(default=())
     server_tools: tuple[McpToolInfo, ...] = ()
+    #: Asked for ahead: one rule per item, in the order shown.
+    ahead: bool = False
 
     def saved_by(self, answer: Answer) -> tuple[Rule, ...]:
         """The rules *answer* saves. Only what the question offered can be in them."""
         if not answer.keep or not self.rules:
             return ()
-        if not answer.tools:
+        if self.ahead:
+            items = self.prompt["items"]
+            picked = answer.pick or [i["id"] for i in items if not i["warning"]]
+            return tuple(r for r, i in zip(self.rules, items, strict=True) if i["id"] in picked)
+        if not answer.pick:
             return self.rules
-        offered = {t.name for t in self.server_tools}
-        picked = [t for t in answer.tools if t in offered]
+        more = _picked_tools(answer.pick, self.server_tools)
         return tuple(
-            replace(mcp_rule(r.server, {*picked, *r.tools}), agents=r.agents) for r in self.rules
+            replace(mcp_rule(r.server, {*more, *r.tools}), agents=r.agents) if r.do == "mcp" else r
+            for r in self.rules
         )
+
+
+def _shown_as_text(lines: Iterable[PermissionLine]) -> list[PermissionLine]:
+    return [
+        line.model_copy(update={"text": visible(line.text) if line.block else _one_line(line.text)})
+        for line in lines
+    ]
+
+
+def build_ahead(
+    action: Action,
+    findings: Sequence[Finding],
+    *,
+    agent: str,
+    session_id: str | None,
+    agent_path: str | None,
+    notes: Sequence[str] = (),
+) -> Question:
+    """The question for permissions asked for before they are needed.
+
+    Every finding must have a rule: what cannot be remembered cannot be asked ahead.
+    """
+    rules = [r for r in (rule_for(f.fact) for f in findings) if r]
+    items = [
+        {"id": str(n), "says": _one_line(rule.says), "warning": _one_line(_warning(f.fact))}
+        for n, (rule, f) in enumerate(zip(rules, findings, strict=True), 1)
+    ]
+    lines = [
+        PermissionLine(
+            label=i["id"], text=f"{i['says']} ({i['warning']})" if i["warning"] else i["says"]
+        )
+        for i in items
+    ]
+    lines += [PermissionLine(label="Note", text=n) for n in notes]
+    safe = [i["id"] for i in items if not i["warning"]]
+    covers = "everything listed" if len(safe) == len(items) else f"only {', '.join(safe)}"
+    prompt = PermissionInterrupt(
+        title="Allow several things at once",
+        agent=agent,
+        lines=_shown_as_text(lines),
+        reason=_one_line(action.reason),
+        choices=[
+            # Without a chat there is nothing to remember it in.
+            *(
+                [PermissionChoice(answer=SESSION, label="Allow in this chat", covers=covers)]
+                * bool(session_id)
+            ),
+            PermissionChoice(answer=PROJECT, label="Always in this project", covers=covers),
+            PermissionChoice(answer=REFUSE, label="Don't allow"),
+        ],
+        tool=action.tool,
+        serious=True,
+        items=items,
+        session_id=session_id,
+        agent_path=agent_path,
+    )
+    return Question(prompt.to_interrupt_dict(), tuple(rules), ahead=True)
 
 
 def build(
@@ -261,10 +373,7 @@ def build(
     lines = [line for f in findings for line in _lines(f)]
     lines += [PermissionLine(label=s.label, text=s.text, block=s.block) for s in action.shown]
     lines += [PermissionLine(label="Note", text=n) for n in notes]
-    lines = [
-        line.model_copy(update={"text": visible(line.text) if line.block else _one_line(line.text)})
-        for line in lines
-    ]
+    lines = _shown_as_text(lines)
 
     rules: tuple[Rule, ...] = ()
     if all(f.verdict < Verdict.ASK_EVERY_TIME for f in findings):

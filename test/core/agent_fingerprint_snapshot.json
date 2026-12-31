@@ -88,8 +88,8 @@
       "VoiceStylePolicy",
       "YuyutsavaCompactionMiddleware"
     ],
-    "prompt_len": 18287,
-    "prompt_sha": "46d59b1133faf9ba",
+    "prompt_len": 18490,
+    "prompt_sha": "dc0b785d44c3ab66",
     "subagents": [
       {
         "kind": "async",
@@ -122,6 +122,7 @@
           "tr_grep",
           "tr_ls",
           "tr_read_file",
+          "tr_request_access",
           "tr_run_python",
           "tr_sysinfo",
           "tr_view_file",
@@ -177,6 +178,7 @@
       "tr_grep",
       "tr_ls",
       "tr_read_file",
+      "tr_request_access",
       "tr_run_python",
       "tr_sysinfo",
       "tr_view_file",
@@ -241,8 +243,8 @@
       "ToolFilterPolicy",
       "VoiceStylePolicy"
     ],
-    "prompt_len": 17140,
-    "prompt_sha": "eba6191274c3db73",
+    "prompt_len": 17343,
+    "prompt_sha": "85d4f2f69ec1c103",
     "subagents": [
       {
         "kind": "sync",
@@ -264,6 +266,7 @@
           "tr_grep",
           "tr_ls",
           "tr_read_file",
+          "tr_request_access",
           "tr_run_python",
           "tr_sysinfo",
           "tr_view_file",
@@ -304,6 +307,7 @@
       "tr_grep",
       "tr_ls",
       "tr_read_file",
+      "tr_request_access",
       "tr_run_python",
       "tr_sysinfo",
       "tr_view_file",
@@ -402,8 +406,8 @@
       "VoiceStylePolicy",
       "YuyutsavaCompactionMiddleware"
     ],
-    "prompt_len": 18287,
-    "prompt_sha": "46d59b1133faf9ba",
+    "prompt_len": 18490,
+    "prompt_sha": "dc0b785d44c3ab66",
     "subagents": [
       {
         "kind": "sync",
@@ -430,6 +434,7 @@
           "tr_grep",
           "tr_ls",
           "tr_read_file",
+          "tr_request_access",
           "tr_run_python",
           "tr_sysinfo",
           "tr_view_file",
@@ -479,6 +484,7 @@
       "tr_grep",
       "tr_ls",
       "tr_read_file",
+      "tr_request_access",
       "tr_run_python",
       "tr_sysinfo",
       "tr_view_file",
@@ -893,8 +899,8 @@
       "VoiceStylePolicy",
       "YuyutsavaCompactionMiddleware"
     ],
-    "prompt_len": 23954,
-    "prompt_sha": "3c179e60438b038c",
+    "prompt_len": 24157,
+    "prompt_sha": "42af8d0db5b66398",
     "subagents": [
       {
         "kind": "async",
@@ -948,6 +954,7 @@
       "tr_grep",
       "tr_ls",
       "tr_read_file",
+      "tr_request_access",
       "tr_run_python",
       "tr_sysinfo",
       "tr_view_file",
@@ -1016,8 +1023,8 @@
       "ToolFilterPolicy",
       "VoiceStylePolicy"
     ],
-    "prompt_len": 25067,
-    "prompt_sha": "5897cf9f1f1ea2d5",
+    "prompt_len": 25270,
+    "prompt_sha": "78a879fc0401dda6",
     "subagents": [],
     "tools": [
       "artifact_create",
@@ -1049,6 +1056,7 @@
       "tr_grep",
       "tr_ls",
       "tr_read_file",
+      "tr_request_access",
       "tr_run_python",
       "tr_sysinfo",
       "tr_view_file",
@@ -1147,8 +1155,8 @@
       "VoiceStylePolicy",
       "YuyutsavaCompactionMiddleware"
     ],
-    "prompt_len": 23954,
-    "prompt_sha": "3c179e60438b038c",
+    "prompt_len": 24157,
+    "prompt_sha": "42af8d0db5b66398",
     "subagents": [],
     "tools": [
       "artifact_create",
@@ -1189,6 +1197,7 @@
       "tr_grep",
       "tr_ls",
       "tr_read_file",
+      "tr_request_access",
       "tr_run_python",
       "tr_sysinfo",
       "tr_view_file",

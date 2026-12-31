@@ -516,7 +516,7 @@ def make_ask_handler(renderer: "ChatRenderer", console: Any = None):
                 raw = raw.strip()
                 if not raw:
                     continue
-                token = _decision_token(raw)
+                token = _decision_token(raw, names=True)
                 if token is not None:
                     return token
                 print(f"  {DIM}please answer: {keys}{RESET}", file=sys.stderr)

@@ -8,6 +8,7 @@ nor a place in :data:`HARMLESS` always asks, and
 
 from __future__ import annotations
 
+import hashlib
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -15,18 +16,22 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from yuyutsava.permissions import mcp_claims
 from yuyutsava.permissions.facts import (
     Action,
     Connect,
     Do,
     Fact,
     McpCall,
+    ProjectSkill,
     Run,
     Shown,
     Touch,
     UseTool,
 )
 from yuyutsava.permissions.zones import real_path
+from yuyutsava.skills.registry import project_skill
+from yuyutsava.storage.paths import WorkspaceLayout
 
 #: Text shown in a question. More is cut, and the question says so.
 _SHOW = 4000
@@ -52,9 +57,7 @@ HARMLESS: dict[str, str] = {
         _OWN_DATA,
     ),
     **dict.fromkeys("ask_user tr_ask_user".split(), _TALK),
-    **dict.fromkeys(
-        "tool_search sk_read_skill sk_search_skill sk_write_skill tr_sysinfo".split(), _FIND
-    ),
+    **dict.fromkeys("tool_search sk_search_skill sk_write_skill tr_sysinfo".split(), _FIND),
     **dict.fromkeys(
         (
             "task orch_submit start_async_task check_async_task update_async_task "
@@ -221,6 +224,39 @@ def _attach(args: Args, place: Place) -> Described:
     return ((touch(Do.READ, args["path"], place),), ()) if args.get("path") else ((), ())
 
 
+def _skill(args: Args, place: Place) -> Described:
+    """Nothing to decide, unless the instructions came with the project."""
+    folder = WorkspaceLayout.for_workspace(place.project).skills
+    found = project_skill(folder, str(args.get("name") or ""))
+    if found is None:
+        return (), ()
+    text = found.path.read_text(encoding="utf-8", errors="replace")
+    fact = ProjectSkill(found.name, hashlib.sha256(text.encode()).hexdigest())
+    return (fact,), (Shown("It says", shorten(text), block=True),)
+
+
+def _ahead(args: Args, place: Place) -> Described:
+    """Everything ``tr_request_access`` names, one fact each."""
+    folders = [(Do.READ, args.get("read")), (Do.CHANGE, args.get("write"))]
+    commands, hosts = _texts(args.get("commands")), _hosts(args.get("hosts"))
+    if not commands:
+        folders.append((Do.DELETE, args.get("delete")))
+    facts: list[Fact] = []
+    for do, paths in folders:
+        for raw in _texts(paths):
+            found = touch(do, raw, place)
+            facts.append(replace(found, whole_folder=os.path.isdir(found.real)))
+    for command in commands:
+        facts.append(Run(command, sandboxed=True, delete_in=_deletes_in(args, place), hosts=hosts))
+    if not commands:
+        facts += [Connect(f"https://{host}/", host) for host in hosts]
+    for name in _texts(args.get("mcp_tools")):
+        server, _, tool = name.partition("__")
+        if any(t.name == tool for t in mcp_claims.tools_of(server)):
+            facts.append(mcp_claims.call_of(server, tool))
+    return tuple(dict.fromkeys(facts)), ()
+
+
 DESCRIBERS: dict[str, Callable[[Args, Place], Described]] = {
     "tr_read_file": _reads(),
     "tr_view_file": _reads(),
@@ -234,6 +270,8 @@ DESCRIBERS: dict[str, Callable[[Args, Place], Described]] = {
     "tr_execute": _outside,
     "tr_fetch_url": _fetch,
     "todo_attach_artifact": _attach,
+    "sk_read_skill": _skill,
+    "tr_request_access": _ahead,
 }
 
 
@@ -260,7 +298,7 @@ def describe(
         return Action(tool, (mcp,), reason, _arguments(args))
     if tool in DESCRIBERS:
         facts, shown = DESCRIBERS[tool](args, place)
-        return Action(tool, facts, reason, shown)
+        return Action(tool, facts, reason, shown, ahead=tool == "tr_request_access")
     if tool in HARMLESS:
         return Action(tool)
     return Action(tool, (UseTool(tool),), reason, _arguments(args))

@@ -15,14 +15,11 @@ from __future__ import annotations
 import json
 
 from yuyutsava.mcp.naming import server_of
-from yuyutsava.permissions import Gateway, Refusal
+from yuyutsava.permissions import Gateway, Refusal, mcp_claims
 from yuyutsava.permissions.facts import McpCall
 from yuyutsava.permissions.gateway import set_permit
 from yuyutsava.policy.base import Policy
 from yuyutsava.policy.types import Denied, ToolCall, ToolDecision
-
-#: Where ``mcp/tool_adapter`` puts a server's claims about its tool.
-MCP_CLAIMS = "yuyutsava_mcp_claims"
 
 
 class GatewayPolicy(Policy):
@@ -63,13 +60,7 @@ def _mcp_call(call: ToolCall) -> McpCall | None:
     server = server_of(name)
     if server is None:
         return None
-    claims = call.metadata.get(MCP_CLAIMS) or {}
-    return McpCall(
-        server,
-        name[len(server) + 2 :],
-        says_read_only=bool(claims.get("read_only")),
-        says_deletes=bool(claims.get("deletes")),
-    )
+    return mcp_claims.call_of(server, name[len(server) + 2 :])
 
 
 def _last_message(call: ToolCall) -> str:
@@ -80,4 +71,4 @@ def _last_message(call: ToolCall) -> str:
     return ""
 
 
-__all__ = ["MCP_CLAIMS", "GatewayPolicy"]
+__all__ = ["GatewayPolicy"]

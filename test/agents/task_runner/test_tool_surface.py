@@ -23,6 +23,7 @@ from yuyutsava.agents.task_runner.tools import bind_tools
 # is a breaking change to every prompt and saved skill that mentions them.
 EXPECTED: dict[str, list[str]] = {
     "tr_ask_user": ["options", "question", "questions"],
+    "tr_request_access": ["commands", "delete", "hosts", "mcp_tools", "read", "reason", "write"],
     "tr_delete_file": ["path", "reason"],
     "tr_execute": ["command", "elevated", "reason", "timeout"],
     "tr_execute_in_sandbox": ["command", "delete", "hosts", "read", "reason", "timeout"],

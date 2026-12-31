@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coversOf, isPermission, replyFor, toolGroups } from './permission'
+import { coversOf, isPermission, itemsOf, replyFor, tickedFirst, toolGroups } from './permission'
 
 const tool = (name, more = {}) => ({ name, read_only: false, deletes: false, ...more })
 
@@ -37,7 +37,16 @@ describe('a permission question', () => {
     expect(replyFor('reject', ['a'])).toBe('reject')
     expect(JSON.parse(replyFor('project', ['a', 'b']))).toEqual({
       answer: 'project',
-      tools: ['a', 'b'],
+      pick: ['a', 'b'],
     })
+  })
+
+  it('ticks what an agent asks for ahead, except what comes with a warning', () => {
+    const items = [
+      { id: '1', says: 'read files in ~/a', warning: '' },
+      { id: '2', says: 'use drop of db', warning: 'db says it can delete' },
+    ]
+    expect(tickedFirst({ items })).toEqual(['1'])
+    expect(itemsOf({})).toEqual([])
   })
 })
