@@ -30,7 +30,7 @@ import tempfile
 import tomllib
 import zipfile
 from collections.abc import Iterable
-from pathlib import Path
+from pathlib import Path, PurePath
 
 import tomlkit
 from packaging.requirements import Requirement
@@ -123,6 +123,12 @@ def _tracked(paths: Iterable[str]) -> list[Path]:
     return [Path(name) for name in listed.split("\0") if name and (REPO / name).is_file()]
 
 
+def _missing(files: Iterable[PurePath]) -> list[str]:
+    """Which of ``DOCKER_FILES`` *files* has nothing of, however the system writes a path."""
+    have = [f.as_posix() for f in files]
+    return [p for p in DOCKER_FILES if not any(f == p or f.startswith(f"{p}/") for f in have)]
+
+
 def prepare(target: Path, version: str) -> None:
     """Write the release's source tree into *target*."""
 
@@ -133,7 +139,7 @@ def prepare(target: Path, version: str) -> None:
 
     copy(_tracked(SOURCES), target)
     docker = _tracked(DOCKER_FILES)
-    if missing := [p for p in DOCKER_FILES if not any(str(f).startswith(p) for f in docker)]:
+    if missing := _missing(docker):
         raise ReleaseError(f"not found: {', '.join(missing)}")
     copy(docker, target / "yuyutsava" / "_docker")
 

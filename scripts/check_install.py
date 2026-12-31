@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -46,7 +47,9 @@ def check(wheel: Path, python: str, extra: str) -> None:
         env.pop("LLM_PROVIDER", None)
         target = f"yuyutsava[{extra}] @ {wheel.resolve().as_uri()}" if extra else str(wheel)
         _run(["uv", "tool", "install", "--python", python, target], env)
-        command = str(Path(folder, "bin", "yuyutsava"))
+        command = shutil.which("yuyutsava", path=f"{folder}/bin")  # .exe on Windows
+        if command is None:
+            raise SystemExit(f"the install on {python} left no yuyutsava command")
         kept = _run([command, "config", "check"], env)
         if "kept on this computer" not in kept:
             raise SystemExit(f"it did not say where chats are kept:\n{kept}")

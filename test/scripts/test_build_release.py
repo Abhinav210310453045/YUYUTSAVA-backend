@@ -7,7 +7,7 @@ import re
 import tempfile
 import tomllib
 import unittest
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from unittest import mock
 
 import yaml
@@ -69,6 +69,12 @@ class TheSource(unittest.TestCase):
                     if source.startswith("."):
                         with self.subTest(source):
                             self.assertTrue((docker / source).exists())
+
+    def test_they_are_found_when_windows_writes_the_paths(self) -> None:
+        files = [PureWindowsPath(f) for f in subject._tracked(subject.DOCKER_FILES)]
+        self.assertEqual(subject._missing(files), [])
+        without = [f for f in files if "pg-init" not in f.parts]
+        self.assertEqual(subject._missing(without), ["scripts/pg-init"])
 
     def test_the_readme_has_no_link_pypi_cannot_open(self) -> None:
         readme = (self.tree / "README.md").read_text()
