@@ -5,35 +5,26 @@ pipx, or in an environment made with pip. Each is updated, repaired and given an
 optional feature with a different command, and a command for one does nothing
 useful in another. Messages that name one ask here for it.
 
-Standard library only, and cheap: error paths and ``--version`` use it.
+Standard library only, and cheap: error paths and ``--version`` use it. What the
+launcher has to know as well, on any Python, is in :mod:`yuyutsava.installed`.
 """
 
 from __future__ import annotations
 
-import contextlib
-import json
-import re
 import sys
 import tomllib
 from dataclasses import dataclass
 from enum import Enum
 from importlib import metadata
 from pathlib import Path
-from typing import Any
 
-#: The name on PyPI. The only place it is written; everything else reads it here.
-DIST = "yuyutsava"
+from yuyutsava.installed import DIST, PYTHON_FOR, asked_for, dotted, note, sqlite_problem
 
 #: Where this package's parent is: the checkout, or an environment's site-packages.
 _ROOT = Path(__file__).resolve().parents[2]
 
-
-#: One that has everything, for when the user's own does not. In the range of
-#: ``requires-python``, which is written in ``pyproject.toml``.
+#: One that has everything, for when the user's own does not.
 PYTHON = "3.13"
-#: The Python an optional feature needs, where not every version will do. For voice,
-#: the wake-word library has builds for every system on this one only.
-PYTHON_FOR = {"voice": "3.11"}
 
 
 class Kind(Enum):
@@ -57,6 +48,8 @@ class Installation:
     #: Installed as one exact version, the way a test release is: uv's own
     #: ``upgrade`` then stays on it.
     pinned: bool = False
+    #: What ``pip`` runs on. Not always what this program runs on (`yuyutsava.launch`).
+    python: str = sys.executable
 
     @property
     def is_checkout(self) -> bool:
@@ -93,26 +86,25 @@ class Installation:
         wanted = ",".join(dict.fromkeys(extras))
         target = f'"{DIST}[{wanted}]"' if wanted else DIST
         if self.kind is Kind.UV_TOOL:
-            return f"uv tool install --python {_python_for(extras)} --force {target}"
+            return f"uv tool install --force {target}"
         if self.kind is Kind.PIPX:
             return f"pipx install --force {target}"
+        if wanted and not self._pip_can_add(extras):
+            return f"uv tool install --force {target}"
         return f"{self._pip()} install {target}"
+
+    def _pip_can_add(self, extras: tuple[str, ...]) -> bool:
+        """Whether it lands where this program runs: pip keeps no record to go by."""
+        running = sys.version_info[:2]
+        return self.python == sys.executable and all(
+            PYTHON_FOR.get(extra, running) == running for extra in extras
+        )
 
     def _install_script(self) -> str:
         return f'python "{self.root / "scripts" / "install.py"}"'
 
-    @staticmethod
-    def _pip() -> str:
-        return f'"{sys.executable}" -m pip'
-
-
-def _python_for(extras: tuple[str, ...]) -> str:
-    """The Python to install on: what a feature needs, else the one that runs now.
-
-    Named, or uv would take the newest here, which can be too new for a library.
-    """
-    running = f"{sys.version_info.major}.{sys.version_info.minor}"
-    return next((PYTHON_FOR[e] for e in extras if e in PYTHON_FOR), running)
+    def _pip(self) -> str:
+        return f'"{self.python}" -m pip'
 
 
 def checkout_root() -> Path | None:
@@ -124,35 +116,15 @@ def installation() -> Installation:
     """How the running copy was installed."""
     if checkout_root() is not None:
         return Installation(Kind.CHECKOUT)
-    prefix = Path(sys.prefix)
+    # In an environment the launcher made, the install is the one it was made for.
+    ours = note(Path(sys.prefix))
+    prefix = Path(ours.get("prefix", sys.prefix))
+    asked = asked_for(prefix)
     if (prefix / "uv-receipt.toml").is_file():
-        asked = _uv_requirement(prefix / "uv-receipt.toml")
-        return Installation(
-            Kind.UV_TOOL,
-            extras=tuple(asked.get("extras", ())),
-            pinned=str(asked.get("specifier", "")).startswith("=="),
-        )
+        return Installation(Kind.UV_TOOL, extras=asked.extras, pinned=asked.pinned)
     if (prefix / "pipx_metadata.json").is_file():
-        return Installation(Kind.PIPX, extras=_pipx_extras(prefix / "pipx_metadata.json"))
-    return Installation(Kind.PIP)
-
-
-def _uv_requirement(receipt: Path) -> dict[str, Any]:
-    """What uv was asked to install, as its receipt records it."""
-    try:
-        wanted = tomllib.loads(receipt.read_text(encoding="utf-8"))["tool"]["requirements"]
-        return next(r for r in wanted if r["name"] == DIST)
-    except (OSError, ValueError, KeyError, TypeError, StopIteration):
-        return {}
-
-
-def _pipx_extras(receipt: Path) -> tuple[str, ...]:
-    try:
-        spec = json.loads(receipt.read_text(encoding="utf-8"))["main_package"]["package_or_url"]
-        found = re.search(r"\[([^\]]+)\]", spec)
-    except (OSError, ValueError, KeyError, TypeError):
-        return ()
-    return tuple(e.strip() for e in found.group(1).split(",")) if found else ()
+        return Installation(Kind.PIPX, extras=asked.extras)
+    return Installation(Kind.PIP, python=ours.get("python", sys.executable))
 
 
 def product_version() -> str:
@@ -185,36 +157,18 @@ def start_problem() -> str:
     )
 
 
-def sqlite_problem() -> str:
-    """Why this Python cannot keep chats in files, or ``""``.
-
-    SQLite is part of Python. Some systems split it off, or build Python without its
-    text search, and then nothing of YUYUTSAVA's can start.
-    """
-    try:
-        import sqlite3  # noqa: PLC0415 — whether it is here is the question
-
-        with contextlib.closing(sqlite3.connect(":memory:")) as db:
-            db.execute("CREATE VIRTUAL TABLE t USING fts5(x)")
-    except ImportError:
-        return "this Python came without SQLite, which keeps your chats"
-    except sqlite3.Error:
-        return "the SQLite in this Python cannot search text, which YUYUTSAVA needs"
-    return ""
-
-
 def complete_python_command() -> str:
     """Install YUYUTSAVA again on a Python that uv brings, which has everything."""
     extras = ",".join(installation().extras)
     target = f'"{DIST}[{extras}]"' if extras else DIST
-    python = next((PYTHON_FOR[e] for e in installation().extras if e in PYTHON_FOR), PYTHON)
+    named = [dotted(PYTHON_FOR[e]) for e in installation().extras if e in PYTHON_FOR]
+    python = named[0] if named else PYTHON
     return f"uv tool install --managed-python --python {python} --force {target}"
 
 
 __all__ = [
     "DIST",
     "PYTHON",
-    "PYTHON_FOR",
     "Installation",
     "Kind",
     "checkout_root",

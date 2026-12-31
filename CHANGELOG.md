@@ -43,8 +43,9 @@ The first release you can install without the source code.
   chats on this computer checks just that: the folder, and Python's own SQLite, with what to
   do if either fails. Postgres that isn't running is one question, with the way that needs
   nothing first. `yuyutsava config check` no longer tests services you don't use.
-- **Any Python from 3.11 to 3.14.** Only voice needs a certain one, 3.11, and the command
-  YUYUTSAVA gives you says so.
+- **Any Python will do.** YUYUTSAVA runs on 3.11 to 3.14, and on 3.11 with voice. If yours
+  is too old or too new, it gets its own at the first start, once for your account, in
+  `~/.local/share/yuyutsava`. Yours stays as it is, and no command names a version.
 - **`yuyutsava permissions`**, `/permissions` in a chat and **Settings → Permissions** list
   what you allowed and take it back. Three levels: Standard, Careful and Read only. See
   [the guide](docs/guides/permissions.md).
@@ -464,7 +465,7 @@ The first release you can install without the source code.
 - **On Windows the start no longer fills the screen with `←[2K`.** The classic console is
   asked for colours and cursor movement before the first line. One that has none gets plain
   text.
-- **Voice installs on Linux.** The command names the one Python its wake word has a build for.
+- **Voice installs on Linux**, on the one Python its wake word has a build for there.
 - **A search key given to setup reached the daemon and not the terminal**, because each
   loaded settings its own way. There is now one loader, in one order: your shell,
   `settings.toml`, `.env`, the default.

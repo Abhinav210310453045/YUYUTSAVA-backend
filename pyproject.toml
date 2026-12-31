@@ -1,11 +1,12 @@
 [project]
 name = "yuyutsava"
-version = "1.0.0rc6"
+version = "1.0.0rc7"
 description = "An AI agent that works on your computer, from your terminal, with the models you choose"
 readme = "README.md"
 # Where every library is ready to install, on Windows, Linux and Apple-chip Macs. Below
 # it Deep Agents and LangGraph refuse; above it some twenty have no build yet and would
-# be compiled. Voice alone needs 3.11 (`PYTHON_FOR` in config/installation.py).
+# be compiled. Voice alone needs 3.11. The published package installs on any other Python
+# too, and gets one of these by itself: yuyutsava/launch.py, scripts/build_release.py.
 requires-python = ">=3.11,<3.15"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
@@ -164,6 +165,11 @@ voice = [
     "comtypes>=1.2.0 ; sys_platform == 'win32'",
     "pywin32>=306 ; sys_platform == 'win32'",
 ]
+# What the published package has instead of its libraries, on a Python they have no build
+# for: yuyutsava/launch.py gets one that fits with it. Not a feature anyone asks for.
+launcher = [
+    "uv>=0.12,<1",
+]
 # Global hotkeys on Linux; every other system has them in the base install.
 hotkeys = [
     "pynput>=1.8.1",
@@ -216,7 +222,7 @@ dev = [
 ]
 
 [project.scripts]
-yuyutsava = "yuyutsava.cli.entry:main"
+yuyutsava = "yuyutsava.launch:main"
 
 [build-system]
 # >=1.27 for PEP 639: the SPDX `license` string and the `license-files` array

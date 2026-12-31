@@ -10,6 +10,8 @@ version *ranges*, so each user would get whatever is newest that day, which no t
 ever ran (R-BUG-28 was one of those). This builds from a temporary copy in which
 
 * every library is the exact version in ``uv.lock``, the optional features included;
+* the libraries are only for the Pythons they are ready for; any other Python installs
+  ``uv`` instead, with which ``yuyutsava/launch.py`` gets one that fits;
 * the Docker files ``yuyutsava setup --section storage`` starts are inside the
   package, because an installed copy has no checkout to find them in;
 * the README's links are whole addresses, because PyPI has no repository to resolve
@@ -33,6 +35,7 @@ from collections.abc import Iterable
 from pathlib import Path, PurePath
 
 import tomlkit
+from packaging.markers import Marker
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
@@ -42,6 +45,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(REPO))
 
 from scripts.set_version import versions  # noqa: E402 — found by the line above
+from yuyutsava import installed  # noqa: E402 — the same
 
 #: What the wheel is built from; ``_docker`` keeps the layout the compose files expect.
 SOURCES = ("yuyutsava", "pyproject.toml", "README.md", "LICENSE", "NOTICE")
@@ -53,7 +57,18 @@ DOCKER_FILES = (
 )
 
 #: Extras for working on YUYUTSAVA, which a user has no use for.
-NOT_PUBLISHED = frozenset({"dev", "streamlit"})
+NOT_PUBLISHED = frozenset({"dev", "streamlit", "launcher"})
+
+#: The oldest Python the package installs on. ``yuyutsava/launch.py`` has to run there.
+INSTALLS_ON = ">=3.9"
+_FITS = (
+    f"python_version >= '{installed.dotted(installed.OLDEST)}' and "
+    f"python_version <= '{installed.dotted(installed.NEWEST)}'"
+)
+_FITS_NOT = (
+    f"python_version < '{installed.dotted(installed.OLDEST)}' or "
+    f"python_version > '{installed.dotted(installed.NEWEST)}'"
+)
 
 
 class ReleaseError(RuntimeError):
@@ -82,19 +97,36 @@ def locked(extra: str = "") -> list[str]:
     return [line.strip() for line in text.splitlines() if line.strip()]
 
 
+def only(lines: Iterable[str], marker: str) -> list[str]:
+    """*lines* of requirements, wanted only where *marker* holds as well."""
+    found = [Requirement(line) for line in lines]
+    for need in found:
+        need.marker = Marker(f"({need.marker}) and ({marker})" if need.marker else marker)
+    return [str(need) for need in found]
+
+
 def pin(pyproject: str) -> str:
-    """*pyproject* with every range replaced by what the lock installs."""
+    """*pyproject* with every range replaced by what the lock installs, where it fits."""
     document = tomlkit.parse(pyproject)
     project = document["project"]
     base = locked()
-    project["dependencies"] = tomlkit.item(base).multiline(True)
+    uv = [line for line in locked("launcher") if line not in set(base)]
+    project["requires-python"] = INSTALLS_ON
+    listed = only(base, _FITS) + only(uv, _FITS_NOT)
+    project["dependencies"] = tomlkit.item(listed).multiline(True)
     features = project["optional-dependencies"]
     for extra in list(features):
         if extra in NOT_PUBLISHED:
             del features[extra]
         else:
             more = [line for line in locked(extra) if line not in set(base)]
-            features[extra] = tomlkit.item(more).multiline(True)
+            python = installed.PYTHON_FOR.get(extra)
+            if python is None:
+                listed = only(more, _FITS)
+            else:
+                here = f"python_version == '{installed.dotted(python)}'"
+                listed = only(more, here) + only(uv, here.replace("==", "!="))
+            features[extra] = tomlkit.item(listed).multiline(True)
     return tomlkit.dumps(document)
 
 

@@ -44,10 +44,13 @@ powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/Abh
 uv tool install yuyutsava
 ```
 
-**Python:** any from 3.11 to 3.14 works. If you have another one, or none, the first two
-commands get YUYUTSAVA its own and leave yours as it is. With `uv` or `pip` yourself, add
-`--python 3.13` to the `uv` command when it says yours doesn't fit. Macs with an Intel chip
-aren't supported: a library it needs for secure connections has dropped them.
+**Any Python will do**, too old or too new included. YUYUTSAVA runs on 3.11 to 3.14; if
+yours is another one, it gets its own at the first start and leaves yours as it is. That
+happens once for your account, and every folder uses it. With `pip` you need at least
+Python 3.9; the commands above don't need one at all.
+
+Macs with an Intel chip and Windows computers with an ARM chip aren't supported: some
+libraries have no builds for them.
 
 You don't need Docker or a database
 either. Docker is only for running agents' commands [in a sandbox](#sandboxed-execution),
@@ -70,7 +73,14 @@ yuyutsava "list every Python file here and count the lines"
 | Update | `uv tool upgrade yuyutsava` |
 | Remove | `uv tool uninstall yuyutsava` (your chats and settings stay in `~/.yuyutsava`) |
 | Add a feature | `uv tool install --force "yuyutsava[visuals]"` |
-| Add voice | `uv tool install --python 3.11 --force "yuyutsava[voice]"`: the wake word needs Python 3.11 |
+| Add voice | `uv tool install --force "yuyutsava[voice]"` |
+
+If YUYUTSAVA got a Python of its own, that is one more folder to remove:
+
+| | |
+|---|---|
+| Windows (PowerShell) | `Remove-Item -Recurse -Force "$HOME\.local\share\yuyutsava"` |
+| macOS and Linux | `rm -rf ~/.local/share/yuyutsava` |
 
 The features to add: `voice`, `visuals` (charts and tables), `vision` (the webcam),
 `hotkeys` (Linux only), and the providers `vertex`, `bedrock`, `mistral` and `cohere`. For several,

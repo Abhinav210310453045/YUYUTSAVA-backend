@@ -12,6 +12,7 @@ from unittest import mock
 
 import yaml
 from packaging.requirements import Requirement
+from packaging.specifiers import SpecifierSet
 
 from test.support.paths import REPO
 
@@ -49,6 +50,29 @@ class TheSource(unittest.TestCase):
         self.assertGreaterEqual(wanted, {"voice", "visuals", "vertex", "hotkeys"})
         self.assertEqual(wanted - features, set())
         self.assertFalse(features & subject.NOT_PUBLISHED)
+
+    def test_a_python_without_builds_gets_uv_and_nothing_else(self) -> None:
+        self.assertIn("3.9.6", SpecifierSet(self.project["requires-python"]))
+        voice = self.project["optional-dependencies"]["voice"]
+        for version, base, with_voice in (
+            ("3.9", {"uv"}, {"uv"}),
+            ("3.15", {"uv"}, {"uv"}),
+            ("3.13", None, {"uv"}),
+            ("3.11", None, None),
+        ):
+            for lines, wanted in (
+                (self.project["dependencies"], base),
+                (voice, with_voice),
+            ):
+                on = {"python_version": version, "python_full_version": f"{version}.0"}
+                needs = [Requirement(line) for line in lines]
+                names = {n.name for n in needs if n.marker is None or n.marker.evaluate(on)}
+                with self.subTest(version, wanted=wanted):
+                    if wanted is None:
+                        self.assertNotIn("uv", names)
+                        self.assertGreater(len(names), 10)
+                    else:
+                        self.assertEqual(names, wanted)
 
     def test_linux_needs_no_compiler(self) -> None:
         linux = {"sys_platform": "linux", "platform_machine": "x86_64", "python_version": "3.12"}

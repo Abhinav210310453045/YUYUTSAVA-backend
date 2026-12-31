@@ -43,6 +43,7 @@ LAYERS: dict[str, int] = {
     "ansi": 0,
     "text": 0,
     "wav": 0,
+    "installed": 0,
     # L1 — foundations
     "storage.paths": 1,
     "storage.ids": 1,
@@ -90,6 +91,7 @@ LAYERS: dict[str, int] = {
     "cli": 5,
     "daemon": 5,
     "channels": 5,
+    "launch": 5,
 }
 
 #: Upward imports that exist today, as (importer unit, imported unit). Shrinks only.

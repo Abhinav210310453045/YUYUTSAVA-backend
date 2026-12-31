@@ -92,12 +92,12 @@ root injects the implementation.
 
 | Layer | Packages |
 |---|---|
-| **L0** — leaves | `ports`, `models`, `aio`, `platform`, `config` (environment helpers and dependency-free settings), `text`, `wav` (text helpers), `ansi` (the terminal palette) |
+| **L0** — leaves | `ports`, `models`, `aio`, `platform`, `config` (environment helpers and dependency-free settings), `text`, `wav` (text helpers), `ansi` (the terminal palette), `installed` (what an install says about itself, on any Python) |
 | **L1** — foundations | `storage.paths`, `storage.ids`, `storage.dialect`, `llm`, `run_context` (the active run's thread and agent path), `config.env_file`, `config.settings_file`, `config.source` (the settings files, which live in the state directory) |
 | **L2** — domains and stores | `storage`, `retrieval`, `memory`, `skills`, `prefs`, `visuals`, `artifacts`, `attachments` (files given to a chat), `events`, `voice` (backends plus the pipeline built on them), `websearch` (the `ws_*` tools), `discovery` (imports nothing else from the package; `skills` builds on it), `config.checks` (whether a setting works, the database included), `setup` (starting the containers a server uses) |
 | **L3** — agent capabilities | `policy`, `context`, `mcp`, `consent`, `docker_sandbox` |
 | **L4** — agent assembly | `core`, `agents`, `conversation`, `todoboard`, `async_subagents` |
-| **L5** — composition roots | `cli`, `daemon`, `channels` |
+| **L5** — composition roots | `cli`, `daemon`, `channels`, `launch` (the `yuyutsava` command, on any Python) |
 
 **STD-LAY-1 — Imports point down the table.** *Enforced:* `test/architecture/test_import_layers.py`,
 whose allowlist of today's violations may only shrink (W1, W3).

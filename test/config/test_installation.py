@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sqlite3
 import subprocess
 import sys
@@ -17,11 +16,9 @@ from unittest import mock
 from packaging.specifiers import SpecifierSet
 
 from test.support.paths import REPO
+from yuyutsava import installed
 from yuyutsava.config import installation as subject
 from yuyutsava.config.installation import Installation, Kind, installation
-
-#: The Python these tests run on, as a command names it.
-RUNNING = f"{sys.version_info.major}.{sys.version_info.minor}"
 
 
 class HowItWasInstalled(unittest.TestCase):
@@ -52,13 +49,12 @@ class HowItWasInstalled(unittest.TestCase):
         self.assertEqual(found.update_command(), "uv tool upgrade yuyutsava")
         self.assertEqual(
             found.add_command("voice"),
-            'uv tool install --python 3.11 --force "yuyutsava[vertex,voice]"',
+            'uv tool install --force "yuyutsava[vertex,voice]"',
         )
         self.assertEqual(found.add_command("vertex"), found.repair_command())
         self.assertEqual(
             found.add_command("bedrock"),
-            f'uv tool install --python {RUNNING} --force "yuyutsava[vertex,bedrock]"',
-            "a feature that runs anywhere must not change the Python",
+            'uv tool install --force "yuyutsava[vertex,bedrock]"',
         )
 
     def test_a_test_release_is_not_told_to_upgrade_which_would_leave_it_there(self) -> None:
@@ -68,7 +64,7 @@ class HowItWasInstalled(unittest.TestCase):
         )
         self.assertEqual(
             installation().update_command(),
-            'uv tool install --python 3.11 --force "yuyutsava[voice]"',
+            'uv tool install --force "yuyutsava[voice]"',
         )
 
     def test_pipx(self) -> None:
@@ -81,9 +77,33 @@ class HowItWasInstalled(unittest.TestCase):
 
     def test_anything_else_uses_the_python_that_is_running(self) -> None:
         self.assertEqual(
-            installation().add_command("voice"),
-            f'"{sys.executable}" -m pip install "yuyutsava[voice]"',
+            installation().add_command("visuals"),
+            f'"{sys.executable}" -m pip install "yuyutsava[visuals]"',
         )
+
+    def test_pip_on_the_wrong_python_for_a_feature_is_not_suggested(self) -> None:
+        with mock.patch.object(sys, "version_info", (3, 13, 0)):
+            self.assertEqual(
+                installation().add_command("voice"),
+                'uv tool install --force "yuyutsava[voice]"',
+            )
+
+    def test_in_its_own_environment_it_names_the_install_it_was_made_for(self) -> None:
+        own = self.prefix / "own"
+        own.mkdir()
+        (own / "yuyutsava.json").write_text(
+            json.dumps({"prefix": str(self.prefix), "python": "/theirs/python"})
+        )
+        with mock.patch.object(sys, "prefix", str(own)):
+            self.assertEqual(
+                installation().update_command(),
+                '"/theirs/python" -m pip install --upgrade yuyutsava',
+            )
+            (self.prefix / "uv-receipt.toml").write_text(
+                '[tool]\nrequirements = [{ name = "yuyutsava", extras = ["voice"] }]\n'
+            )
+            self.assertEqual(installation().update_command(), "uv tool upgrade yuyutsava")
+            self.assertEqual(installation().extras, ("voice",))
 
     def test_a_receipt_that_does_not_read_is_no_features_not_a_crash(self) -> None:
         for text in ("", "[tool]\n", "not toml ["):
@@ -91,7 +111,7 @@ class HowItWasInstalled(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(
                     installation().repair_command(),
-                    f"uv tool install --python {RUNNING} --force yuyutsava",
+                    "uv tool install --force yuyutsava",
                 )
 
 
@@ -117,7 +137,7 @@ class TheMessages(unittest.TestCase):
 
         wrong = ("pip install", "scripts/install.py", "uv sync", "uv run yuyutsava")
         for path in (REPO / "yuyutsava").rglob("*.py"):
-            if path.name == "installation.py":
+            if path.name in ("installation.py",):
                 continue
             tree = ast.parse(path.read_text(encoding="utf-8"))
             docs = {
@@ -150,6 +170,11 @@ class ThePythonItNeeds(unittest.TestCase):
         self.assertEqual(ci.count(f"python-version: [{listed}]"), 2)
         started = (REPO / "scripts" / "check_install.py").read_text()
         self.assertIn(f"PYTHONS = ({listed})", started)
+        self.assertIn(f'VOICE = "{installed.dotted(installed.PYTHON_FOR["voice"])}"', started)
+
+    def test_the_launcher_goes_by_the_same_range(self) -> None:
+        named = [installed.dotted(v) for v in (installed.OLDEST, installed.NEWEST)]
+        self.assertEqual(named, [self.versions[0], self.versions[-1]])
 
     def test_the_install_scripts_ask_for_the_same_range(self) -> None:
         for name in ("install.sh", "install.ps1"):
@@ -158,15 +183,14 @@ class ThePythonItNeeds(unittest.TestCase):
             said = f"{self.versions[0]} to {self.versions[-1]}"
             self.assertIn(said, text, f"{name} says another range than it asks for")
 
-    def test_the_readme_forces_no_version_but_for_voice(self) -> None:
+    def test_the_readme_has_nobody_name_a_python(self) -> None:
         text = (REPO / "README.md").read_text(encoding="utf-8")
         self.assertIn("uv tool install yuyutsava\n", text)
         self.assertIn(f"{self.versions[0]} to {self.versions[-1]}", text)
-        for version in re.findall(r"uv tool install[^\n`]*--python (\S+)[^\n`]*voice", text):
-            self.assertEqual(version, subject.PYTHON_FOR["voice"])
+        self.assertNotIn("--python", text.partition("## ")[2].partition("Working on")[0])
 
     def test_the_ones_named_in_commands_are_in_it(self) -> None:
-        for version in (subject.PYTHON, *subject.PYTHON_FOR.values()):
+        for version in (subject.PYTHON, *map(installed.dotted, installed.PYTHON_FOR.values())):
             self.assertIn(version, self.versions)
 
 

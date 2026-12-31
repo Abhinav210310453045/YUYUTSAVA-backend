@@ -42,8 +42,8 @@ python scripts/install.py     # the one way in; voice is on by default
 
 The installer pins the interpreter to `.python-version`, which the voice extra
 needs: its `onnxruntime<1.20` pin has no 3.13 wheel, and on Linux openWakeWord's
-`tflite-runtime` stops at 3.11. That is why an installed YUYUTSAVA adds voice with
-`uv tool install --python 3.11 --force "yuyutsava[voice]"`. A hand-rolled `uv sync
+`tflite-runtime` stops at 3.11. An installed YUYUTSAVA sees to that itself: after
+`uv tool install --force "yuyutsava[voice]"` it gets a 3.11 of its own if yours is another. A hand-rolled `uv sync
 --extra voice` on the machine's newest Python is how that bites.
 
 Voice providers are **config-driven, not hardcoded** (Settings → "Voice" group):
