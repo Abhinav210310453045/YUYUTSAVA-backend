@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import http.server
+import inspect
 import json
 import os
 import shutil
@@ -30,9 +31,12 @@ import pytest
 from test.support.permissions import SECRET, PermissionCase, text_of
 from yuyutsava.config.execution import DockerSettings, ExecutionSettings
 from yuyutsava.config.settings_file import LOADED, loaded_names
+from yuyutsava.permissions import Permit
+from yuyutsava.permissions.facts import Action, Run
 from yuyutsava.permissions.rules import Rule
 from yuyutsava.sandbox import Sandbox, Status, bubblewrap, status
-from yuyutsava.sandbox.spec import deletable
+from yuyutsava.sandbox.in_project import look
+from yuyutsava.sandbox.spec import deletable, spec_for
 
 _IMAGE = os.environ.get("YUYUTSAVA_TEST_DOCKER_IMAGE", "")
 
@@ -284,6 +288,18 @@ class InTheSandbox(PermissionCase):
         time.sleep(0.5)
         left = subprocess.run(["pgrep", "-f", f"sleep {seconds}"], capture_output=True, text=True)
         self.assertEqual(left.stdout, "")
+
+
+class TheLinuxMounts(PermissionCase):
+    def test_nothing_is_mounted_after_the_root_is_made_read_only(self) -> None:
+        run = Run("true", sandboxed=True)
+        permit = Permit(Action("tr_execute_in_sandbox", (run,)), self.gateway.zones())
+        spec = spec_for(permit, self.gateway._layout, self.runner.sandbox_root)
+        options = bubblewrap.mounts(spec, look(spec), landlock=True)
+        self.assertEqual(options[-2:], ["--remount-ro", "/"])
+        self.assertEqual(options.count("--remount-ro"), 1)
+        whole = inspect.getsource(bubblewrap.run)
+        self.assertNotIn("bind", whole, "a mount outside `mounts` would come too late")
 
 
 class WhereDeletingIsAllowed(unittest.TestCase):

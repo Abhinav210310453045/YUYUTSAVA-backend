@@ -12,6 +12,7 @@ import json
 import os
 import stat
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -20,8 +21,8 @@ from yuyutsava.permissions.describe import short_path
 from yuyutsava.permissions.rules import Rule
 from yuyutsava.permissions.store import AccessStore
 
-#: Every file on this disk: ``/``, or ``C:\\``.
-_DISK = Path(os.path.abspath(os.sep)).anchor
+#: Every file on the disk these tests use: ``/``, or ``C:\\``.
+_DISK = Path(tempfile.gettempdir()).resolve().anchor
 _ALLOW_ALL = {"decision": "allow", "do": "read", "path": _DISK, "whole_folder": True, "id": "r_x"}
 
 

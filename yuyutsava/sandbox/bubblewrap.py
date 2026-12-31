@@ -112,8 +112,11 @@ def mounts(spec: Spec, found: Found, *, landlock: bool) -> list[str]:
     for path in spec.scratch:
         os.makedirs(path, exist_ok=True)
         out += ["--bind", path, path]
-    # The folders above are made in an empty, writable root. A file written there
-    # would seem saved and be gone afterwards.
+    # Our own helper, which then starts the command.
+    helper = str(Path(inside.__file__).resolve())
+    out += ["--ro-bind", helper, helper]
+    # Last, for nothing can be mounted after it: the folders above were made in an
+    # empty root. A file written there would seem saved and be gone afterwards.
     return [*out, "--remount-ro", "/"]
 
 
@@ -136,7 +139,6 @@ async def run(
         "--die-with-parent",
         "--new-session",
         *mounts(spec, found, landlock=landlock),
-        *("--ro-bind", script, script),
         *("--chdir", spec.cwd),
         *(python, "-I", script, json.dumps(asked), *command),
     ]
