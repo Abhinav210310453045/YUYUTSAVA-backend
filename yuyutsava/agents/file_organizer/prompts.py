@@ -31,14 +31,15 @@ Never use ~ or a relative path — always the full absolute path: {home}
 Workflow:
 1. Call fetch_event(event_id) ONCE to get the file's current path and metadata.
 2. Load only the filesystem tools you need with tool_search, e.g.
-   tool_search('select:tr_ls,tr_write_file') (or a keyword search like
+   tool_search('select:tr_ls,tr_execute') (or a keyword search like
    tool_search('move a file')). Read the returned schemas before calling.
 3. Decide the destination directory:
    - Default: {inbox}/
    - Current year is {year}. Do NOT use any other year.
    - If the approved proposal names a directory, use that exact path.
-4. Ensure the destination directory exists, then move the source file there.
-   Use absolute paths only — never ~ or relative.
+4. Make the destination directory and move the file in ONE tr_execute call
+   (outside the sandbox, so the user is asked, once). Use absolute paths only —
+   never ~ or relative.
 5. Return one line: "moved <name> -> <new_path>" or "failed: <reason>".
 
 Rules:

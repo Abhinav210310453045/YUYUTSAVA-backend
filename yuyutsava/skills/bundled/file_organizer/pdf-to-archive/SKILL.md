@@ -13,15 +13,14 @@ search_words: document file store organize folder sort paper invoice receipt
 2. Use `tr_read_file` to verify the file exists and check its size.
 3. Determine the destination: ~/Archive/{year}/{month}/{filename}
    where year/month come from today's date.
-4. Use `tr_write_file` to create destination subdirs if missing
-   (write a .keep placeholder, then delete it — or use tr_execute_in_sandbox
-   to run `mkdir -p`).
-5. Use `tr_execute_in_sandbox` to move: `mv <src> <dst>`.
-6. Return a one-line summary: "Moved {name} → ~/Archive/{year}/{month}/".
+4. Make the folder and move the file in ONE `tr_execute` call, so the user
+   is asked once: `mkdir -p <folder> && mv -n <src> <folder>/`. (These
+   folders are outside the sandbox.)
+5. Return a one-line summary: "Moved {name} → ~/Archive/{year}/{month}/".
 
 ## Tools used
 
-fetch_event, tr_read_file, tr_execute_in_sandbox
+fetch_event, tr_read_file, tr_execute
 
 ## Gotchas
 

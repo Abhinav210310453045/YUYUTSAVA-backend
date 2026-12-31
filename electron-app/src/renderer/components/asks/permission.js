@@ -23,6 +23,9 @@ export function toolGroups(iv) {
   return groups
 }
 
+// The server's own name for the tool the question is about. Every yes includes it.
+export const askedTool = (iv) => (iv.tool || '').split('__').slice(1).join('__')
+
 // What was asked for ahead of time, and what is ticked to begin with: everything
 // but the ones with a warning.
 export const itemsOf = (iv) => iv.items || []

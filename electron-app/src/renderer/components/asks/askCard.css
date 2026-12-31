@@ -350,6 +350,10 @@ textarea.ask-card__proposed {
   align-items: center;
   gap: 8px;
 }
+.ask-tools input {
+  flex: none;
+  accent-color: var(--text-1);
+}
 .ask-tools small {
   color: var(--text-3);
 }

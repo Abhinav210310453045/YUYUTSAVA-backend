@@ -28,6 +28,7 @@ from yuyutsava.cli.render.tool_format import sanitize
 from yuyutsava.permissions.answers import permission_keys
 from yuyutsava.policy.interrupt_format import (
     body_for_interrupt,
+    covers_label,
     options_for_interrupt,
     pick_hint,
     title_for_interrupt,
@@ -70,7 +71,7 @@ def print_ask_panel(console: Console, payload: dict[str, Any]) -> None:
         parts.append(Text.assemble(("The agent says: ", "chrome"), said))
     for choice in payload.get("choices") or []:
         if choice.get("covers"):
-            covers = ("If you allow more than once: ", "chrome")
+            covers = (f"{covers_label(payload)}: ", "chrome")
             parts.append(Text.assemble(covers, visible(str(choice["covers"]))))
             break
     if hint := pick_hint(payload):

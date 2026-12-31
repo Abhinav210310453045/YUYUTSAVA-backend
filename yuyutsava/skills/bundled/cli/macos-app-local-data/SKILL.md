@@ -17,8 +17,9 @@ search_words: imessage sms texts emails notes bookmarks history playlist convers
    - `~/Library/Containers/<bundle.id>/Data/Library/Application Support/`
    - `~/Library/Application Support/<App>/` (unsandboxed — Chrome, Slack)
    Find it with a bounded search, never a full-disk walk:
-   `find ~/Library -maxdepth 4 -iname '*<app>*' -maxdepth 4` or a glob in
-   tr_run_python. Stop at the first hit.
+   tr_glob on one of the three, for `*<app>*`. Stop at the first hit.
+   All of this is outside the workspace, so it asks the user; a script that
+   reads it names the folder in read=.
 2. **Copy before you read.** `shutil.copy2` the store into the SANDBOX
    along with any `-wal`/`-shm`/`.lock` siblings, then open the copy. The
    app has it open; reading the live file risks stale pages, and any write

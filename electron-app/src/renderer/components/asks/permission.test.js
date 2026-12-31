@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { coversOf, isPermission, itemsOf, replyFor, tickedFirst, toolGroups } from './permission'
+import {
+  askedTool,
+  coversOf,
+  isPermission,
+  itemsOf,
+  replyFor,
+  tickedFirst,
+  toolGroups,
+} from './permission'
 
 const tool = (name, more = {}) => ({ name, read_only: false, deletes: false, ...more })
 
@@ -39,6 +47,11 @@ describe('a permission question', () => {
       answer: 'project',
       pick: ['a', 'b'],
     })
+  })
+
+  it('knows which tool of a server it is about', () => {
+    expect(askedTool({ tool: 'github__create__issue' })).toBe('create__issue')
+    expect(askedTool({ tool: 'tr_execute' })).toBe('')
   })
 
   it('ticks what an agent asks for ahead, except what comes with a warning', () => {

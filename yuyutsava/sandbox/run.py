@@ -81,7 +81,7 @@ def _look(settings: ExecutionSettings) -> Status:
     if host.is_linux:
         why = bubblewrap.missing()
         if why:
-            return Status("", why, bubblewrap.HOW_TO_GET_IT)
+            return Status("", why, bubblewrap.how_to_get_it())
         return Status(
             "bubblewrap",
             "Commands run in a bubblewrap sandbox.",

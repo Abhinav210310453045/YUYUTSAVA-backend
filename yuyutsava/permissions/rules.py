@@ -7,11 +7,12 @@ they read. A rule that would need to say "every command" cannot be written.
 
 from __future__ import annotations
 
+import os
 import re
 import time
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from typing import Any
 
 from yuyutsava.permissions.facts import (
@@ -206,6 +207,20 @@ class Rule:
         return all(any(is_within(d, a) for a in self.may_delete_in) for d in run.delete_in) and all(
             any(host_matches(a, h) for a in self.hosts) for h in run.hosts
         )
+
+
+def moved(rule: Rule, old: str, new: str) -> Rule:
+    """*rule* for another project: its places in *old* are the same places in *new*."""
+
+    def _move(path: str) -> str:
+        return new + path[len(old) :] if path == old or path.startswith(old + os.sep) else path
+
+    return replace(
+        rule,
+        path=_move(rule.path),
+        folder=_move(rule.folder),
+        may_delete_in=tuple(map(_move, rule.may_delete_in)),
+    )
 
 
 #: The fields a rule of each kind cannot do without.

@@ -92,7 +92,7 @@ class AnMcpServersTools(_WithAServer):
     def test_the_question_names_them_and_says_whose_word_it_is(self) -> None:
         self.call("hub__drop")
         (asked,) = self.person.asked
-        self.assertIn("It says: it can delete", text_of(asked))
+        self.assertIn("hub says: this can delete", text_of(asked))
         shown = body_for_interrupt(asked)
         self.assertIn("s read: its 2 reading tools", shown)
         self.assertIn("s all: all 3 that don't delete", shown)
@@ -226,6 +226,21 @@ class Bundles(_WithAServer):
         self.run_it("remove", "reading")
         self.assertEqual(self.store.bundles(), {})
         self.assertEqual(len(rules()), 1)
+
+    def test_a_bundle_means_the_project_it_is_used_in(self) -> None:
+        self.sandbox = True
+        self.start()
+        self.person.answer = "project"
+        self.call("tr_request_access", commands=["npm install a"], delete=["."], folder=".")
+        self.run_it("save", "npm")
+        other = self.root / "other"
+        other.mkdir()
+        reply = mock.AsyncMock(return_value="y")
+        with mock.patch("yuyutsava.cli.commands.permissions.read_line", reply):
+            _, said = self.run_it("use", "npm", folder=other)
+        self.assertIn("in this project", said)
+        (rule,) = self.store.access(self.store.project_file(str(other))).rules
+        self.assertEqual((rule.folder, rule.may_delete_in), (str(other), (str(other),)))
 
 
 class TheProjectsOwnSkills(PermissionCase):

@@ -145,7 +145,7 @@ class CommandsInTheSandbox(PermissionCase):
     def test_deleting_and_websites_ask_and_say_what(self) -> None:
         self.call("tr_execute_in_sandbox", command="npm install", delete=["node_modules"])
         asked = text_of(self.person.asked[0])
-        self.assertIn(f"May delete in: {self.project / 'node_modules'}", asked)
+        self.assertIn("May delete in: node_modules", asked)
         self.questions()
         self.call("tr_execute_in_sandbox", command="npm i", hosts=["https://registry.npmjs.org/x"])
         self.assertIn("May connect to: registry.npmjs.org", text_of(self.person.asked[0]))

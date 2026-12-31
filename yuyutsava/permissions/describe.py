@@ -106,6 +106,15 @@ def short_path(path: str) -> str:
     return f"~{path[len(home) :]}" if path == home or path.startswith(home + os.sep) else path
 
 
+def place_words(path: str, project: str) -> str:
+    """*path* as the user thinks of it: ``this project``, ``src`` in it, or ``~/other``."""
+    if project and path == project:
+        return "this project"
+    if project and is_within(path, project):
+        return os.path.relpath(path, project)
+    return short_path(path)
+
+
 def _texts(value: Any) -> tuple[str, ...]:
     if isinstance(value, str):
         value = [value]

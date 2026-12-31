@@ -420,6 +420,7 @@ class Gateway:
             if not agent or path.endswith(agent)
             else f"{path}/{agent}".strip("/"),
             "notes": notes,
+            "project": real_path(str(self.project)),
         }
         server = next((f.fact.server for f in asking if isinstance(f.fact, McpCall)), "")
         if action.ahead:
@@ -489,7 +490,7 @@ class Gateway:
 
     def _log(self, action: Action, agent: str, session: str, decision: str, why: str) -> None:
         facts = [_words(f) for f in action.facts]
-        logger.info("%s: %s | %s | %s", decision, action.tool, "; ".join(facts), why)
+        logger.debug("%s: %s | %s | %s", decision, action.tool, "; ".join(facts), why)
         self.store.log(
             {
                 "decision": decision,

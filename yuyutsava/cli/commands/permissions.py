@@ -40,7 +40,7 @@ from yuyutsava.permissions.overview import (
     overview,
     rule_words,
 )
-from yuyutsava.permissions.rules import DENY
+from yuyutsava.permissions.rules import DENY, moved
 from yuyutsava.permissions.store import LEVELS, AccessStore, access_store
 from yuyutsava.permissions.zones import real_path
 from yuyutsava.sandbox import status
@@ -51,6 +51,10 @@ LEVEL_WORDS = {
     "careful": "asks before every change and command too",
     "read_only": "only reads: changes nothing, runs nothing",
 }
+
+
+#: Stands for the project in a saved bundle.
+_HERE = "{project}"
 
 
 def run_permissions(argv: list[str]) -> int:
@@ -201,7 +205,8 @@ def _bundle(args: argparse.Namespace, store: AccessStore) -> int:
         rules = store.access(here).rules
         if not rules:
             raise ValueError("nothing is allowed for this folder yet, so there is nothing to keep")
-        store.save_bundle(args.name, rules)
+        # Kept without this folder's name, so it means the project it is used in.
+        store.save_bundle(args.name, (moved(r, real_path(args.workspace), _HERE) for r in rules))
         _say(f"Saved {len(rules)} as {visible(args.name)}.")
         return 0
     rules = store.bundles().get(args.name, ())
@@ -219,7 +224,9 @@ def _bundle(args: argparse.Namespace, store: AccessStore) -> int:
         _say("Nothing changed.")
         return 1
     for rule in rules:
-        new = replace(rule, id=f"r_{uuid.uuid4().hex[:10]}")
+        new = replace(
+            moved(rule, _HERE, real_path(args.workspace)), id=f"r_{uuid.uuid4().hex[:10]}"
+        )
         store.add_rule(here, new, about=real_path(args.workspace))
     _say(f"Allowed. {DIM}Take one back: yuyutsava permissions remove <id>{RESET}")
     return 0

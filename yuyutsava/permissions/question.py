@@ -18,7 +18,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from yuyutsava.models.interrupts import PermissionChoice, PermissionInterrupt, PermissionLine
-from yuyutsava.permissions.describe import short_path
+from yuyutsava.permissions.describe import place_words
 from yuyutsava.permissions.facts import (
     Action,
     Connect,
@@ -133,7 +133,7 @@ def _title(findings: Sequence[Finding]) -> str:
             return "Delete a folder" if first.whole_folder else "Delete a file"
 
 
-def _lines(finding: Finding) -> list[PermissionLine]:
+def _lines(finding: Finding, project: str) -> list[PermissionLine]:
     line = PermissionLine
     fact = finding.fact
     match fact:
@@ -144,9 +144,9 @@ def _lines(finding: Finding) -> list[PermissionLine]:
             elif not fact.sandboxed:
                 found.append(line(label="Runs with", text="all of your rights, not in the sandbox"))
             if fact.folder:
-                found.append(line(label="In", text=short_path(fact.folder)))
+                found.append(line(label="In", text=place_words(fact.folder, project)))
             if fact.delete_in:
-                places = ", ".join(map(short_path, fact.delete_in))
+                places = ", ".join(place_words(p, project) for p in fact.delete_in)
                 found.append(line(label="May delete in", text=places))
             if fact.hosts:
                 found.append(line(label="May connect to", text=", ".join(fact.hosts)))
@@ -154,19 +154,20 @@ def _lines(finding: Finding) -> list[PermissionLine]:
             found = [line(label="From", text=fact.url)]
         case McpCall():
             found = [line(label="Tool", text=fact.tool)]
-            if fact.says_deletes:
-                found.append(line(label="It says", text="it can delete or change things for good"))
+            if fact.says_deletes or fact.says_read_only:
+                says = "can delete or change things for good" if fact.says_deletes else "only reads"
+                found.append(line(label=f"{fact.server} says", text=f"this {says}"))
         case UseTool():
             found = [line(label="Tool", text=fact.tool)]
         case ProjectSkill():
             found = [line(label="Skill", text=fact.name)]
         case Touch():
             label = {Do.READ: "Read", Do.CHANGE: "Write to", Do.DELETE: "Delete"}[fact.do]
-            found = [line(label=label, text=short_path(fact.path))]
+            found = [line(label=label, text=place_words(fact.path, project))]
             if real_path(os.path.dirname(fact.path)) != os.path.dirname(fact.real) or (
                 os.path.basename(fact.path) != os.path.basename(fact.real)
             ):
-                found.append(line(label="Which is really", text=short_path(fact.real)))
+                found.append(line(label="Which is really", text=place_words(fact.real, project)))
     if finding.where:
         found.append(line(label="Where", text=finding.where))
     if finding.why:
@@ -183,7 +184,7 @@ def _too_wide(folder: str) -> bool:
     return folder.count(os.sep) < 2 or home == folder or home.startswith(folder + os.sep)
 
 
-def rule_for(fact: Fact) -> Rule | None:
+def rule_for(fact: Fact, project: str = "") -> Rule | None:
     """The rule that remembers *fact*, with its own words; ``None`` if none could be fair."""
     match fact:
         case Touch(do=Do.READ):
@@ -191,18 +192,20 @@ def rule_for(fact: Fact) -> Rule | None:
             if _too_wide(folder):
                 if fact.whole_folder:
                     return None
-                return Rule(ALLOW, "read", path=fact.real, says=f"read {short_path(fact.real)}")
-            says = f"read files in {short_path(folder)}"
+                return Rule(
+                    ALLOW, "read", path=fact.real, says=f"read {place_words(fact.real, project)}"
+                )
+            says = f"read files in {place_words(folder, project)}"
             return Rule(ALLOW, "read", path=folder, whole_folder=True, says=says)
         case Touch(whole_folder=True) if _too_wide(fact.real):
             return None
         case Touch(do=Do.CHANGE):
             what = "files in " if fact.whole_folder else ""
-            says = f"write {what}{short_path(fact.real)}"
+            says = f"write {what}{place_words(fact.real, project)}"
             return Rule(ALLOW, "change", path=fact.real, whole_folder=fact.whole_folder, says=says)
         case Touch():
             what = " and everything in it" if fact.whole_folder else ""
-            says = f"delete {short_path(fact.real)}{what}"
+            says = f"delete {place_words(fact.real, project)}{what}"
             return Rule(ALLOW, "delete", path=fact.real, whole_folder=fact.whole_folder, says=says)
         case Run(admin=True):
             return None
@@ -212,11 +215,13 @@ def rule_for(fact: Fact) -> Rule | None:
             command = pattern or fact.command
             says = f"run “{command}”"
             if fact.folder:
-                says += f" in {short_path(fact.folder)}"
+                says += f" in {place_words(fact.folder, project)}"
             if fact.sandboxed:
                 says += ", in the sandbox" if fact.folder else " in the sandbox"
             if fact.delete_in:
-                says += f", deleting in {', '.join(map(short_path, fact.delete_in))}"
+                says += (
+                    f", deleting in {', '.join(place_words(p, project) for p in fact.delete_in)}"
+                )
             if fact.hosts:
                 says += f", connecting to {', '.join(fact.hosts)}"
             return Rule(
@@ -323,13 +328,14 @@ def build_ahead(
     agent: str,
     session_id: str | None,
     agent_path: str | None,
+    project: str = "",
     notes: Sequence[str] = (),
 ) -> Question:
     """The question for permissions asked for before they are needed.
 
     Every finding must have a rule: what cannot be remembered cannot be asked ahead.
     """
-    rules = [r for r in (rule_for(f.fact) for f in findings) if r]
+    rules = [r for r in (rule_for(f.fact, project) for f in findings) if r]
     items = [
         {"id": str(n), "says": _one_line(rule.says), "warning": _one_line(_warning(f.fact))}
         for n, (rule, f) in enumerate(zip(rules, findings, strict=True), 1)
@@ -342,7 +348,7 @@ def build_ahead(
     ]
     lines += [PermissionLine(label="Note", text=n) for n in notes]
     safe = [i["id"] for i in items if not i["warning"]]
-    covers = "everything listed" if len(safe) == len(items) else f"only {', '.join(safe)}"
+    covers = "all of it" if len(safe) == len(items) else f"{', '.join(safe)}"
     prompt = PermissionInterrupt(
         title="Allow several things at once",
         agent=agent,
@@ -373,18 +379,19 @@ def build(
     agent: str,
     session_id: str | None,
     agent_path: str | None,
+    project: str = "",
     server_tools: Sequence[McpToolInfo] = (),
     notes: Sequence[str] = (),
 ) -> Question:
     """The question for everything in *findings* that needs an answer."""
-    lines = [line for f in findings for line in _lines(f)]
+    lines = [line for f in findings for line in _lines(f, project)]
     lines += [PermissionLine(label=s.label, text=s.text, block=s.block) for s in action.shown]
     lines += [PermissionLine(label="Note", text=n) for n in notes]
     lines = _shown_as_text(lines)
 
     rules: tuple[Rule, ...] = ()
     if all(f.verdict < Verdict.ASK_EVERY_TIME for f in findings):
-        made = [rule_for(f.fact) for f in findings]
+        made = [rule_for(f.fact, project) for f in findings]
         if all(made):
             rules = tuple(r for r in made if r)
 

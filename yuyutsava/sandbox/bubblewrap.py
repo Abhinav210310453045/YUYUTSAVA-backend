@@ -28,10 +28,21 @@ from yuyutsava.sandbox.in_project import Found, look, set_aside_planted
 from yuyutsava.sandbox.proxy import WebGate
 from yuyutsava.sandbox.spec import Spec
 
-HOW_TO_GET_IT = (
+_INSTALL_IT = (
     "Install it with your package manager, for example `sudo apt install bubblewrap`, and "
     "start YUYUTSAVA again."
 )
+_LET_IT_WORK = (
+    "Ubuntu 23.10 and later forbid this to every program until you allow it. How: "
+    "https://github.com/Abhinav210310453045/YUYUTSAVA-backend/blob/main/docs/guides/"
+    "permissions.md#ubuntu"
+)
+
+
+def how_to_get_it() -> str:
+    """What to do about :func:`missing`."""
+    return _LET_IT_WORK if shutil.which("bwrap") else _INSTALL_IT
+
 
 _SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/opt", "/nix", "/snap")
 

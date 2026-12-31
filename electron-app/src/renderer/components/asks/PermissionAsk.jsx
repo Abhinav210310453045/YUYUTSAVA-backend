@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Segmented, Tile } from '../ui'
-import { coversOf, itemsOf, replyFor, tickedFirst, toolGroups } from './permission'
+import { askedTool, coversOf, itemsOf, replyFor, tickedFirst, toolGroups } from './permission'
 
 // One thing about to happen. A command or a file's text keeps its lines and is
 // never cut: what is hidden is what would have been worth reading.
@@ -14,7 +14,7 @@ function Line({ label, text, block }) {
 }
 
 // Things to tick: a server's tools, or what an agent asks for ahead of time.
-function Picker({ choices, picked, onPick }) {
+function Picker({ choices, picked, fixed, onPick }) {
   const toggle = (id) =>
     onPick(picked.includes(id) ? picked.filter((n) => n !== id) : [...picked, id])
   return (
@@ -24,7 +24,8 @@ function Picker({ choices, picked, onPick }) {
           <label>
             <input
               type="checkbox"
-              checked={picked.includes(choice.id)}
+              checked={choice.id === fixed || picked.includes(choice.id)}
+              disabled={choice.id === fixed}
               onChange={() => toggle(choice.id)}
             />
             {choice.label}
@@ -82,7 +83,12 @@ export default function PermissionAsk({ ask, answering, onAnswer }) {
         />
       )}
       {group === 'some' && (
-        <Picker choices={iv.server_tools.map(toolChoice)} picked={picked} onPick={setPicked} />
+        <Picker
+          choices={iv.server_tools.map(toolChoice)}
+          picked={picked}
+          fixed={askedTool(iv)}
+          onPick={setPicked}
+        />
       )}
       <div className="ask-card__options">
         {iv.choices.map((choice) => (

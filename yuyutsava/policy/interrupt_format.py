@@ -42,7 +42,7 @@ def pick_hint(iv: dict) -> str:
     The groups are the app's: a tool the server says can delete is in none of them.
     """
     if len(iv.get("items") or []) > 1:
-        return "To allow only some, add their numbers: s 1 2"
+        return "To choose yourself, add the numbers: s 1 2"
     tools = iv.get("server_tools") or []
     safe = [t for t in tools if not t.get("deletes")]
     reading = [t for t in safe if t.get("read_only")]
@@ -64,6 +64,11 @@ def pick_hint(iv: dict) -> str:
     )
 
 
+def covers_label(iv: dict) -> str:
+    """What comes before the words for a remembered yes."""
+    return "Allowing covers" if iv.get("items") else "If you allow more than once"
+
+
 def _permission_text(iv: dict) -> str:
     """Every line of a permission question, for a surface that shows plain text."""
     lines: list[str] = []
@@ -77,7 +82,7 @@ def _permission_text(iv: dict) -> str:
         lines += ["", f"The agent says: {iv['reason']}"]
     covers = next((c["covers"] for c in iv.get("choices") or [] if c.get("covers")), "")
     if covers:
-        lines += ["", f"If you allow more than once: {covers}"]
+        lines += ["", f"{covers_label(iv)}: {covers}"]
     if hint := pick_hint(iv):
         lines += ["", hint]
     return "\n".join(lines)
