@@ -14,7 +14,9 @@ from langchain_core.runnables.config import var_child_runnable_config
 from test.support.permissions import PermissionCase, text_of
 from yuyutsava.agents.task_runner.tools import bind_tools
 
-ECHO = f'"{sys.executable}" -u -c "[print(\'got\', input()) for _ in range(9)]"'
+#: PowerShell takes a quoted program for a text, unless it is called with &.
+_CALL = "& " if os.name == "nt" else ""
+ECHO = f'{_CALL}"{sys.executable}" -u -c "[print(\'got\', input()) for _ in range(9)]"'
 
 
 class TypingAndStaying(PermissionCase):
@@ -24,7 +26,10 @@ class TypingAndStaying(PermissionCase):
         super().setUp()
         self.loop = asyncio.new_event_loop()
         self.addCleanup(self.loop.close)
-        self.addCleanup(lambda: self.loop.run_until_complete(self.runner.commands.aclose()))
+        self.addCleanup(self.stop_commands)
+
+    def stop_commands(self) -> None:
+        self.loop.run_until_complete(self.runner.commands.aclose())
 
     def call(self, tool: str, **args: Any) -> dict[str, Any]:
         """The same, with one loop for all calls: the commands go on between them."""
@@ -64,6 +69,7 @@ class TypingAndStaying(PermissionCase):
                 )
                 seen = self.call("tr_command_output", number=shell, wait=1)
                 self.assertNotIn("got", seen["output"])
+                self.stop_commands()  # the next round starts afresh
 
     def test_a_command_allowed_for_the_chat_still_asks_when_it_is_typed(self) -> None:
         """A shell can hold another folder, other variables, or root by then."""
