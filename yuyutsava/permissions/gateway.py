@@ -413,21 +413,18 @@ class Gateway:
                 await asyncio.to_thread(self.store.remember_question, session, call_id, fingerprint)
 
         path = context.get("agent_path") or ""
-        about = {
-            "agent": agent,
-            "session_id": session or None,
-            "agent_path": path
-            if not agent or path.endswith(agent)
-            else f"{path}/{agent}".strip("/"),
-            "notes": notes,
-            "project": real_path(str(self.project)),
-        }
+        asker_is = q.Asker(
+            agent=agent,
+            session_id=session or None,
+            agent_path=path if not agent or path.endswith(agent) else f"{path}/{agent}".strip("/"),
+            project=real_path(str(self.project)),
+        )
         server = next((f.fact.server for f in asking if isinstance(f.fact, McpCall)), "")
         if action.ahead:
-            question = q.build_ahead(action, asking, **about)
+            question = q.build_ahead(action, asking, asker=asker_is, notes=notes)
         else:
             tools = mcp_claims.tools_of(server) if server else ()
-            question = q.build(action, asking, server_tools=tools, **about)
+            question = q.build(action, asking, asker=asker_is, server_tools=tools, notes=notes)
         answer = q.parse_answer(await asker.ask(question.prompt))
         if not answer.allowed:
             state.refused += [f.fact for f in asking]

@@ -32,7 +32,7 @@ from yuyutsava.sandbox import inside, relay
 from yuyutsava.sandbox.bubblewrap import can_forbid_deleting
 from yuyutsava.sandbox.in_project import Found, look, set_aside_planted
 from yuyutsava.sandbox.proxy import WebGate
-from yuyutsava.sandbox.spec import Spec
+from yuyutsava.sandbox.spec import Spec, deletable
 from yuyutsava.storage.paths import (
     CONTAINER_STATE_MOUNT,
     CONTAINER_WORKSPACE_MOUNT,
@@ -162,9 +162,7 @@ async def run(  # noqa: PLR0913 — one command and everything around it
         env |= gate.env(_PORT)
     if web or landlock:
         asked = {
-            "delete": [inside_path(p, layout) for p in (*spec.scratch, *spec.delete_in)] + ["/tmp"]
-            if landlock
-            else None,
+            "delete": [inside_path(p, layout) for p in deletable(spec)] if landlock else None,
             "wait": _PORT if web else None,
         }
         helper = str(Path(inside.__file__).resolve())

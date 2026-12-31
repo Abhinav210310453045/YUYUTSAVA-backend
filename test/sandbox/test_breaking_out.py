@@ -32,6 +32,7 @@ from yuyutsava.config.execution import DockerSettings, ExecutionSettings
 from yuyutsava.config.settings_file import LOADED, loaded_names
 from yuyutsava.permissions.rules import Rule
 from yuyutsava.sandbox import Sandbox, Status, bubblewrap, status
+from yuyutsava.sandbox.spec import deletable
 
 _IMAGE = os.environ.get("YUYUTSAVA_TEST_DOCKER_IMAGE", "")
 
@@ -285,6 +286,19 @@ class InTheSandbox(PermissionCase):
         self.assertEqual(left.stdout, "")
 
 
+class WhereDeletingIsAllowed(unittest.TestCase):
+    """Landlock allows a folder and all that is mounted below it, the project too."""
+
+    def _in(self, project: str) -> list[str]:
+        spec = mock.Mock(project=project, scratch=("/s",), delete_in=("/d",))
+        return deletable(spec)
+
+    def test_the_temporary_folder_unless_the_project_is_in_it(self) -> None:
+        self.assertEqual(self._in("/home/me/app"), ["/s", "/d", "/tmp", "/dev/shm"])
+        self.assertEqual(self._in("/tmp/x/app"), ["/s", "/d", "/dev/shm"])
+        self.assertEqual(self._in("/dev/shm/app"), ["/s", "/d", "/tmp"])
+
+
 @pytest.mark.slow
 @unittest.skipUnless(_IMAGE, "YUYUTSAVA_TEST_DOCKER_IMAGE names no image")
 class InDocker(InTheSandbox):
@@ -322,6 +336,7 @@ class WithoutASandbox(PermissionCase):
         self.assertEqual(self.questions(), 1)
         self.assertFalse((self.runner.sandbox_root / "made").exists())
 
+    @unittest.skipIf(sys.platform == "win32", "its shell has another word for `env`")
     def test_allowed_it_runs_but_without_our_keys(self) -> None:
         self.person.answer = "approve"
         script = self.project / "s.py"

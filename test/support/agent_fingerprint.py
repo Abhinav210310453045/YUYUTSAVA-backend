@@ -104,9 +104,11 @@ def _hermetic():
     state dir), so the snapshot used to hash the developer's own ``~/.yuyutsava``.
     ``host_profile`` is imported by name into many modules, so every binding of
     it is swapped — including the defining module's, for modules first imported
-    during the capture.
+    during the capture. The prompt also says what is peculiar about this
+    computer's sandbox; the snapshot has one with nothing to say.
     """
     from yuyutsava.platform import hostprofile
+    from yuyutsava.sandbox import Status
 
     real = hostprofile.host_profile
     pinned = dataclasses.replace(real(), **_PINNED_HOST)
@@ -118,6 +120,10 @@ def _hermetic():
     with (
         tempfile.TemporaryDirectory() as home,
         mock.patch.dict(os.environ, {"YUYUTSAVA_HOME": home, **_FAKE_PROVIDER_ENV}),
+        mock.patch(
+            "yuyutsava.sandbox.run.status",
+            return_value=Status("seatbelt", "Pretended.", writes_project=True),
+        ),
     ):
         for module in bound:
             module.host_profile = fake

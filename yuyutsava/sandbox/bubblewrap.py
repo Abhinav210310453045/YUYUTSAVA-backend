@@ -26,7 +26,7 @@ from yuyutsava.platform.process import run_capture
 from yuyutsava.sandbox import inside, relay
 from yuyutsava.sandbox.in_project import Found, look, set_aside_planted
 from yuyutsava.sandbox.proxy import WebGate
-from yuyutsava.sandbox.spec import Spec
+from yuyutsava.sandbox.spec import Spec, deletable
 
 _INSTALL_IT = (
     "Install it with your package manager, for example `sudo apt install bubblewrap`, and "
@@ -71,32 +71,39 @@ def can_forbid_deleting() -> bool:
     return sys.platform == "linux" and inside.landlock_version() >= 1
 
 
-def mounts(spec: Spec, found: Found, *, landlock: bool) -> list[str]:
-    """The ``bwrap`` options for one command's file system, wide first, narrow last."""
+def _system_mounts() -> list[str]:
     out: list[str] = []
     for path in _SYSTEM:
         if os.path.islink(path):
             out += ["--symlink", os.readlink(path), path]
         elif os.path.isdir(path):
             out += ["--ro-bind", path, path]
-    out += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+    return out + ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+
+
+def _protected_mounts(spec: Spec, found: Found) -> list[str]:
+    """What stays read-only in the project, whatever folder may be deleted in."""
+    out: list[str] = []
+    for path in found.protected:
+        if not any(is_within(d, path) for d in spec.delete_in):
+            out += ["--ro-bind", path, path]
+        elif os.path.basename(path) == ".git":
+            # `git commit` needs `.git`. Nothing needs to plant a hook in it.
+            guarded = [os.path.join(path, name) for name in ("hooks", "config")]
+            out += [part for g in guarded if os.path.exists(g) for part in ("--ro-bind", g, g)]
+    return out
+
+
+def mounts(spec: Spec, found: Found, *, landlock: bool) -> list[str]:
+    """The ``bwrap`` options for one command's file system, wide first, narrow last."""
+    out = _system_mounts()
     for path in spec.readable:
         if os.path.exists(path) and not any(is_within(path, s) for s in _SYSTEM):
             out += ["--ro-bind", path, path]
     out += ["--bind" if landlock else "--ro-bind", spec.project, spec.project]
-    for path in spec.delete_in:
-        if os.path.exists(path):
-            out += ["--bind", path, path]
-    explicit = [p for p in found.protected if any(is_within(d, p) for d in spec.delete_in)]
-    for path in found.protected:
-        if path not in explicit:
-            out += ["--ro-bind", path, path]
-    for path in explicit:
-        # `git commit` needs `.git`. Nothing needs to plant a hook in it.
-        for name in ("hooks", "config"):
-            guarded = os.path.join(path, name)
-            if os.path.basename(path) == ".git" and os.path.exists(guarded):
-                out += ["--ro-bind", guarded, guarded]
+    for path in filter(os.path.exists, spec.delete_in):
+        out += ["--bind", path, path]
+    out += _protected_mounts(spec, found)
     for path in found.hidden:
         out += ["--tmpfs", path] if os.path.isdir(path) else ["--ro-bind", "/dev/null", path]
     for path in spec.revealed:
@@ -105,7 +112,9 @@ def mounts(spec: Spec, found: Found, *, landlock: bool) -> list[str]:
     for path in spec.scratch:
         os.makedirs(path, exist_ok=True)
         out += ["--bind", path, path]
-    return out
+    # The folders above are made in an empty, writable root. A file written there
+    # would seem saved and be gone afterwards.
+    return [*out, "--remount-ro", "/"]
 
 
 async def run(
@@ -116,7 +125,7 @@ async def run(
     script = str(Path(inside.__file__).resolve())
     ours, theirs = socket.socketpair()
     asked = {
-        "delete": [*spec.scratch, *spec.delete_in, "/tmp", "/dev/shm"] if landlock else None,
+        "delete": deletable(spec) if landlock else None,
         "relay": theirs.fileno(),
         "port": _PORT,
     }

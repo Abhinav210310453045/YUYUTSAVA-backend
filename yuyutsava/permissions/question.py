@@ -133,23 +133,29 @@ def _title(findings: Sequence[Finding]) -> str:
             return "Delete a folder" if first.whole_folder else "Delete a file"
 
 
+def _run_lines(fact: Run, project: str) -> list[PermissionLine]:
+    line = PermissionLine
+    found = [line(label="Command", text=fact.command, block=True)]
+    if fact.admin:
+        found.append(line(label="Runs as", text="administrator, with every right"))
+    elif not fact.sandboxed:
+        found.append(line(label="Runs with", text="all of your rights, not in the sandbox"))
+    if fact.folder:
+        found.append(line(label="In", text=place_words(fact.folder, project)))
+    if fact.delete_in:
+        places = ", ".join(place_words(p, project) for p in fact.delete_in)
+        found.append(line(label="May delete in", text=places))
+    if fact.hosts:
+        found.append(line(label="May connect to", text=", ".join(fact.hosts)))
+    return found
+
+
 def _lines(finding: Finding, project: str) -> list[PermissionLine]:
     line = PermissionLine
     fact = finding.fact
     match fact:
         case Run():
-            found = [line(label="Command", text=fact.command, block=True)]
-            if fact.admin:
-                found.append(line(label="Runs as", text="administrator, with every right"))
-            elif not fact.sandboxed:
-                found.append(line(label="Runs with", text="all of your rights, not in the sandbox"))
-            if fact.folder:
-                found.append(line(label="In", text=place_words(fact.folder, project)))
-            if fact.delete_in:
-                places = ", ".join(place_words(p, project) for p in fact.delete_in)
-                found.append(line(label="May delete in", text=places))
-            if fact.hosts:
-                found.append(line(label="May connect to", text=", ".join(fact.hosts)))
+            found = _run_lines(fact, project)
         case Connect():
             found = [line(label="From", text=fact.url)]
         case McpCall():
@@ -184,8 +190,7 @@ def _too_wide(folder: str) -> bool:
     return folder.count(os.sep) < 2 or home == folder or home.startswith(folder + os.sep)
 
 
-def rule_for(fact: Fact, project: str = "") -> Rule | None:
-    """The rule that remembers *fact*, with its own words; ``None`` if none could be fair."""
+def _touch_rule(fact: Touch, project: str) -> Rule | None:
     match fact:
         case Touch(do=Do.READ):
             folder = fact.real if fact.whole_folder else os.path.dirname(fact.real)
@@ -207,34 +212,43 @@ def rule_for(fact: Fact, project: str = "") -> Rule | None:
             what = " and everything in it" if fact.whole_folder else ""
             says = f"delete {place_words(fact.real, project)}{what}"
             return Rule(ALLOW, "delete", path=fact.real, whole_folder=fact.whole_folder, says=says)
-        case Run(admin=True):
-            return None
+
+
+def _run_rule(fact: Run, project: str) -> Rule | None:
+    if fact.admin:
+        return None
+    # A pattern only where the sandbox limits what it could mean.
+    pattern = pattern_for(fact.command) if fact.sandboxed else None
+    command = pattern or fact.command
+    says = f"run “{command}”"
+    if fact.folder:
+        says += f" in {place_words(fact.folder, project)}"
+    if fact.sandboxed:
+        says += ", in the sandbox" if fact.folder else " in the sandbox"
+    if fact.delete_in:
+        says += f", deleting in {', '.join(place_words(p, project) for p in fact.delete_in)}"
+    if fact.hosts:
+        says += f", connecting to {', '.join(fact.hosts)}"
+    return Rule(
+        ALLOW,
+        "run",
+        where="sandbox" if fact.sandboxed else "outside",
+        command=command,
+        exact=pattern is None and "*" in command,
+        folder=fact.folder,
+        may_delete_in=fact.delete_in,
+        hosts=fact.hosts,
+        says=says,
+    )
+
+
+def rule_for(fact: Fact, project: str = "") -> Rule | None:
+    """The rule that remembers *fact*, with its own words; ``None`` if none could be fair."""
+    match fact:
+        case Touch():
+            return _touch_rule(fact, project)
         case Run():
-            # A pattern only where the sandbox limits what it could mean.
-            pattern = pattern_for(fact.command) if fact.sandboxed else None
-            command = pattern or fact.command
-            says = f"run “{command}”"
-            if fact.folder:
-                says += f" in {place_words(fact.folder, project)}"
-            if fact.sandboxed:
-                says += ", in the sandbox" if fact.folder else " in the sandbox"
-            if fact.delete_in:
-                says += (
-                    f", deleting in {', '.join(place_words(p, project) for p in fact.delete_in)}"
-                )
-            if fact.hosts:
-                says += f", connecting to {', '.join(fact.hosts)}"
-            return Rule(
-                ALLOW,
-                "run",
-                where="sandbox" if fact.sandboxed else "outside",
-                command=command,
-                exact=pattern is None and "*" in command,
-                folder=fact.folder,
-                may_delete_in=fact.delete_in,
-                hosts=fact.hosts,
-                says=says,
-            )
+            return _run_rule(fact, project)
         case Connect():
             if not fact.host:
                 return None
@@ -321,21 +335,29 @@ def _shown_as_text(lines: Iterable[PermissionLine]) -> list[PermissionLine]:
     ]
 
 
+@dataclass(frozen=True)
+class Asker:
+    """Who asks, and from where."""
+
+    agent: str
+    session_id: str | None
+    agent_path: str | None
+    #: The project's real folder, which the words call "this project".
+    project: str = ""
+
+
 def build_ahead(
     action: Action,
     findings: Sequence[Finding],
     *,
-    agent: str,
-    session_id: str | None,
-    agent_path: str | None,
-    project: str = "",
+    asker: Asker,
     notes: Sequence[str] = (),
 ) -> Question:
     """The question for permissions asked for before they are needed.
 
     Every finding must have a rule: what cannot be remembered cannot be asked ahead.
     """
-    rules = [r for r in (rule_for(f.fact, project) for f in findings) if r]
+    rules = [r for r in (rule_for(f.fact, asker.project) for f in findings) if r]
     items = [
         {"id": str(n), "says": _one_line(rule.says), "warning": _one_line(_warning(f.fact))}
         for n, (rule, f) in enumerate(zip(rules, findings, strict=True), 1)
@@ -351,14 +373,14 @@ def build_ahead(
     covers = "all of it" if len(safe) == len(items) else f"{', '.join(safe)}"
     prompt = PermissionInterrupt(
         title="Allow several things at once",
-        agent=agent,
+        agent=asker.agent,
         lines=_shown_as_text(lines),
         reason=_one_line(action.reason),
         choices=[
             # Without a chat there is nothing to remember it in.
             *(
                 [PermissionChoice(answer=SESSION, label="Allow in this chat", covers=covers)]
-                * bool(session_id)
+                * bool(asker.session_id)
             ),
             PermissionChoice(answer=PROJECT, label="Always in this project", covers=covers),
             PermissionChoice(answer=REFUSE, label="Don't allow"),
@@ -366,8 +388,8 @@ def build_ahead(
         tool=action.tool,
         serious=True,
         items=items,
-        session_id=session_id,
-        agent_path=agent_path,
+        session_id=asker.session_id,
+        agent_path=asker.agent_path,
     )
     return Question(prompt.to_interrupt_dict(), tuple(rules), ahead=True)
 
@@ -376,22 +398,19 @@ def build(
     action: Action,
     findings: Sequence[Finding],
     *,
-    agent: str,
-    session_id: str | None,
-    agent_path: str | None,
-    project: str = "",
+    asker: Asker,
     server_tools: Sequence[McpToolInfo] = (),
     notes: Sequence[str] = (),
 ) -> Question:
     """The question for everything in *findings* that needs an answer."""
-    lines = [line for f in findings for line in _lines(f, project)]
+    lines = [line for f in findings for line in _lines(f, asker.project)]
     lines += [PermissionLine(label=s.label, text=s.text, block=s.block) for s in action.shown]
     lines += [PermissionLine(label="Note", text=n) for n in notes]
     lines = _shown_as_text(lines)
 
     rules: tuple[Rule, ...] = ()
     if all(f.verdict < Verdict.ASK_EVERY_TIME for f in findings):
-        made = [rule_for(f.fact, project) for f in findings]
+        made = [rule_for(f.fact, asker.project) for f in findings]
         if all(made):
             rules = tuple(r for r in made if r)
 
@@ -406,7 +425,7 @@ def build(
 
     prompt = PermissionInterrupt(
         title=_title(findings),
-        agent=agent,
+        agent=asker.agent,
         lines=lines,
         reason=_one_line(action.reason),
         choices=choices,
@@ -422,7 +441,7 @@ def build(
         ]
         if rules
         else [],
-        session_id=session_id,
-        agent_path=agent_path,
+        session_id=asker.session_id,
+        agent_path=asker.agent_path,
     )
     return Question(prompt.to_interrupt_dict(), rules, tuple(server_tools))

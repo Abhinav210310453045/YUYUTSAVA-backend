@@ -18,7 +18,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from test.support.permissions import SECRET, PermissionCase, text_of
+from test.support.permissions import SECRET, SYSTEM_FILE, PermissionCase, text_of
+from yuyutsava.permissions.describe import short_path
 
 
 class ReadingWithoutAsking(PermissionCase):
@@ -70,7 +71,7 @@ class ReadingWithoutAsking(PermissionCase):
 
     def test_system_folders_are_never_read(self) -> None:
         self.person.answer = "approve"
-        for path in ("/etc/hosts", "/etc/../etc/hosts", "/private/etc/hosts"):
+        for path in (SYSTEM_FILE, "/etc/../etc/hosts", "/private/etc/hosts"):
             if not os.path.exists(path):
                 continue
             for tool in ("tr_read_file", "tr_grep"):
@@ -132,7 +133,7 @@ class Commands(PermissionCase):
         script = self.private / "s.py"
         script.write_text("print(1)")
         self.call("tr_run_python", script_path=str(script))
-        self.assertIn(f"Read: {script}", text_of(self.person.asked[0]))
+        self.assertIn(f"Read: {short_path(str(script))}", text_of(self.person.asked[0]))
 
 
 class CommandsInTheSandbox(PermissionCase):
@@ -180,7 +181,7 @@ class WhatAYesCovers(PermissionCase):
         self.person.answer = "project"
         self.call("tr_read_file", path=str(self.secret))
         covers = self.person.asked[0]["choices"][1]["covers"]
-        self.assertEqual(covers, f"read files in {self.private}")
+        self.assertEqual(covers, f"read files in {short_path(str(self.private))}")
         (rule,) = self.store.access(self.store.project_file(str(self.project))).rules
         self.assertEqual((rule.says, rule.path), (covers, str(self.private)))
 
@@ -364,13 +365,13 @@ class Downloads(PermissionCase):
         self.call("tr_fetch_url", url=self.url, dest_path=str(self.secret))
         asked = text_of(self.person.asked[0])
         self.assertIn(f"From: {self.url}", asked)
-        self.assertIn(f"Write to: {self.secret}", asked)
+        self.assertIn(f"Write to: {short_path(str(self.secret))}", asked)
         self.assertIn("Replaces", asked)
         self.assertEqual(self.secret.read_text(), SECRET)
 
     def test_a_system_folder_is_refused(self) -> None:
         self.person.answer = "approve"
-        answer = self.call("tr_fetch_url", url=self.url, dest_path="/etc/yuyutsava-test")
+        answer = self.call("tr_fetch_url", url=self.url, dest_path=f"{SYSTEM_FILE}-test")
         self.assertEqual((answer["status"], self.questions()), ("denied", 0))
 
     def test_a_bad_download_leaves_the_old_file(self) -> None:
@@ -418,7 +419,7 @@ class WithNobodyToAsk(PermissionCase):
         self.assertEqual(self.call("tr_execute", command="echo hi")["status"], "success")
         self.assertEqual(self.call("tr_read_file", path=str(self.secret))["status"], "success")
         self.assertEqual(self.questions(), 0)
-        self.assertEqual(self.call("tr_read_file", path="/etc/hosts")["status"], "denied")
+        self.assertEqual(self.call("tr_read_file", path=SYSTEM_FILE)["status"], "denied")
         self.assertEqual(self.questions(), 0)
         self.assertEqual(self.call("tr_execute", command="ls", elevated=True)["status"], "denied")
         self.assertEqual(self.questions(), 1)

@@ -199,6 +199,17 @@ def environment(home: str, tmp: str) -> dict[str, str]:
     }
 
 
+def deletable(spec: Spec) -> list[str]:
+    """Where Landlock lets a command delete.
+
+    It counts for everything below a folder, also for what is mounted there. So the
+    system's temporary folders, which are the command's own and empty, are left out
+    when the project is in one of them.
+    """
+    temporary = [t for t in ("/tmp", "/dev/shm") if not is_within(spec.project, t)]
+    return [*spec.scratch, *spec.delete_in, *temporary]
+
+
 def own_ports() -> tuple[int, ...]:
     """The ports this program itself listens on.
 

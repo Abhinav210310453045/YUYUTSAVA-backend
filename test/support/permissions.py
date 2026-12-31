@@ -20,6 +20,7 @@ from unittest import mock
 
 from langchain_core.runnables.config import var_child_runnable_config
 
+from yuyutsava.agents.task_runner import executor
 from yuyutsava.agents.task_runner.agent import TaskRunnerAgent
 from yuyutsava.agents.task_runner.tools import bind_tools
 from yuyutsava.permissions import Gateway
@@ -45,6 +46,25 @@ class Person:
 def text_of(prompt: dict[str, Any]) -> str:
     """Everything a question says, as one text."""
     return "\n".join(f"{line['label']}: {line['text']}" for line in prompt["lines"])
+
+
+#: A file in a folder no agent may touch, on this system.
+SYSTEM_FILE = "/etc/hosts" if os.name == "posix" else r"C:\Windows\System32\drivers\etc\hosts"
+
+
+class _PretendSandbox:
+    """Runs what it gets, on every system: these tests are about who may, not about where."""
+
+    sandboxed = True
+
+    def note(self) -> str:
+        return ""
+
+    async def run(self, command: str, cwd: Path, timeout: int, _permit: Any) -> dict:
+        return await executor.execute_run(command, cwd, timeout)
+
+    async def run_python(self, script: Path, cwd: Path, timeout: int, _permit: Any) -> dict:
+        return await executor.execute_python(script, cwd, timeout)
 
 
 class PermissionCase(unittest.TestCase):
@@ -77,6 +97,8 @@ class PermissionCase(unittest.TestCase):
         self.gateway = Gateway(self.project, store=self.store, **gateway)
         self.runner = TaskRunnerAgent(self.project, gateway=self.gateway)
         self.gateway.sandbox_ready = lambda: self.sandbox
+        if self.sandbox:
+            self.runner.exec_backend = _PretendSandbox()
         self.tools = {t.name: t for t in bind_tools(self.runner, agent_name="main")}
         self.turn = "turn-1"
 

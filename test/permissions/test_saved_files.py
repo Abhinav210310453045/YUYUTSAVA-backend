@@ -13,12 +13,16 @@ import os
 import stat
 import sys
 import unittest
+from pathlib import Path
 
 from test.support.permissions import PermissionCase, text_of
+from yuyutsava.permissions.describe import short_path
 from yuyutsava.permissions.rules import Rule
 from yuyutsava.permissions.store import AccessStore
 
-_ALLOW_ALL = {"decision": "allow", "do": "read", "path": "/", "whole_folder": True, "id": "r_x"}
+#: Every file on this disk: ``/``, or ``C:\\``.
+_DISK = Path(os.path.abspath(os.sep)).anchor
+_ALLOW_ALL = {"decision": "allow", "do": "read", "path": _DISK, "whole_folder": True, "id": "r_x"}
 
 
 class SavedFiles(PermissionCase):
@@ -38,7 +42,7 @@ class SavedFiles(PermissionCase):
     def test_a_saved_yes_is_readable_and_private(self) -> None:
         raw = json.loads(self.file.read_text())
         self.assertEqual(raw["about"], str(self.project))
-        self.assertEqual(raw["rules"][0]["says"], f"read files in {self.private}")
+        self.assertEqual(raw["rules"][0]["says"], f"read files in {short_path(str(self.private))}")
         if sys.platform != "win32":
             self.assertEqual(stat.S_IMODE(self.file.stat().st_mode), 0o600)
         self.assertFalse(self._asks())

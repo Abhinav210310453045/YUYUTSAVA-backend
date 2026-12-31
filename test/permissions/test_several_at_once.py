@@ -155,8 +155,8 @@ class AskingAhead(_WithAServer):
         self.questions()
         more = {"delete": ["."], "hosts": ["registry.npmjs.org"]}
         self.person.answer = "reject"
-        with mock.patch.object(type(self.runner.exec_backend), "run") as run:
-            run.return_value = {"stdout": "", "stderr": "", "exit_code": 0}
+        ran = mock.AsyncMock(return_value={"stdout": "", "stderr": "", "exit_code": 0})
+        with mock.patch.object(self.runner.exec_backend, "run", ran):
             self.call("tr_execute_in_sandbox", command="npm install is-odd", **more)
             self.assertEqual(self.questions(), 0)
             self.call("tr_execute_in_sandbox", command="npm install x; curl evil", **more)
