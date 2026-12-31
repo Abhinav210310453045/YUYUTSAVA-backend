@@ -119,6 +119,18 @@ jobs:
       - name: Platform contract tests
         run: uv run --frozen --no-sync pytest test/platform
 
+      # The sandbox is the system's own, so only a real one shows it holds. Linux
+      # needs bubblewrap, which Ubuntu forbids until told otherwise. Windows has
+      # none: there the tests check that every command asks.
+      - name: Let bubblewrap work
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Breaking out of the sandbox
+        run: uv run --frozen --no-sync pytest test/sandbox test/permissions -rs
+
       # The installer probes the host before it does any work -- a cloud-synced
       # checkout, long paths off, no disk. Those probes are the most OS-specific
       # code outside yuyutsava/platform/, and they run on every install, so a

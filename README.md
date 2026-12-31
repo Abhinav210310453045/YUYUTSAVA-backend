@@ -204,7 +204,7 @@ but not delete or rename them until you say so.
 | Windows, or if you prefer | Docker | See below |
 
 `yuyutsava permissions` says which one you have, or how to get one. Without a sandbox every
-command asks first.
+command asks first. See [Permissions and the sandbox](docs/guides/permissions.md).
 
 For Docker, `yuyutsava permissions` prints the command that makes the image, once Docker runs
 and this is set:
@@ -299,15 +299,15 @@ Optional files in `~/.yuyutsava/` (override with `YUYUTSAVA_HOME`):
 | `settings.toml` | Everything that is not a model ([Changing settings](#changing-settings)) |
 | `models.toml` | Providers, logins, the default model and each task's ([Choosing models](#choosing-models)); its keys in `secrets.toml` |
 | `mcp_config.json` | Which MCP servers start; which agents see their tools. A trusted workspace can add its own in `<workspace>/.yuyutsava/mcp_config.json` |
-| `permissions.json` | Which tool calls skip the prompt; daily caps |
+| `access/` | What you allowed agents ([Permissions](docs/guides/permissions.md)) |
+| `permissions.json` | How often a day a tool may be used |
 | `events_config.json` | Which event sources run, and their tuning |
 
 Inside each workspace, everything yuyutsava writes lives under
 `<workspace>/.yuyutsava/` — scratch sandbox, reusable scripts, deliverables,
 `ChangeLog.md` / `Assumptions.md` / `workspace_memory.md`, workspace skills
 and an optional workspace-level `mcp_config.json`. It carries its own `*`
-`.gitignore`, so none of it is ever committed. In Docker mode that directory
-is the container's only writable mount.
+`.gitignore`, so none of it is ever committed.
 
 Full schemas and examples: **[docs/reference/configuration.md](docs/reference/configuration.md)**.
 

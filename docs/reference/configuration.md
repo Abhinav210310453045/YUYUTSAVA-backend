@@ -11,7 +11,8 @@ one to be set up.
 | `models.toml` | Every model provider, login and model; the default and each task's — see [Models](#models-modelstoml) |
 | `secrets.toml` | The keys `models.toml` names as `secret:<name>`; readable by its owner alone |
 | `mcp_config.json` | Which MCP servers start, and which agents see their tools |
-| `permissions.json` | Which tool calls skip the permission prompt, and daily caps |
+| `access/` | What you allowed agents, for a chat, a project or everywhere. Change it with [`yuyutsava permissions`](../guides/permissions.md) |
+| `permissions.json` | How often a day a tool may be used |
 | `events_config.json` | Which event sources run and how they are tuned |
 
 Every setting is also an environment variable of the same name. One set in your shell
@@ -178,13 +179,10 @@ scratch never pollutes a code search.
 Running from your home directory — where `.yuyutsava` *is* the global state
 dir — routes the per-workspace state to `~/.yuyutsava/workspaces/home/`.
 
-**Docker mode** (`--execution docker`): `<workspace>/.yuyutsava` is mounted
-read-write at `/yuyutsava` and the workspace read-only at `/workspace`.
-`tr_execute_in_sandbox` and `tr_run_python` run inside the container (cwd
-`/yuyutsava/sandbox`); every other `tr_*` tool works on the host over the
-same files, so a deliverable written to `/yuyutsava/outputs` is already in
-`<workspace>/.yuyutsava/outputs`. Keep any sandbox override under
-`.yuyutsava`, or it will not be visible inside the container.
+**Docker** (`--execution docker`): commands run in a container that sees the
+workspace, at the same path as on your computer (on Windows at `/workspace`,
+with `.yuyutsava` at `/yuyutsava`). Every other tool works on the same files
+from outside. See [the sandbox](../guides/permissions.md#the-sandbox).
 
 ---
 
@@ -197,6 +195,7 @@ reads any more.
 | Entry | When it is live |
 |---|---|
 | `mcp_config.json`, `permissions.json`, `events_config.json` | Always — the three config files above. |
+| `access/` | Always. Your saved permissions. Agents cannot read or change it. |
 | `models.toml`, `secrets.toml` | Always. The models, and the keys they name ([Models](#models-modelstoml)). |
 | `settings.toml`, `settings-versions/` | Always. Every setting that is not a model, and the versions you kept. |
 | `.env` | Only if you already had one. Read after `settings.toml`; `yuyutsava config move --to settings` empties it. |
@@ -274,35 +273,19 @@ section can aggregate across sessions.
 
 ---
 
-## Permission policy (`~/.yuyutsava/permissions.json`)
+## Daily limits (`~/.yuyutsava/permissions.json`)
 
-By default every out-of-workspace `tr_*` call shows a Tier-2 permission prompt.
-The policy file lets you pre-categorise tools so trusted operations skip the
-prompt and so quota-bound tools (web search) get a daily cap.
+How often a day a tool may be used. For the web searches, which can cost money:
 
 ```json
-{
-  "tool_categories": {
-    "tr_read_*":  { "policy": "auto_approve" },
-    "tr_write_*": { "policy": "propose" },
-    "ws_*":       { "policy": "auto_approve", "daily_cap": 50 }
-  }
-}
+{ "tool_categories": { "ws_*": { "daily_cap": 50 } } }
 ```
 
-- Pattern keys use `fnmatch` globs; first match wins, so list specific rules
-  before broad ones.
-- `policy`:
-  - `auto_approve` — skip the prompt for matching `tr_*` calls.
-  - `propose` (default) — current behaviour; user sees a prompt.
-  - Any other value is warned about at load and treated as `propose`.
-- `daily_cap` — only meaningful for tools that pass through the cap enforcer
-  (today: `ws_*`). The counter is keyed by UTC date and lives in
-  `~/.yuyutsava/state.db.tool_call_counters`; the 4th call after the cap is
-  hit returns a JSON refusal string instead of running.
+Pattern keys use `fnmatch` globs and the first match wins. The count is kept per UTC day in
+`state.db`; over the limit, the agent is told so instead of searching.
 
-The TaskRunner consults the policy **only on the PROMPT branch** of its rule
-table — a system-critical zone is still hard-blocked regardless.
+What agents may do without asking is not in this file. See [Permissions](../guides/permissions.md).
+An older `policy` entry here does nothing.
 
 ---
 

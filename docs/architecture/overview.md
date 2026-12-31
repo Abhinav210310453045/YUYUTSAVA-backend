@@ -20,7 +20,7 @@
 6. [Daemon Mode Architecture](#6-daemon-mode-architecture)
 7. [Agent Hierarchy](#7-agent-hierarchy)
 8. [The Event → Action Pipeline](#8-the-event--action-pipeline)
-9. [Consent: Two Tiers + the Allowlist](#9-consent-two-tiers--the-allowlist)
+9. [Consent: Two Tiers](#9-consent-two-tiers)
 10. [TaskRunner: the Filesystem Permission Gateway](#10-taskrunner-the-filesystem-permission-gateway)
 11. [Async (Background) Subagents](#11-async-background-subagents)
 12. [Streaming & Interrupt Runtime](#12-streaming--interrupt-runtime)
@@ -56,7 +56,7 @@ task with file + shell tools, and has grown into a full **always-on assistant** 
 - a hierarchy of **specialised subagents** delegated to by a master **orchestrator**;
 - **background (async) subagents** that run long tasks off the main turn and wake
   the master when done;
-- a **two-tier consent system** plus a persistent **allowlist** so the agent never
+- a **two-tier consent system** with **saved permissions** so the agent never
   acts destructively without permission;
 - a **context controller** (tool-result offload, compaction, transcript recall) that
   keeps token cost bounded regardless of uptime;
@@ -73,7 +73,7 @@ Two invariants shape everything:
    checkpoint are discarded between tasks. Long-lived conversations offload and
    compact. This is what keeps token cost flat no matter how long the daemon runs.
 2. **Permission-first.** No filesystem write, delete, or shell command executes
-   without either a standing rule (policy / consent grant) or an explicit user
+   without either a saved permission or an explicit user
    approval routed to whatever surface the user is on.
 
 ---
@@ -208,10 +208,11 @@ yuyutsava/
 │   ├── adapter.py         LangChainPolicyAdapter — the ONE AgentMiddleware subclass
 │   ├── ask.py             LangGraphAskUser / ScriptedAskUser
 │   ├── interrupt_format.py  interrupt value → title / body / options
-│   └── builtin/           the policies: budget · usage · permission (+ command_safety) ·
-│                          tool_permissions (permissions.json, ws_* caps) · tool filter ·
+│   └── builtin/           the policies: budget · usage · permission (the gateway) ·
+│                          tool_permissions (ws_* daily caps) · tool filter ·
 │                          filesystem prompt · subagent gate · retrieval injection · voice style
-├── docker_sandbox/      DockerSandboxBackend (backend.py) + the image it runs
+├── permissions/         the gateway: facts, zones, rules, questions, saved files (ADR-007)
+├── sandbox/             where commands run: Mac, bubblewrap, Docker, and the website gate
 ├── ports/               dependency-free Protocols (ADR-003); imports nothing internal
 │   ├── agent.py           Agent (astream/aget_state) — the driver's contract
 │   ├── ask.py             AskUser — HITL delivery, decoupled from interrupt()
@@ -227,7 +228,7 @@ yuyutsava/
 ├── agents/
 │   ├── orchestrator/      master agent: deps, ask_user tool, prompts, capabilities
 │   ├── triage/            LLM event classifier → TriageDecision
-│   ├── task_runner/       permission gateway: agent, zones, permissions, executor, tools
+│   ├── task_runner/       the tools that touch the computer: agent, dispatch, executor, tools
 │   ├── file_organizer/    subagent
 │   ├── face_watcher/      subagent
 │   ├── general_purpose/   subagent (overrides deepagents' default)
@@ -251,7 +252,6 @@ yuyutsava/
 ├── memory/              MemoryStore, embedder, mem_* tools
 ├── skills/              SkillRegistry (disk) + SkillStore (search index) + tools
 ├── retrieval/           RowSearch: by meaning (pgvector) or by words (FTS5)
-├── consent/             ConsentRegistry allowlist (once/session/project/persistent)
 ├── events/              EventBus, SourceRegistry, sources/*, ev_recall tool
 ├── storage/             SQLite + Postgres behind ONE implementation per domain
 │   ├── dialect.py         Dialect adapter — the 5 backend differences, in one file
@@ -331,7 +331,7 @@ flowchart TD
     D --> D1{"Postgres backend?"}
     D1 -- yes --> D2["PgPool + Embedder<br/>every store on Postgres"]
     D1 -- no --> D3["every store in state.db"]
-    A --> E["ConsentRegistry (session-scoped)"]
+    A --> E["Gateway (saved permissions)"]
     A --> F["TaskRunnerAgent(workspace, sandbox)"]
     A --> G["GeneralPurposeAgent(task_runner, skills, memory)"]
     A --> H{"YUYUTSAVA_ASYNC_SUBAGENTS=1?"}
@@ -340,8 +340,7 @@ flowchart TD
     J --> K["AgentBundle<br/>(agent graph + owned pool/embedder)"]
 ```
 
-The bundle carries the compiled graph plus any resources it must tear down (Docker
-backend, PG pool, embedder, async host attachment). `AgentBundle.aclose()` closes
+The bundle carries the compiled graph plus any resources it must tear down (PG pool, embedder, async host attachment). `AgentBundle.aclose()` closes
 them in order.
 
 ### 5.3 The chat REPL
@@ -363,8 +362,8 @@ within-chain order.
 ```
 create_deep_agent(
   model, tools=[tool_search, …all custom tools],
-  backend = LocalShellBackend (virtual_mode, workspace-scoped)  ── or DockerSandboxBackend
-  system_prompt = local/docker_system_prompt(...) + tool catalog,
+  backend = FilesystemBackend (deepagents' own scratch files; no shell),
+  system_prompt = local_system_prompt(...) + tool catalog,
   middleware = [                       # collapsed by collapse_policy_adapters()
     YuyutsavaCompactionMiddleware,     # summarize when over token budget
                                        #   (the only framework middleware left)
@@ -406,7 +405,7 @@ reads as a table of contents:
 |---|---|---|
 | `build_storage` | backend choice, migrations, every store, embedder | ✅ boots on both backends in <1s |
 | `build_retrieval` | memory/skills indexes, injectors, note index | ✅ incl. the PG-only branch |
-| `build_policy` | permissions.json, consent registry, cap enforcer | ✅ |
+| `build_policy` | daily caps | ✅ |
 | `build_retention` | TTL sweeper, purge wiring | ✅ |
 | `build_events` | EventBus, SourceRegistry, SIGHUP reload hook | ✅ |
 | `build_subagents` | subagent roster + TaskRunner + peers | ✅ 14 cases |
@@ -418,7 +417,7 @@ Boot order (each step depends on the previous):
 build_storage    → backend (sqlite | postgres + migrations v1–v20) → embedder
                    → StoreFactory.context_stores() → task registry · usage · memory
                    → events Store (RoutedStore spillover in pg mode) → visuals · feedback
-build_policy     → prefs store · permissions policy · consent registry
+build_policy     → prefs store · daily caps
 build_retention  → MCP manager → checkpointer → unified TTL sweeper
 build_events     → EventBus → SourceRegistry.start_all()
                  → ChannelRouter (+Web if UI, +Terminal always, +Voice if --voice)
@@ -559,7 +558,7 @@ the subagent gate?" could only be answered by diffing them.
 
 `AgentProfile` states each one as data — which policies, which injectors, which
 tool families, the `todo_*` scope, the `SkillInjector` agent scope, and the
-Docker/async/env flags. `_policy_middleware` and `_shared_master_tools` then
+async flags. `_policy_middleware` and `_shared_master_tools` then
 *read* the profile, so the matrix is prescriptive, not a comment.
 
 Where the masters differ, the difference is either **declared as intentional or
@@ -567,16 +566,15 @@ counted as unreviewed**:
 
 ```python
 KNOWN_DIVERGENCES = {
-    "PermissionPolicy": DivergenceNote(
-        "The orchestrator runs unattended, so a HITL interrupt would have no one "
-        "to answer it and would park the task forever. Consent is enforced one "
-        "level down, at the tr_* tool layer inside subagents."
+    "TodoNoteInjector": DivergenceNote(
+        "Board-note recall only makes sense for a master pinned to a card. The "
+        "CLI and orchestrator have no board context to recall against."
     ),
     ...
 }
 ```
 
-`test/core/test_agent_profiles.py` ratchets it: **8 by-design divergences, and
+`test/core/test_agent_profiles.py` ratchets it: **5 by-design divergences, and
 unreviewed must stay 0.** Writing the matrix down surfaced twelve differences,
 four of which nobody had chosen — those were fixed as separate, individually
 reviewable changes rather than silently inside a refactor.
@@ -703,7 +701,7 @@ with a clean context window.
 
 ---
 
-## 9. Consent: Two Tiers + the Allowlist
+## 9. Consent: Two Tiers
 
 YUYUTSAVA gates action at three complementary layers:
 
@@ -715,113 +713,39 @@ YUYUTSAVA gates action at three complementary layers:
 │   Answers: approve · approve_remember · modify · skip · skip_remember · exp. │
 │   *_remember writes a ConsentRule (auto_approve/auto_skip) to state.db       │
 ├────────────────────────────────────────────────────────────────────────────┤
-│ TIER 1.5 — Policy             ~/.yuyutsava/permissions.json                  │
-│   auto_approve a tr_* tool globally; ws_* daily caps (StorePolicyCapEnforcer)│
+│ TIER 1.5 — Daily caps         ~/.yuyutsava/permissions.json                  │
+│   how often a day a ws_* search may run (StorePolicyCapEnforcer)             │
 ├────────────────────────────────────────────────────────────────────────────┤
-│ TIER 2 — Asks                 tool-level permission mid-run                  │
-│   Where: TaskRunner interrupt() inside a subagent tool call                 │
-│   Object: AskPrompt, decided via ChannelRouter.post_ask                     │
-│   Backed by: ConsentRegistry allowlist (once/session/project/persistent)    │
+│ TIER 2 — Asks                 one tool call, mid-run                          │
+│   Where: GatewayPolicy, in front of every tool of every agent               │
+│   Object: PermissionInterrupt, shown by whichever surface the user is on    │
+│   Backed by: the permission gateway and ~/.yuyutsava/access/                 │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 9.1 The allowlist (`consent/`)
+### 9.1 What an answer saves
 
-The `ConsentRegistry` is the reusable engine that stops the **per-file re-approval
-storm**. When the user answers a Tier-2 ask with a scope, a `Grant` is recorded; the
-next matching operation skips the prompt.
-
-```mermaid
-flowchart LR
-    Req["ConsentRequest<br/>{domain, descriptor, scope_refs}"] --> Chk["ConsentRegistry.check()"]
-    Chk --> Cache["in-memory grants<br/>(session + persisted, loaded at boot)"]
-    Cache --> M{"active grant<br/>matches?"}
-    M -- yes --> V["verdict = grant.decision<br/>(allow / deny)"]
-    M -- no --> Prompt["verdict = prompt"]
-```
-
-Scopes (`consent/models.py`):
-
-| Scope | Meaning | Persisted? |
+| Answer | Lasts | Saved in `~/.yuyutsava/access/` |
 |---|---|---|
-| `once` | This request only | no |
-| `session` | Current thread/session | in-memory |
-| `project` | This workspace | yes (`consent_grants`) |
-| `persistent` | Everywhere (`*`) | yes |
+| Once | This call | Nothing |
+| This chat | The chat, also when resumed; deleted with it | `sessions/<id>.json` |
+| This project | Until it is taken back | `projects/<id>.json` |
 
-A key nicety: an in-workspace grant is **widened to the workspace root**, so one
-approval covers the operation type across the whole workspace — no per-subfolder
-re-asks. **Elevated** (admin/root) commands are exempt: never satisfied by a policy
-auto-approve or a cached grant, always asked fresh, never widened.
-
-Decision-word parsing (`parse_consent_decision`) is shared across every surface, so
-CLI words (`y`/`session`/`p`), Electron buttons, and resume tokens all map to the same
-`(allow, scope)` tuple.
+A rule covers what the question said and no more. Administrator commands and private files are
+asked every time. The words people type (`y`, `s`, `p`, `s read`) are read in one place,
+`permissions/answers.py`, for every text surface.
 
 ---
 
-## 10. TaskRunner: the Filesystem Permission Gateway
+## 10. Permissions and the TaskRunner
 
-Every filesystem/shell operation — from any agent — flows through one
-`TaskRunnerAgent.handle()` (`agents/task_runner/agent.py`). It has no knowledge of
-HTTP, CLI, or LangChain; it only classifies zones, applies rules, and (when needed)
-calls LangGraph's `interrupt()`.
+Every tool call of every agent is turned into facts, decided about by one gateway, and runs only
+with its permit. Commands run in a sandbox of the Mac, of Linux (bubblewrap) or in Docker; without
+one, every command asks.
 
-```mermaid
-flowchart TD
-    Req["OperationRequest<br/>(read/write/delete/execute/ls/glob/…)"] --> Z["classify_zone()<br/>(canonicalize: realpath + symlinks + ~)"]
-    Z --> A["decide(zone, operation)<br/>→ ALLOW / PROMPT / DENY"]
-
-    A -- DENY --> DN["denied response<br/>(system-critical or rule-denied)<br/>+ alternatives"]
-
-    A -- PROMPT --> E{"elevated<br/>(admin/root)?"}
-    E -- yes --> INT
-    E -- no --> POL{"policy<br/>auto_approve?"}
-    POL -- yes --> EXEC
-    POL -- no --> CON{"consent grant<br/>allow / deny?"}
-    CON -- allow --> EXEC
-    CON -- deny --> DN
-    CON -- prompt --> INT["interrupt(payload)<br/>→ user decides"]
-    INT --> PARSE["parse (allow, scope)"]
-    PARSE -- reject --> DN
-    PARSE -- allow --> GRANT["record consent grant<br/>(if scope chosen, non-elevated)"]
-    GRANT --> EXEC
-
-    A -- ALLOW --> EXEC["executor.execute_*()<br/>read/write/delete/run/grep/fetch/python"]
-    EXEC --> RESP["OperationResponse<br/>(typed result model)"]
-```
-
-### 10.1 Zones (`task_runner/zones.py`)
-
-Paths are canonicalized (so `/sandbox/../../etc/passwd` resolves to its true target)
-then classified by priority:
-
-```
-SYSTEM_CRITICAL  → always DENY   (host-specific: POSIX /etc,/bin,…; Windows C:\Windows,…)
-SANDBOX          → within sandbox_root  (scratch; tr_execute_in_sandbox cwd)
-WORKSPACE        → within workspace_root but outside sandbox
-EXTERNAL         → everything else  (needs explicit permission)
-```
-
-`system_critical_prefixes` comes from the `HostProfile` (OS-invariance layer), and
-macOS `/etc → /private/etc` symlink expansion is handled by checking both the raw and
-canonical paths against both raw and canonical prefixes.
-
-### 10.2 Tools (`task_runner/tools.py`)
-
-The gateway is exposed as thirteen `tr_*` tools, bound per-agent so HITL interrupts
-carry the requesting agent's identity:
-
-```
-tr_read_file   tr_view_file   tr_write_file   tr_delete_file   tr_ls   tr_glob
-tr_execute     tr_execute_in_sandbox            tr_grep  tr_fetch_url
-tr_run_python  tr_sysinfo      tr_ask_user
-```
-
-`tr_grep`, `tr_fetch_url`, and `tr_run_python` are pure-Python but routed through the
-`EXECUTE` operation path so the zone/permission checks are byte-identical to a shell
-command (the implementation is selected by `additional_context`). This is what makes
-these tools OS-invariant while still honoring the same permission gate.
+- [task-runner.md](task-runner.md): the parts, the `tr_*` tools and one call from start to end.
+- [ADR-007](decisions/ADR-007-permission-gateway.md): why it is built this way.
+- [The permissions guide](../guides/permissions.md): what a user sees.
 
 ---
 
@@ -1093,7 +1017,6 @@ no error, no test failure and no log line:
 |---|---|---|
 | Filesystem prompt | the wording of deepagents' `## Filesystem Tools` block | the block silently reappears in every prompt, contradicting our `tr_*` routing |
 | `general-purpose` override | our subagent spec wins **by name match** | deepagents' default agent runs instead of ours |
-| Sandbox backend | `DockerSandboxBackend` satisfying the backend protocol | Docker execution mode stops building |
 
 Two things contain it:
 
@@ -1114,7 +1037,6 @@ $ .venv/bin/python scripts/verify_framework_contract.py
   ok  lazy-discovery invariant holds
   ok  general-purpose override applies (silent-failure seam)
   ok  override still keyed on spec['name'] (silent-failure seam)
-  ok  docker backend satisfies protocol
   ok  backend= accepts a protocol instance
   ok  no build path reintroduced a backend factory
   ok  declared dependency ranges are sane
@@ -1500,6 +1422,7 @@ CLI, tinker and daemon stacks (it was written out by hand in all three), and
 ├── interrupts.db      HITL interrupt audit log
 ├── blobs/             webcam JPEGs, audio clips (swept on TTL)
 ├── .env               app-managed config (Settings UI writes; loaded last, override)
+├── access/            saved permissions, bundles and the decision log
 ├── permissions.json · channels_config.json · mcp config · model_prices.json
 └── skills/            personal skills
 ```
@@ -1722,9 +1645,10 @@ per-OS critical prefixes, and Windows Electron packaging works from the same cod
   `YUYUTSAVA_CORS_ORIGINS` explicitly overrides.
 - **Permission-first execution.** Nothing writes/deletes/executes without a standing
   rule or an explicit approval (Sections 9–10).
-- **Sandbox scoping.** `LocalShellBackend` runs in `virtual_mode`, workspace-scoped;
-  `DockerSandboxBackend` isolates in an ephemeral container with memory/CPU/PID limits
-  and an optional `network: none`.
+- **Commands run in a sandbox** that shows them the project and none of the user's other
+  files, passes on no keys and opens only allowed websites (`sandbox/`).
+- **A website cannot drive the daemon.** Requests and sockets from another origin, or under
+  an unknown host name, are refused (`daemon/web/auth.py`).
 - **Privacy by default.** Webcam frames are swept after ~1h; voice is off unless
   `--voice`; only scratch blobs are ever swept, never user data.
 - **Singleton locks** prevent duplicate daemons/hosts corrupting shared state.
@@ -1866,7 +1790,8 @@ yuyutsava "summarise report.pdf"
 | `~/.yuyutsava/interrupts.db` | HITL interrupt audit log |
 | `~/.yuyutsava/blobs/` | webcam JPEGs, audio clips (TTL-swept) |
 | `~/.yuyutsava/.env` | app-managed config (Settings UI writes; loaded last with override) |
-| `~/.yuyutsava/permissions.json` | Tier-1.5 policy (auto_approve, ws_* daily caps) |
+| `~/.yuyutsava/access/` | saved permissions, bundles, the decision log |
+| `~/.yuyutsava/permissions.json` | ws_* daily caps |
 | `~/.yuyutsava/channels_config.json` | channel plugins (Telegram) |
 | `~/.yuyutsava/model_prices.json` | price-table overrides |
 | `~/.yuyutsava/api_token` | auto-generated bearer token for non-loopback binds |

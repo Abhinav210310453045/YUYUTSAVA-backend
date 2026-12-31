@@ -231,7 +231,7 @@ for lazy discovery. Subagents opt in via `extra_tools()`
 ([base_sub_agent.py](../../yuyutsava/agents/base_sub_agent.py#L225)).
 
 **Prompt** — add a short section to
-[task_runner/prompts.py](../../yuyutsava/agents/task_runner/prompts.py): "For
+[agents/prompts.py](../../yuyutsava/agents/prompts.py): "For
 PDF/DOCX/XLSX/PPTX or large docs use `doc_index`/`doc_search`/`doc_read` — never
 `tr_read_file` (which only reads UTF-8 text)."
 

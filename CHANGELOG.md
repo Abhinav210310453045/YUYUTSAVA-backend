@@ -14,7 +14,34 @@ From 1.0.0 on, a change to something you rely on (a command, a settings file, th
 
 The first release you can install without the source code.
 
+### Security
+- **Commands run in a real sandbox.** Before, the sandbox was only a folder. Now a command
+  sees your project and none of your other files, gets none of your keys, and reaches only
+  the websites you allowed for it. On a Mac there is nothing to install; Linux and WSL2 need
+  bubblewrap; Docker works too. Without one, every command asks.
+- **Nothing in your project is deleted or renamed without a yes.** Many installers and
+  formatters replace files that way, so the first one in a project asks.
+- **One gateway in front of every tool of every agent**, connectors (MCP) included. Searches,
+  downloads and helpers no longer have a way around the question.
+- **The question shows everything:** the whole command, the address and where it is saved,
+  what gets replaced, and whether it runs as administrator.
+- **A yes covers what the question said and no more.** What you had always allowed is not
+  carried over, because it covered too much.
+- **Agents cannot read or change your permissions, settings or keys.**
+- **Websites can no longer talk to the daemon**, and the chat connection needs the token when
+  the daemon is open to the network. `YUYUTSAVA_ALLOWED_HOSTS` adds host names.
+- **Cleaning up never follows a link**, so a downloaded project can't have your files deleted.
+  A `--sandbox-dir` that was there before is not emptied.
+- **Time limits stop everything a command started.**
+- **Skills that come with a project ask** before an agent follows them.
+
 ### Added
+- **`yuyutsava permissions`**, `/permissions` in a chat and **Settings → Permissions** list
+  what you allowed and take it back. Three levels: Standard, Careful and Read only. See
+  [the guide](docs/guides/permissions.md).
+- **Several permissions in one question.** Allow a connector's reading tools, or all that
+  don't delete, or the ones you pick. An agent can ask for all a task needs
+  (`tr_request_access`), and `yuyutsava permissions bundle` keeps a group under a name.
 - **Install it with one command.** `uv tool install --python 3.12 yuyutsava`, or one line that also
   installs uv. There is nothing to clone. `uv tool upgrade yuyutsava` updates it, and a
   chat says when there is something to update to. Every library is the exact version
@@ -679,6 +706,10 @@ The first release you can install without the source code.
   provider layer grew to twelve providers.
 
 ### Removed
+- `--docker-network`, `--docker-export-dir`, `--docker-pull-paths` and their settings. In
+  Docker, websites are allowed one by one like everywhere, and files a command makes in the
+  project's `.yuyutsava/` are on your computer already.
+- `auto_approve` in `permissions.json`. The file still sets daily limits.
 - The in-tree DeepFace MCP server (`yuyutsava/mcp_servers/deepface/`) and the
   `deepface` extra. An agent daemon is not the place to host a face-recognition
   service; the `face-watcher` subagent now uses whatever face-recognition MCP
