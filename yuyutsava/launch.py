@@ -208,21 +208,21 @@ def remove_others(keep: Path | None) -> None:
 
 
 def _remove(folder: Path) -> None:
-    if _WINDOWS:
-        # A folder with a running program in it cannot be renamed, so nothing is half gone.
-        gone = folder.with_name(f"{folder.name}.old")
-        with contextlib.suppress(OSError):
-            if folder != gone and folder.suffix != ".old":
-                os.replace(str(folder), str(gone))
-                folder = gone
-            shutil.rmtree(str(folder), ignore_errors=True)
-        return
-    import fcntl  # noqa: PLC0415 — not on Windows
+    """Remove *folder*, unless a program runs from it (:func:`_mark_in_use`)."""
+    in_use = folder / _IN_USE
+    try:
+        if _WINDOWS:
+            # A file someone has open cannot be deleted there. Moving the folder or
+            # deleting the rest would work, under a program that still needs it.
+            in_use.unlink(missing_ok=True)
+        else:
+            import fcntl  # noqa: PLC0415 — not on Windows
 
-    with contextlib.suppress(OSError):
-        with open(folder / _IN_USE, "ab") as running:
-            fcntl.flock(running, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            shutil.rmtree(str(folder), ignore_errors=True)
+            with open(in_use, "ab") as running:
+                fcntl.flock(running, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return
+    shutil.rmtree(str(folder), ignore_errors=True)
 
 
 @contextlib.contextmanager
@@ -266,15 +266,14 @@ _running: list[Any] = []
 
 
 def _mark_in_use() -> None:
-    """Keep a newer version from deleting the files under this one. Windows does itself."""
-    if _WINDOWS:
-        return
-    import fcntl  # noqa: PLC0415 — not on Windows
-
+    """Keep a newer version from deleting the files under this one, until it ends."""
     with contextlib.suppress(OSError):
         file = open(Path(sys.prefix) / _IN_USE, "ab")  # noqa: SIM115 — held until the end
-        fcntl.flock(file, fcntl.LOCK_SH | fcntl.LOCK_NB)
         _running.append(file)
+        if not _WINDOWS:  # there an open file is enough
+            import fcntl  # noqa: PLC0415 — not on Windows
+
+            fcntl.flock(file, fcntl.LOCK_SH | fcntl.LOCK_NB)
 
 
 # -- starting ----------------------------------------------------------------------

@@ -80,7 +80,7 @@ class Computer:
 
     def install(self, wheel: Path, python: str, extra: str, tool: str) -> str:
         """Install it, and give the command that starts it."""
-        target = f"yuyutsava[{extra}] @ {wheel.resolve().as_uri()}" if extra else str(wheel)
+        target = f"yuyutsava[{extra}] @ {wheel.as_uri()}" if extra else str(wheel)
         where = self.home / "bin"
         if tool == "uv":
             self.run(["uv", "tool", "install", "--python", python, target])
@@ -179,8 +179,14 @@ def main() -> int:
     parser.add_argument("--extra", default="", help="an optional feature to install too")
     parser.add_argument("--with", dest="tool", default="uv", choices=("uv", "pip", "pipx"))
     args = parser.parse_args()
+    wheel = args.wheel.resolve()  # the installs run from another folder
     for python in args.python or PYTHONS:
-        check(args.wheel, python, args.extra, args.tool)
+        try:
+            check(wheel, python, args.extra, args.tool)
+        except SystemExit as failed:
+            if "GITHUB_ACTIONS" in os.environ:  # shown on the run's page, without its log
+                print("::error::" + str(failed)[-3000:].replace("%", "%25").replace("\n", "%0A"))
+            raise
     return 0
 
 
