@@ -29,7 +29,7 @@ from yuyutsava.permissions.facts import (
     Touch,
     UseTool,
 )
-from yuyutsava.permissions.zones import real_path
+from yuyutsava.permissions.zones import is_within, real_path
 from yuyutsava.skills.registry import project_skill
 from yuyutsava.storage.paths import WorkspaceLayout
 
@@ -180,13 +180,22 @@ def _deletes_in(args: Args, place: Place) -> tuple[str, ...]:
 def _reads_besides(args: Args, place: Place) -> tuple[Touch, ...]:
     """What the command says it reads outside the project, or that is private in it."""
     found = [touch(Do.READ, raw, place) for raw in _texts(args.get("read"))]
+    folder = _folder(args, place)
+    if folder and not is_within(folder, real_path(str(place.project))):
+        found.append(touch(Do.READ, folder, place))
     return tuple(replace(t, whole_folder=os.path.isdir(t.real)) for t in found)
+
+
+def _folder(args: Args, place: Place) -> str:
+    raw = str(args.get("folder") or "").strip()
+    return real_path(absolute(raw, place.project)) if raw else ""
 
 
 def _sandboxed(args: Args, place: Place) -> Described:
     run = Run(
         str(args.get("command") or ""),
         sandboxed=True,
+        folder=_folder(args, place),
         delete_in=_deletes_in(args, place),
         hosts=_hosts(args.get("hosts")),
     )
@@ -239,6 +248,7 @@ def _ahead(args: Args, place: Place) -> Described:
     """Everything ``tr_request_access`` names, one fact each."""
     folders = [(Do.READ, args.get("read")), (Do.CHANGE, args.get("write"))]
     commands, hosts = _texts(args.get("commands")), _hosts(args.get("hosts"))
+    where = _folder(args, place)
     if not commands:
         folders.append((Do.DELETE, args.get("delete")))
     facts: list[Fact] = []
@@ -247,7 +257,8 @@ def _ahead(args: Args, place: Place) -> Described:
             found = touch(do, raw, place)
             facts.append(replace(found, whole_folder=os.path.isdir(found.real)))
     for command in commands:
-        facts.append(Run(command, sandboxed=True, delete_in=_deletes_in(args, place), hosts=hosts))
+        deletes = _deletes_in(args, place)
+        facts.append(Run(command, sandboxed=True, folder=where, delete_in=deletes, hosts=hosts))
     if not commands:
         facts += [Connect(f"https://{host}/", host) for host in hosts]
     for name in _texts(args.get("mcp_tools")):

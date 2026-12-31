@@ -93,6 +93,14 @@ class TheWebGate(unittest.IsolatedAsyncioTestCase):
         self.assertIn("not on the internet", said)
         self.assertEqual(self.site.heard, [])
 
+    async def test_an_address_is_reached_unless_it_is_this_program(self) -> None:
+        request = f"GET http://127.0.0.1:{self.site.port}/ HTTP/1.1"
+        async with WebGate(("127.0.0.1",)) as gate:
+            self.assertIn("hello", await _say(gate, request))
+            with mock.patch.object(proxy, "own_ports", return_value=(self.site.port,)):
+                self.assertIn("YUYUTSAVA itself", await _say(gate, request))
+        self.assertEqual(len(self.site.heard), 1)
+
     async def test_other_programs_cannot_use_it(self) -> None:
         self._names_lead_here()
         async with WebGate(("good.example",)) as gate:

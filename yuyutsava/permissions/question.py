@@ -143,6 +143,8 @@ def _lines(finding: Finding) -> list[PermissionLine]:
                 found.append(line(label="Runs as", text="administrator, with every right"))
             elif not fact.sandboxed:
                 found.append(line(label="Runs with", text="all of your rights, not in the sandbox"))
+            if fact.folder:
+                found.append(line(label="In", text=short_path(fact.folder)))
             if fact.delete_in:
                 places = ", ".join(map(short_path, fact.delete_in))
                 found.append(line(label="May delete in", text=places))
@@ -206,10 +208,13 @@ def rule_for(fact: Fact) -> Rule | None:
             return None
         case Run():
             # A pattern only where the sandbox limits what it could mean.
-            command = (pattern_for(fact.command) if fact.sandboxed else None) or fact.command
+            pattern = pattern_for(fact.command) if fact.sandboxed else None
+            command = pattern or fact.command
             says = f"run “{command}”"
+            if fact.folder:
+                says += f" in {short_path(fact.folder)}"
             if fact.sandboxed:
-                says += " in the sandbox"
+                says += ", in the sandbox" if fact.folder else " in the sandbox"
             if fact.delete_in:
                 says += f", deleting in {', '.join(map(short_path, fact.delete_in))}"
             if fact.hosts:
@@ -219,6 +224,8 @@ def rule_for(fact: Fact) -> Rule | None:
                 "run",
                 where="sandbox" if fact.sandboxed else "outside",
                 command=command,
+                exact=pattern is None and "*" in command,
+                folder=fact.folder,
                 may_delete_in=fact.delete_in,
                 hosts=fact.hosts,
                 says=says,

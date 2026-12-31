@@ -147,7 +147,7 @@ async def run(  # noqa: PLR0913 — one command and everything around it
     options = await asyncio.to_thread(_mounts, spec, found, layout, landlock=landlock)
     env = {k: inside_path(v, layout) for k, v in spec.env.items() if k in _ENV_KEPT}
     env |= {k: v for k, v in spec.env.items() if k.startswith("GIT_")}
-    web = bool(spec.hosts) and settings.network == "none"
+    web = bool(spec.hosts)
     if web:
         env |= gate.env(_PORT)
     if web or landlock:
@@ -163,7 +163,7 @@ async def run(  # noqa: PLR0913 — one command and everything around it
     user = [] if host_profile().is_windows else ["--user", f"{os.getuid()}:{os.getgid()}"]
     argv = [
         *(docker, "run", "--rm", "--init", "--name", name),
-        *("--network", settings.network),
+        *("--network", "none"),
         *("--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only"),
         *("--tmpfs", "/tmp:rw,exec,size=256m"),
         *("--memory", settings.memory, "--cpus", settings.cpus),

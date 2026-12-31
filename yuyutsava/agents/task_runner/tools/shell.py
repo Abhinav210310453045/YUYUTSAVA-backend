@@ -27,16 +27,18 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
     async def tr_execute_in_sandbox(
         command: str,
         reason: str,
+        folder: str = "",
         timeout: int = 120,
         delete: list[str] | None = None,
         hosts: list[str] | None = None,
         read: list[str] | None = None,
     ) -> str:
-        """Run a shell command in the sandbox (no question asked, cwd = the sandbox dir). Returns JSON {status, result: {stdout, stderr, exit_code}, error}.
+        """Run a shell command in the sandbox (no question asked). Returns JSON {status, result: {stdout, stderr, exit_code}, error}.
 
-        CWD = sandbox dir (created on demand). It can read and change files in the
-        workspace (cd there first), and read nothing else of the user's. It cannot
-        delete or rename there and has no network, unless you say what it needs:
+        It starts in the sandbox dir, or in the workspace folder you name in folder:
+        use that and not cd, and run one command at a time, so the user's yes counts
+        for the next one like it. It can read and change files in the workspace, and
+        read nothing else of the user's. It cannot delete or rename there and has no network, unless you say what it needs:
         delete, hosts and read. Many programs save a file by renaming a new one over
         it, so installers, builds, formatters and git need delete. Each asks the
         user once, so name everything the command needs the first time.
@@ -46,6 +48,7 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
         Args:
             command: Shell command to run.
             reason: Why you are running this command.
+            folder: Workspace folder to start in, "." for the workspace itself.
             timeout: Max seconds (default 120).
             delete: Workspace folders it may delete and rename in, e.g. ["node_modules"].
             hosts: Websites it may connect to, e.g. ["registry.npmjs.org"].
@@ -59,6 +62,7 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
             tool="tr_execute_in_sandbox",
             args={
                 "command": command,
+                "folder": folder,
                 "delete": delete,
                 "hosts": hosts,
                 "read": read,

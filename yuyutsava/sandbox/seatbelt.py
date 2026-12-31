@@ -16,7 +16,7 @@ import re
 import subprocess
 from functools import lru_cache
 
-from yuyutsava.sandbox.spec import Spec
+from yuyutsava.sandbox.spec import Spec, own_ports
 
 _SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 
@@ -164,6 +164,7 @@ def _network(spec: Spec, proxy_port: int) -> list[str]:
             '(allow network-bind (local ip "localhost:*"))',
             '(allow network-inbound (local ip "localhost:*"))',
             '(allow network-outbound (remote ip "localhost:*"))',
+            *(f'(deny network-outbound (remote ip "localhost:{port}"))' for port in own_ports()),
         ]
     return found
 

@@ -115,8 +115,9 @@ async def _command(
         raise NotPermitted("this is not the command that was allowed")
     timeout = int(options["timeout"])
     if run.sandboxed:
-        return await exec_backend.run(run.command, sandbox_root, timeout, permit)
-    cwd = Path(options.get("cwd") or sandbox_root)
+        cwd = Path(run.folder) if run.folder else sandbox_root
+        return await exec_backend.run(run.command, cwd, timeout, permit)
+    cwd = Path(run.folder or options.get("cwd") or sandbox_root)
     return await _exec.execute_run(run.command, cwd, timeout, elevated=run.admin)
 
 

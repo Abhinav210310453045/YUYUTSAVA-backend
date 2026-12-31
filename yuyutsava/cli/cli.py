@@ -378,13 +378,6 @@ def _add_docker_args(p: argparse.ArgumentParser) -> None:
         help="Image for --execution docker (default: YUYUTSAVA_DOCKER_IMAGE or yuyutsava-sandbox:local).",
     )
     p.add_argument(
-        "--docker-network",
-        choices=("bridge", "none"),
-        default=None,
-        help="none: only the websites you allow for a command. bridge: the whole internet. "
-        "Default: YUYUTSAVA_DOCKER_NETWORK or none.",
-    )
-    p.add_argument(
         "--docker-memory",
         default=None,
         metavar="MEM",
@@ -507,8 +500,6 @@ def _docker_settings_from_args(args: argparse.Namespace) -> DockerSettings:
     cfg = DockerSettings.from_env()
     if args.docker_image:
         cfg = dataclasses.replace(cfg, image=args.docker_image)
-    if args.docker_network is not None:
-        cfg = dataclasses.replace(cfg, network=args.docker_network)
     if args.docker_memory:
         cfg = dataclasses.replace(cfg, memory=args.docker_memory)
     if args.docker_cpus:

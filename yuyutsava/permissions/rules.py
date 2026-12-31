@@ -41,29 +41,42 @@ _ONLY_EXACT = frozenset(
 )
 
 
+#: Quoted text that the shell leaves alone: a commit message, a name with a space.
+_QUOTED = re.compile(r"'[^'\n\r]*'|\"[^\"$`\\!\n\r]*\"")
+
+
+def _bare(command: str) -> str:
+    """*command* with harmless quoted text replaced, at the same length."""
+    return _QUOTED.sub(lambda found: "q" * len(found.group()), command)
+
+
 def pattern_for(command: str) -> str | None:
-    """``npm install left-pad`` → ``npm install *``; ``None`` when only the exact text will do."""
-    words = command.split()
-    if _SHELL.search(command) or len(words) < 2:
+    """``npm install left-pad`` → ``npm install *``; ``None`` when only the exact text will do.
+
+    Never for commands joined together: those are remembered word for word.
+    """
+    bare = _bare(command)
+    words = bare.split()
+    if _SHELL.search(bare) or len(words) < 2:
         return None
     program = words[0].rsplit("/", 1)[-1].removesuffix(".exe").lower()
     if "=" in words[0] or program in _ONLY_EXACT or re.match(r"python\d", program):
         return None
-    if not re.fullmatch(r"[a-z][a-z0-9:_-]*", words[1]):
+    start = f"{words[0]} {words[1]}"
+    # Written plainly: a quoted program or a second space would not match later.
+    if not re.fullmatch(r"[a-z][a-z0-9:_-]*", words[1]) or not command.startswith(start):
         return None
-    return f"{words[0]} {words[1]} *"
+    return f"{start} *"
 
 
 def command_matches(rule: str, command: str) -> bool:
-    """Whether *rule*, an exact command or one ending in `` *``, is *command*."""
+    """Whether *rule*, an exact command or one from :func:`pattern_for`, is *command*."""
     if rule == command:
         return True
-    if not rule.endswith(" *") or _SHELL.search(command):
+    start = rule.removesuffix(" *")
+    if start == rule or pattern_for(f"{start} x") != rule or _SHELL.search(_bare(command)):
         return False
-    start = rule[:-2]
-    return pattern_for(f"{start} x") is not None and (
-        command == start or command.startswith(start + " ")
-    )
+    return command == start or command.startswith(start + " ")
 
 
 def host_matches(rule: str, host: str) -> bool:
@@ -90,6 +103,9 @@ class Rule:
     # run
     where: str = ""  # "sandbox" or "outside"
     command: str = ""
+    #: The ``*`` in the command is the command's own: nothing but this text.
+    exact: bool = False
+    folder: str = ""
     may_delete_in: tuple[str, ...] = ()
     hosts: tuple[str, ...] = ()
     # skill: of the text that was allowed
@@ -124,7 +140,7 @@ class Rule:
             raise BadRule("decision is 'allow', 'ask' or 'deny'")
         if values.get("do") not in _NEEDS:
             raise BadRule(f"do is one of {', '.join(_NEEDS)}")
-        for name in ("path", "where", "command", "server", "digest", "says", "id"):
+        for name in ("path", "where", "command", "folder", "server", "digest", "says", "id"):
             if not isinstance(values.get(name, ""), str):
                 raise BadRule(f"{name} must be text")
         rule = cls(**values)
@@ -175,11 +191,17 @@ class Rule:
         return inside and is_within(self.path, touch.real) and not touch.whole_folder
 
     def _covers_run(self, run: Run) -> bool:
-        if self.do != "run" or not command_matches(self.command, run.command):
+        if self.do != "run":
+            return False
+        if self.command != run.command and (
+            self.exact or not command_matches(self.command, run.command)
+        ):
             return False
         if self.decision == DENY:
             return True
         if self.where != ("sandbox" if run.sandboxed else "outside"):
+            return False
+        if self.folder != run.folder:
             return False
         return all(any(is_within(d, a) for a in self.may_delete_in) for d in run.delete_in) and all(
             any(host_matches(a, h) for a in self.hosts) for h in run.hosts

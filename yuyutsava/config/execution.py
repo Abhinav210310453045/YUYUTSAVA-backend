@@ -20,8 +20,6 @@ class DockerSettings:
     """
 
     image: str = "yuyutsava-sandbox:local"
-    #: ``none``: only the websites the user allowed for a command. ``bridge``: all.
-    network: Literal["bridge", "none"] = "none"
     memory: str = "512m"
     cpus: str = "1.0"
     pids_limit: int = 100
@@ -31,11 +29,6 @@ class DockerSettings:
         """Build a ``DockerSettings`` instance from environment variables."""
         image = os.environ.get("YUYUTSAVA_DOCKER_IMAGE", "").strip() or "yuyutsava-sandbox:local"
 
-        network_raw = os.environ.get("YUYUTSAVA_DOCKER_NETWORK", "none").strip().lower()
-        network: Literal["bridge", "none"] = (
-            network_raw if network_raw in ("bridge", "none") else "none"
-        )  # type: ignore[assignment]
-
         memory = os.environ.get("YUYUTSAVA_DOCKER_MEMORY", "").strip() or "512m"
         cpus = os.environ.get("YUYUTSAVA_DOCKER_CPUS", "").strip() or "1.0"
 
@@ -43,7 +36,6 @@ class DockerSettings:
 
         return cls(
             image=image,
-            network=network,
             memory=memory,
             cpus=cpus,
             pids_limit=pids_limit,

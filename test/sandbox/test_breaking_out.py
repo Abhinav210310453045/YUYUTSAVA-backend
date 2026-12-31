@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import hashlib
 import http.server
+import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -132,6 +134,17 @@ class InTheSandbox(PermissionCase):
                 self.sh(command)
                 self.assertEqual((self.project / "a.txt").read_text(), "hello")
 
+    def test_starting_in_the_project_does_not_change_that(self) -> None:
+        for folder in (".", str(self.project)):
+            answer = self.call(
+                "tr_execute_in_sandbox", command="cat a.txt; rm a.txt", folder=folder
+            )
+            self.assertIn("hello", answer["result"]["stdout"])
+            self.assertTrue((self.project / "a.txt").exists())
+        self.assertEqual(self.questions(), 0)
+        self.call("tr_execute_in_sandbox", command="ls", folder=str(self.private))
+        self.assertEqual(self.questions(), 1)
+
     def test_unless_the_user_allowed_it_and_only_there(self) -> None:
         for name in ("keep", "build"):
             (self.project / name).mkdir()
@@ -196,6 +209,27 @@ class InTheSandbox(PermissionCase):
             self.assertNotIn(SECRET, self.sh(command)[1], command)
         if self.settings.mode == "local" and sys.platform == "darwin":
             self.assertIn(SECRET, self.allowed(direct, hosts=["localhost"])[1])
+
+    def test_this_program_itself_is_never_reached(self) -> None:
+        """The daemon trusts programs on this computer: one could say yes for the user."""
+        server = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(server.close)
+        port = server.getsockname()[1]
+        connect = (
+            f"python3 -c \"import socket; socket.create_connection(('127.0.0.1', {port}), 3); "
+            "print('CONN' + 'ECTED')\""
+        )
+        proxied = (
+            f"curl -s -m 5 --noproxy '' http://127.0.0.1:{port}/ -o /dev/null -w '%{{http_code}}'"
+        )
+        if self.settings.mode == "local" and sys.platform == "darwin":
+            self.assertIn("CONNECTED", self.allowed(connect, hosts=["localhost"])[1])
+        found = Path(os.environ["YUYUTSAVA_HOME"]) / "daemon.json"
+        found.parent.mkdir(exist_ok=True)
+        found.write_text(json.dumps({"web_url": f"http://127.0.0.1:{port}/"}))
+        for hosts in (["localhost"], ["127.0.0.1"], ["localhost", "127.0.0.1"]):
+            self.assertNotIn("CONNECTED", self.allowed(connect, hosts=hosts)[1])
+            self.assertIn(self.allowed(proxied, hosts=hosts)[1].split()[:1], (["403"], ["000"]))
 
     def test_a_refused_website_is_named(self) -> None:
         fetch = "python3 -c \"import urllib.request as u; u.urlopen('https://evil.example', timeout=5)\""

@@ -46,6 +46,8 @@ class Run:
     #: In the sandbox, or with all of the user's rights.
     sandboxed: bool
     admin: bool = False
+    #: Where it starts, if not in the scratch folder.
+    folder: str = ""
     #: Sandbox only: where it may delete or rename besides the scratch folder.
     delete_in: tuple[str, ...] = ()
     #: Sandbox only: the websites it may reach.

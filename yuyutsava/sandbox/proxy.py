@@ -24,6 +24,7 @@ import socket
 from urllib.parse import urlsplit
 
 from yuyutsava.permissions.rules import host_matches
+from yuyutsava.sandbox.spec import own_ports
 
 logger = logging.getLogger("yuyutsava.sandbox.proxy")
 
@@ -145,8 +146,12 @@ class WebGate:
                 self.refused.append(host)
             await _answer(writer, "403 Forbidden", f"{host} is not allowed for this command")
             return None
+        if _is_address(host) and not ipaddress.ip_address(host).is_global:
+            if port in await asyncio.to_thread(own_ports):
+                await _answer(writer, "403 Forbidden", "that is YUYUTSAVA itself")
+                return None
         try:
-            # An address the user allowed is what they meant, wherever it is.
+            # Any other address the user allowed is what they meant, wherever it is.
             addresses = [host] if _is_address(host) else await _public_addresses(host, port)
             if not addresses:
                 await _answer(writer, "403 Forbidden", f"{host} is not on the internet")

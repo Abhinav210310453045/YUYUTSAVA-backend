@@ -90,6 +90,7 @@ def make_ask_tools(ctx: ToolContext) -> list[BaseTool]:
         read: list[str] | None = None,
         write: list[str] | None = None,
         commands: list[str] | None = None,
+        folder: str = "",
         delete: list[str] | None = None,
         hosts: list[str] | None = None,
         mcp_tools: list[str] | None = None,
@@ -107,6 +108,7 @@ def make_ask_tools(ctx: ToolContext) -> list[BaseTool]:
             read: Files or folders outside the workspace to read.
             write: Files or folders outside the workspace to change files in.
             commands: Commands to run in the sandbox, as you will run them.
+            folder: The folder you will run those commands in.
             delete: Workspace folders those commands may delete and rename in; without
                 commands, what tr_delete_file may delete.
             hosts: Websites those commands may connect to; without commands, the ones
@@ -124,6 +126,7 @@ def make_ask_tools(ctx: ToolContext) -> list[BaseTool]:
                 "read": read,
                 "write": write,
                 "commands": commands,
+                "folder": folder,
                 "delete": delete,
                 "hosts": hosts,
                 "mcp_tools": mcp_tools,

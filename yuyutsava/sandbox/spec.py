@@ -22,6 +22,7 @@ The model, everywhere:
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -30,6 +31,8 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+from yuyutsava.config.env import env_int
+from yuyutsava.config.network import DEFAULT_DAEMON_PORT
 from yuyutsava.permissions import Permit
 from yuyutsava.permissions.facts import Do, Touch
 from yuyutsava.permissions.zones import ZoneMap, is_within, own_files, real_path
@@ -177,6 +180,22 @@ def environment(home: str, tmp: str) -> dict[str, str]:
     }
 
 
+def own_ports() -> tuple[int, ...]:
+    """The ports this program itself listens on.
+
+    It asks no password from programs on the same computer, so a command that
+    reached one could answer the questions about itself. No permission opens them.
+    """
+    found = {env_int("YUYUTSAVA_DAEMON_PORT", None, DEFAULT_DAEMON_PORT), DEFAULT_DAEMON_PORT}
+    for name in ("daemon.json", "async_host.json"):
+        try:
+            text = (state_dir() / name).read_text(encoding="utf-8")
+        except OSError:
+            continue
+        found.update(int(port) for port in re.findall(r"://[^/\s\"]*:(\d{1,5})", text))
+    return tuple(sorted(found))
+
+
 def _hidden_folders(zones: ZoneMap) -> tuple[str, ...]:
     """What a project that is a whole home folder would otherwise show."""
     private = [f for rule in zones.private_rules() for f in rule.folders]
@@ -189,10 +208,13 @@ def spec_for(permit: Permit, layout: WorkspaceLayout, cwd: Path) -> Spec:
     zones: ZoneMap = permit.zones
     run = permit.run
     home, tmp = layout.tmp / "home", layout.tmp / "run"
-    for folder in (cwd, home, tmp):
+    for folder in (home, tmp, *(() if run.folder else (cwd,))):
         folder.mkdir(parents=True, exist_ok=True)
+    if not cwd.is_dir():
+        raise NotADirectoryError(f"there is no folder {cwd}")
     reads = tuple(f.real for f in permit.action.facts if isinstance(f, Touch) and f.do is Do.READ)
-    scratch = tuple(dict.fromkeys((*zones.scratch, real_path(str(cwd)))))
+    # Only the scratch folder itself: a command may start in the project.
+    scratch = tuple(dict.fromkeys(zones.scratch))
     private = zones.private_rules()
     later = zones.runs_later_rules()
     env = environment(str(home), str(tmp))

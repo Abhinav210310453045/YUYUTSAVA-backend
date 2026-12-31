@@ -280,13 +280,6 @@ _GROUPS: list[ConfigGroup] = [
                 placeholder="yuyutsava-sandbox:local",
             ),
             ConfigVar(
-                "YUYUTSAVA_DOCKER_NETWORK",
-                "Internet for commands in Docker",
-                "select",
-                default="none",
-                options=["none", "bridge"],
-            ),
-            ConfigVar(
                 "YUYUTSAVA_DOCKER_MEMORY", "Memory limit", default="512m", placeholder="512m"
             ),
             ConfigVar("YUYUTSAVA_DOCKER_CPUS", "CPU limit", default="1.0", placeholder="1.0"),
@@ -908,10 +901,6 @@ _OPTION_WORDS: dict[str, dict[str, str]] = {
         "read_only": "Only read: change nothing, run nothing",
     },
     "YUYUTSAVA_EXECUTION": {"local": "This computer's own", "docker": "Docker"},
-    "YUYUTSAVA_DOCKER_NETWORK": {
-        "none": "Only the websites you allow",
-        "bridge": "The whole internet",
-    },
     "YUYUTSAVA_STORAGE_BACKEND": {"sqlite": "A file on this computer", "postgres": "Postgres"},
     "YUYUTSAVA_THEME": {"dark": "Dark", "light": "Light"},
 }
