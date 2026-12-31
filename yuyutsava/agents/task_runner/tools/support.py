@@ -22,6 +22,8 @@ class ToolContext:
     agent: Any
     workspace_root: Path
     agent_name: str
+    #: Whether its commands may go on in the background: the main agent of a chat.
+    background: bool = False
 
 
 def resolve_path(raw: str, workspace_root: Path) -> str:

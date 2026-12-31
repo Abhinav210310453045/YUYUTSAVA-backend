@@ -567,23 +567,29 @@ class RichChatRenderer:
         )
 
     def _print_subagent_response(self, body: str) -> None:
-        self._print_reply("subagent response", "subagent", tf.extract_subagent_response(body))
+        reply = Markdown(tf.extract_subagent_response(body))
+        self._print_reply("subagent response", "subagent", reply)
 
-    def background_result(self, number: int, what: str, state: str, reply: str) -> None:
+    def background_result(
+        self, number: int, what: str, state: str, reply: str, *, as_is: bool = False
+    ) -> None:
         """What a background task came back with, whole."""
         self._close_prose()
         self._console.print()
         mark, style = (gl.OK, "subagent") if state == "done" else (gl.FAIL, "err")
-        self._print_reply(f"task {number} {state}: {what}", style, reply, mark=mark)
+        shown = Text(reply) if as_is else Markdown(reply)
+        self._print_reply(f"task {number} {state}: {what}", style, shown, mark=mark)
 
-    def _print_reply(self, title: str, style: str, reply: str, *, mark: str = gl.OK) -> None:
+    def _print_reply(
+        self, title: str, style: str, reply: RenderableType, *, mark: str = gl.OK
+    ) -> None:
         """An agent's own words, never shortened: they are what was asked for."""
         header = Text(f"    {gl.RESULT} ", style="chrome")
         header.append(f"{mark} {title}", style=style)
         header.truncate(max(20, (self._console.width or 80) - 1), overflow="ellipsis")
         self._console.print(header)
         self._console.print()
-        self._console.print(Padding(Markdown(reply), (0, 2, 0, 7)))
+        self._console.print(Padding(reply, (0, 2, 0, 7)))
 
     def _print_image(self, data: dict) -> None:
         """A diagram's source in a box; one line for a picture, which a terminal can't show."""

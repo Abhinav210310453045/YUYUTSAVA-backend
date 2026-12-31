@@ -262,9 +262,7 @@ class ConversationManager:
         """What a running master conversation can be told meanwhile, if it can."""
         return self._wiring.inbox
 
-    def record_async_launch(
-        self, ev: Any, *, thread_id: str, origin: str | None = None, turn: int = 0
-    ) -> None:
+    def record_async_launch(self, ev: Any, *, thread_id: str, origin: str | None = None) -> None:
         """Link a bg task launched during a conversation turn to its thread.
 
         Mirror of ``OrchestratorLoop._record_async_launch``: sniff the
@@ -281,7 +279,7 @@ class ConversationManager:
 
         tid = parse_async_task_id(ev.data.get("full") or ev.data.get("preview") or "")
         if tid:
-            self._launch_index.record(tid, thread_id, origin, batch=turn)
+            self._launch_index.record(tid, thread_id, origin)
 
     # ------------------------------------------------------------------ #
     # Opening conversations                                                #

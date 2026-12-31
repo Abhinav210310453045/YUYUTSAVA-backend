@@ -8,11 +8,15 @@ command comes out of it too. An operation the permit does not name raises.
 from __future__ import annotations
 
 import asyncio
+import sys
+from contextlib import AbstractAsyncContextManager
 from pathlib import Path
 
 from yuyutsava.agents.task_runner import executor as _exec
-from yuyutsava.models.operations import OperationRequest, OperationType
+from yuyutsava.agents.task_runner.commands import CannotStay, Commands
+from yuyutsava.models.operations import OperationRequest, OperationResult, OperationType
 from yuyutsava.models.results import (
+    BackgroundResult,
     DeleteResult,
     DirEntry,
     ListResult,
@@ -22,8 +26,10 @@ from yuyutsava.models.results import (
 )
 from yuyutsava.models.tool_messages import SuppressedContentNotice
 from yuyutsava.permissions import NotPermitted, Permit
-from yuyutsava.permissions.facts import Do
+from yuyutsava.permissions.facts import Do, Run
+from yuyutsava.platform import host_profile
 from yuyutsava.sandbox import ExecBackend
+from yuyutsava.sandbox.launch import Launch
 
 
 def _shell_result(raw: dict) -> ShellResult:
@@ -48,12 +54,18 @@ def _list_result(path: Path, pattern: str | None, data: dict) -> ListResult:
 
 
 async def run_operation(
-    request: OperationRequest, permit: Permit, *, exec_backend: ExecBackend, sandbox_root: Path
-) -> ShellResult | WriteResult | DeleteResult | ReadResult | ListResult:
+    request: OperationRequest,
+    permit: Permit,
+    *,
+    exec_backend: ExecBackend,
+    sandbox_root: Path,
+    commands: Commands | None = None,
+) -> OperationResult:
     """Run *request* as *permit* allows it and return its typed result.
 
     ``exec_backend`` decides where sandboxed commands and scripts run;
-    ``sandbox_root`` is their working directory. Executor errors propagate — the
+    ``sandbox_root`` is their working directory. ``commands`` takes the ones that go on
+    in the background. Executor errors propagate — the
     caller turns them into an error response.
     """
     options = request.options
@@ -96,12 +108,30 @@ async def run_operation(
             dest = allowed(Do.CHANGE)
             return _shell_result(await _exec.execute_fetch(dest=dest, **options))
         case OperationType.PYTHON:
-            script, timeout = allowed(Do.READ), int(options["timeout"])
+            script = allowed(Do.READ)
+            if options.get("background"):
+                ready = (
+                    exec_backend.open_python(script, sandbox_root, permit)
+                    if permit.run.sandboxed
+                    else _exec.ready([sys.executable, str(script)], sandbox_root)
+                )
+                return await _leave_running(options, permit, ready, commands)
+            timeout = int(options["timeout"])
             if permit.run.sandboxed:
                 ran = await exec_backend.run_python(script, sandbox_root, timeout, permit)
             else:
                 ran = await _exec.execute_python(script, sandbox_root, timeout)
             return _shell_result(ran)
+        case OperationType.EXECUTE if options.get("background"):
+            run, cwd = _allowed_command(options, permit, sandbox_root)
+            if run.admin:
+                raise CannotStay("A command as administrator cannot go on in the background.")
+            ready = (
+                exec_backend.open(run.command, cwd, permit)
+                if run.sandboxed
+                else _exec.ready(host_profile().shell_command(run.command), cwd)
+            )
+            return await _leave_running(options, permit, ready, commands)
         case OperationType.EXECUTE:
             return _shell_result(await _command(options, permit, exec_backend, sandbox_root))
 
@@ -110,15 +140,53 @@ async def _command(
     options: dict, permit: Permit, exec_backend: ExecBackend, sandbox_root: Path
 ) -> dict:
     """The command the permit names, where it says: in the sandbox, or on the host."""
+    run, cwd = _allowed_command(options, permit, sandbox_root)
+    timeout = int(options["timeout"])
+    if run.sandboxed:
+        return await exec_backend.run(run.command, cwd, timeout, permit)
+    return await _exec.execute_run(run.command, cwd, timeout, elevated=run.admin)
+
+
+def _allowed_command(options: dict, permit: Permit, sandbox_root: Path) -> tuple[Run, Path]:
     run = permit.run
     if run.command != str(options["command"]):
         raise NotPermitted("this is not the command that was allowed")
-    timeout = int(options["timeout"])
     if run.sandboxed:
-        cwd = Path(run.folder) if run.folder else sandbox_root
-        return await exec_backend.run(run.command, cwd, timeout, permit)
-    cwd = Path(run.folder or options.get("cwd") or sandbox_root)
-    return await _exec.execute_run(run.command, cwd, timeout, elevated=run.admin)
+        return run, Path(run.folder) if run.folder else sandbox_root
+    return run, Path(run.folder or options.get("cwd") or sandbox_root)
+
+
+async def _leave_running(
+    options: dict,
+    permit: Permit,
+    ready: AbstractAsyncContextManager[Launch],
+    commands: Commands | None,
+) -> BackgroundResult:
+    """Start what was allowed and come back with its number."""
+    kind = str(options["background"])
+    if kind not in ("job", "server"):
+        raise CannotStay('background is "job", "server", or empty to wait for the command.')
+    if commands is None or not options.get("chat"):
+        raise CannotStay(
+            "Nothing can go on in the background here: only the main agent of an open chat can "
+            "have that. Leave background empty and wait for it."
+        )
+    run = permit.run
+    command = await commands.start(
+        options["chat"],
+        run.command,
+        ready,
+        sandboxed=run.sandboxed,
+        lasting=kind == "server",
+        timeout=float(options.get("limit") or 0) or None,
+    )
+    told = (
+        f"It keeps running until you stop it. See whether it is up with "
+        f'tr_command_output({command.number}, wait=20, until="...").'
+        if kind == "server"
+        else "You are told when it ends. Go on, or end your turn."
+    )
+    return BackgroundResult(number=command.number, says=f"Command {command.number} runs. {told}")
 
 
 async def _read(path: Path, ctx: dict) -> ReadResult:

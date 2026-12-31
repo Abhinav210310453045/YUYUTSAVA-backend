@@ -34,6 +34,15 @@ class ShellResult(BaseModel):
     exit_code: int
 
 
+class BackgroundResult(BaseModel):
+    """A command that was started and goes on in the background."""
+
+    kind: Literal["background"] = "background"
+    #: What the agent and the user call it.
+    number: int
+    says: str
+
+
 class WriteResult(BaseModel):
     """Result of a file write or create operation (tr_write_file)."""
 

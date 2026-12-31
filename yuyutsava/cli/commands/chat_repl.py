@@ -43,6 +43,7 @@ from prompt_toolkit.patch_stdout import patch_stdout
 
 from yuyutsava.aio.tasks import cancel_and_reap
 from yuyutsava.ansi import BOLD, CHROME, CLEAR_SCREEN, DIM, RED, RESET, YELLOW, YOU
+from yuyutsava.async_subagents.launch_index import LaunchIndex
 from yuyutsava.cli.attach import TerminalFiles
 from yuyutsava.cli.background import BackgroundWork
 from yuyutsava.cli.background_approvals import BackgroundApprovals
@@ -82,6 +83,7 @@ from yuyutsava.llm.quirks.attached_files import FilePointer, message_with_files
 from yuyutsava.llm.quirks.retrying import add_wait_listener
 from yuyutsava.permissions.answers import decision_token as _decision_token
 from yuyutsava.permissions.answers import permission_keys
+from yuyutsava.platform.process import before_going
 from yuyutsava.policy.builtin.inbox import Arrival, Inbox
 from yuyutsava.policy.interrupt_format import body_for_interrupt, options_for_interrupt
 from yuyutsava.prefs.runtime import UNDISABLEABLE, RuntimeSettings
@@ -184,7 +186,7 @@ async def run_one_turn(  # noqa: PLR0913 — one turn and everything around it
 
     async def on_event(event: Any) -> None:
         if background is not None:
-            background.noticed(event, thread_id=convo.thread_id, turn=convo.turns_ran)
+            background.noticed(event, thread_id=convo.thread_id)
         await prompt.on_event(event)
 
     try:
@@ -1179,17 +1181,26 @@ class ReplLoop:
         if self.background is None:
             return
         await self.background.answer_questions()
+        self._show_results()
+
+    def _show_results(self) -> None:
         for result in self.background.take_results():
             row = result.row
-            self.renderer.background_result(row.number, row.what, row.state, result.reply)
+            self.renderer.background_result(
+                row.number, row.what, row.state, result.reply, as_is=row.is_command
+            )
 
     async def _may_leave(self) -> bool:
         """Leaving stops what still runs: ask first."""
         running = self.background.running() if self.background is not None else 0
         if not running:
             return True
-        tasks = "1 background task is" if running == 1 else f"{running} background tasks are"
-        said = await read_line(f"{tasks} still working. Leave and stop them? (y/n) ")
+        still = (
+            "1 background task is still working. Leave and stop it?"
+            if running == 1
+            else f"{running} background tasks are still working. Leave and stop them?"
+        )
+        said = await read_line(f"{still} (y/n) ")
         return said is None or said.lower() in ("y", "yes")
 
     # -- while the agent works -------------------------------------------------------
@@ -1237,6 +1248,7 @@ class ReplLoop:
 
     def _shown_as_said(self, thread_id: str, taken: list[Arrival]) -> None:
         """A turn took these: what the user said goes into the transcript here."""
+        self._show_results()  # the agent hears of them now, so the person sees them now
         for arrival in taken:
             if arrival.said:
                 self.renderer.user_message(flatten_content(arrival.message.content))
@@ -1315,6 +1327,8 @@ async def _open_background(bundle: Any, dashboard: Any) -> BackgroundWork | None
     if bundle.async_host_url is None or bundle.inbox is None:
         return None
     background = await BackgroundWork.open(bundle)
+    if background.commands is not None:
+        before_going(background.commands.stop_at_once)
     if dashboard is not None:
         background.asks_at_once = True
         dashboard.background = background.rows
@@ -1463,6 +1477,7 @@ async def run_chat_repl(
                 mcp_in_background=True,
                 progress=startup_status.step,
                 inbox=inbox,
+                launches=LaunchIndex() if inbox is not None else None,
             ),
             execution=opts.execution,
             bash_timeout_sec=opts.bash_timeout_sec,

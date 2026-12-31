@@ -29,10 +29,10 @@ class Work(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.work = BackgroundWork(AsyncTaskMirror(), Inbox(), thread=lambda: "chat")
 
-    async def start(self, name: str, what: str, *, turn: int = 1, chat: str = "chat") -> None:
+    async def start(self, name: str, what: str, *, chat: str = "chat") -> None:
         said = {"name": "start_async_task", "full": f"Launched async subagent. task_id: {name}"}
         event = SimpleNamespace(kind="tool_result", data=said)
-        self.work.noticed(event, thread_id=chat, turn=turn)
+        self.work.noticed(event, thread_id=chat)
         now = time.time()
         await self.work.mirror.upsert(MirroredTask(name, "gp", "g", what, "running", now, now))
 
@@ -88,6 +88,14 @@ class Work(unittest.IsolatedAsyncioTestCase):
         self.work.watcher.cancel_task.assert_awaited_once_with("t-2")
         for wrong in (("9",), ("stop",), ("stop", "9"), ("x", "y", "z")):
             self.assertIn("usage", _plain(await self.work.command(wrong)))
+
+    async def test_a_command_shows_its_last_lines_and_a_reply_all_of_them(self) -> None:
+        row = TaskRow(4, "$ npm test", "done", 1.0, is_command=True)
+        output = "exit code 0\n" + "\n".join(f"line {i}" for i in range(500))
+        shown = subject._last_lines(output, row).splitlines()
+        self.assertEqual(shown[:2], ["exit code 0", "… /tasks 4 shows more"])
+        self.assertEqual((len(shown), shown[-1]), (22, "line 499"))
+        self.assertEqual(subject._last_lines("exit code 0\nok", row), "exit code 0\nok")
 
     async def test_a_question_waits_for_the_prompt_and_names_its_task(self) -> None:
         await self.start("t-1", "delete old builds")

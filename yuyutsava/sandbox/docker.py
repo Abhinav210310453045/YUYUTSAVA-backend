@@ -22,6 +22,7 @@ import os
 import shutil
 import subprocess
 import uuid
+from collections.abc import AsyncIterator
 from pathlib import Path, PurePosixPath
 
 from yuyutsava.config.execution import DockerSettings
@@ -31,6 +32,7 @@ from yuyutsava.platform.process import run_capture
 from yuyutsava.sandbox import inside, relay
 from yuyutsava.sandbox.bubblewrap import can_forbid_deleting
 from yuyutsava.sandbox.in_project import Found, look, set_aside_planted
+from yuyutsava.sandbox.launch import Launch
 from yuyutsava.sandbox.proxy import WebGate
 from yuyutsava.sandbox.spec import Spec, deletable
 from yuyutsava.storage.paths import (
@@ -142,14 +144,16 @@ def _mounts(spec: Spec, found: Found, layout: WorkspaceLayout, *, landlock: bool
     return out + [part for folder in empty_folders for part in ("--tmpfs", folder)]
 
 
-async def run(  # noqa: PLR0913 — one command and everything around it
+@contextlib.asynccontextmanager
+async def prepared(  # noqa: PLR0913 — one command and everything around it
     spec: Spec,
     gate: WebGate,
     command: list[str],
-    timeout: int,
     settings: DockerSettings,
     layout: WorkspaceLayout,
-) -> tuple[bytes, bytes, int]:
+    *,
+    typed_into: bool = False,
+) -> AsyncIterator[Launch]:
     docker = shutil.which("docker") or "docker"
     name = f"yuyutsava-{uuid.uuid4().hex[:12]}"
     landlock = can_forbid_deleting()
@@ -171,6 +175,7 @@ async def run(  # noqa: PLR0913 — one command and everything around it
     user = [] if host_profile().is_windows else ["--user", f"{os.getuid()}:{os.getgid()}"]
     argv = [
         *(docker, "run", "--rm", "--init", "--name", name),
+        *(["--interactive"] if typed_into else []),
         *("--network", "none"),
         *("--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only"),
         *("--tmpfs", "/tmp:rw,exec,size=256m"),
@@ -186,25 +191,19 @@ async def run(  # noqa: PLR0913 — one command and everything around it
         *command,
     ]
     carrying = asyncio.create_task(_carry(docker, name, gate.port)) if web else None
-    finished = False
+    launch = Launch(argv, {**os.environ, **env}, str(layout.root), stop_leftovers=False)
+    launch.look_after = lambda: set_aside_planted(spec, found)
     try:
-        out, err, code = await run_capture(argv, env={**os.environ, **env}, timeout=timeout)
-        finished = True
+        yield launch
     finally:
         if carrying is not None:
             carrying.cancel()
             await asyncio.gather(carrying, return_exceptions=True)
-        if not finished:
+        if not launch.finished:
             # Stopping the client does not stop the container.
             with contextlib.suppress(Exception):
                 await run_capture([docker, "rm", "-f", name], timeout=30)
-        planted = await asyncio.to_thread(set_aside_planted, spec, found)
-    if planted:
-        err += (
-            f"\n[sandbox] {', '.join(planted)} runs in other programs later, so it was moved "
-            "to the scratch folder. Write such a file with tr_write_file, which asks."
-        ).encode()
-    return out, err, code
+        launch.notes += await asyncio.to_thread(set_aside_planted, spec, found)
 
 
 async def _carry(docker: str, name: str, gate_port: int) -> None:

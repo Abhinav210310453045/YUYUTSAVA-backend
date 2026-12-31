@@ -77,13 +77,60 @@ class BackgroundResults:
         record = self._launches.get(task.task_id)
         if record is None:
             return
+        how = "finished" if ok else f"did not finish ({task.status})"
+        lines = [
+            f"{MARK} Task {record.number} {how}. This is from YUYUTSAVA, not from the user.",
+            f"What you asked it to do: {task.instruction}",
+            "Its reply:" if ok else "What went wrong:",
+            await self._whole(record.parent_thread_id, reply),
+        ]
+        if shown := artifact_ids(reply) if ok else []:
+            lines.append(
+                f"It made something to show: {', '.join(shown)}. Put what matters on screen with "
+                "artifact_show(<id>) before you write your reply."
+            )
+        await self._bring(record, task, ok, reply, lines)
+
+    async def command_ended(self, task: MirroredTask, exit_code: int | None, output: str) -> None:
+        """A command in the background is over; *output* is the end of what it wrote."""
+        record = self._launches.get(task.task_id)
+        if record is None:
+            return
+        ok = exit_code == 0
+        lines = [
+            f"{MARK} Command {record.number} ended with exit code {exit_code}. This is from "
+            "YUYUTSAVA, not from the user.",
+            task.instruction,
+        ]
+        if record.lasting:
+            lines.append("It was meant to keep running, so look at why it ended.")
+        lines += ["The end of its output:", output or "(it wrote nothing)"]
+        lines.append(f"All of it: tr_command_output({record.number}, everything=true)")
+        await self._bring(record, task, ok, f"exit code {exit_code}\n\n{output}", lines)
+
+    async def _bring(
+        self, record: LaunchRecord, task: MirroredTask, ok: bool, shown: str, lines: list[str]
+    ) -> None:
+        """Show it to the person, and put it in the conversation's inbox."""
         if self._on_result is not None:
-            self._on_result(record, task, ok, reply)
+            self._on_result(record, task, ok, shown)
         running = self._running(record)
-        told = await self._told(record, task, ok, reply, running)
+        if not ok:
+            lines.append(
+                "Start it again only if a second try can work. Otherwise tell the user what "
+                "went wrong."
+            )
+        if running:
+            names = ", ".join(str(n) for n in sorted(running))
+            lines.append(f"Still running, started together with it: task {names}.")
+        else:
+            lines.append(
+                "Nothing you started together with it is still running. Go on with what the "
+                "user asked for, and tell them what came out of it."
+            )
         self._inbox.put(
             record.parent_thread_id,
-            Arrival(_note(told), wakes=not running),
+            Arrival(_note("\n\n".join(lines)), wakes=not running or record.lasting),
         )
         await self._mirror.mark_notified(task.task_id)
 
@@ -104,44 +151,16 @@ class BackgroundResults:
         )
 
     def _running(self, record: LaunchRecord) -> list[int]:
-        """The numbers of the tasks of the same group that are not done."""
+        """The numbers of the tasks of the same group that are to end and have not."""
         found = []
         for other in self._launches.of(record.parent_thread_id, record.batch):
             task = self._mirror.get(other.task_id)
             # One the watcher has not seen yet was started a moment ago.
-            if other.task_id != record.task_id and (task is None or not task.is_terminal()):
+            if other.lasting or other.task_id == record.task_id:
+                continue
+            if task is None or not task.is_terminal():
                 found.append(other.number)
         return found
-
-    async def _told(
-        self, record: LaunchRecord, task: MirroredTask, ok: bool, reply: str, running: list[int]
-    ) -> str:
-        how = "finished" if ok else f"did not finish ({task.status})"
-        lines = [
-            f"{MARK} Task {record.number} {how}. This is from YUYUTSAVA, not from the user.",
-            f"What you asked it to do: {task.instruction}",
-            "Its reply:" if ok else "What went wrong:",
-            await self._whole(record.parent_thread_id, reply),
-        ]
-        if shown := artifact_ids(reply) if ok else []:
-            lines.append(
-                f"It made something to show: {', '.join(shown)}. Put what matters on screen with "
-                "artifact_show(<id>) before you write your reply."
-            )
-        if not ok:
-            lines.append(
-                "Start it again only if a second try can work. Otherwise tell the user what "
-                "went wrong."
-            )
-        if running:
-            names = ", ".join(str(n) for n in sorted(running))
-            lines.append(f"Still running, started together with it: task {names}.")
-        else:
-            lines.append(
-                "Nothing you started together with it is still running. Go on with what the "
-                "user asked for, and tell them what came out of it."
-            )
-        return "\n\n".join(lines)
 
     async def _whole(self, thread_id: str, reply: str) -> str:
         if len(reply) <= WHOLE_CHARS or self._store is None:

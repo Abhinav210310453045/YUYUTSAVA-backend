@@ -8,6 +8,7 @@ No permission logic lives here — only I/O.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import ipaddress
 import os
 import re
@@ -16,7 +17,7 @@ import shutil
 import socket
 import stat
 import sys
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
 import httpx
@@ -27,6 +28,7 @@ from yuyutsava.permissions.zones import SearchFilter
 from yuyutsava.platform import host_profile
 from yuyutsava.platform.elevation import get_elevation_provider
 from yuyutsava.platform.process import run_capture
+from yuyutsava.sandbox.launch import Launch
 
 
 async def execute_read(
@@ -145,6 +147,13 @@ async def execute_python(script: Path, cwd: Path, timeout: int = 120) -> dict:
     """Run *script* with this program's own Python, with all of the user's rights."""
     cwd.mkdir(parents=True, exist_ok=True)
     return await _on_the_host([sys.executable, str(script)], cwd, timeout)
+
+
+@contextlib.asynccontextmanager
+async def ready(argv: list[str], cwd: Path) -> AsyncIterator[Launch]:
+    """*argv* with all of the user's rights, to be left running (``commands``)."""
+    cwd.mkdir(parents=True, exist_ok=True)
+    yield Launch(argv, dict(without_loaded(os.environ)), str(cwd), stop_leftovers=False)
 
 
 async def _on_the_host(argv: list[str], cwd: Path, timeout: int) -> dict:

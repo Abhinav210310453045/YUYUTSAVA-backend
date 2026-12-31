@@ -50,6 +50,8 @@ class LaunchRecord:
     batch: int = 0
     #: Its place among that conversation's tasks, from 1. What the user calls it.
     number: int = 0
+    #: A server or a watcher: not expected to end, so nothing waits for it.
+    lasting: bool = False
 
 
 class LaunchIndex:
@@ -59,10 +61,21 @@ class LaunchIndex:
         self._lock = threading.Lock()
         self._map: "OrderedDict[str, LaunchRecord]" = OrderedDict()
         self._counts: dict[str, int] = {}
+        self._turns: dict[str, int] = {}
         self._max = max_entries
 
+    def begin_turn(self, parent_thread_id: str) -> None:
+        """A turn of that conversation starts: what it starts from now on is a new group."""
+        with self._lock:
+            self._turns[parent_thread_id] = self._turns.get(parent_thread_id, 0) + 1
+
     def record(
-        self, task_id: str, parent_thread_id: str, origin: str | None = None, batch: int = 0
+        self,
+        task_id: str,
+        parent_thread_id: str,
+        origin: str | None = None,
+        *,
+        lasting: bool = False,
     ) -> None:
         if not task_id or not parent_thread_id:
             return
@@ -71,7 +84,14 @@ class LaunchIndex:
                 return  # one tool result can be seen twice, on a stream and its replay
             number = self._counts.get(parent_thread_id, 0) + 1
             self._counts[parent_thread_id] = number
-            self._map[task_id] = LaunchRecord(task_id, parent_thread_id, origin, batch, number)
+            self._map[task_id] = LaunchRecord(
+                task_id,
+                parent_thread_id,
+                origin,
+                self._turns.get(parent_thread_id, 0),
+                number,
+                lasting,
+            )
             self._map.move_to_end(task_id)
             while len(self._map) > self._max:
                 self._map.popitem(last=False)

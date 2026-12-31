@@ -20,6 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from yuyutsava.agents.task_runner.commands import Command, Commands
 from yuyutsava.ansi import DIM, RESET
 from yuyutsava.async_subagents.launch_index import (
     LaunchIndex,
@@ -39,6 +40,10 @@ logger = logging.getLogger("yuyutsava.cli.background")
 _START_TOOL = "start_async_task"
 #: How often the host is asked. Someone is watching, so more often than the daemon does.
 _POLL_SEC = 0.7
+#: How many lines of a command's output `/tasks <number>` shows: the last ones.
+_LINES = 200
+#: And how many come with the news that it is over.
+_SHOWN_LINES = 20
 #: How long a finished task stays in the panel after the last of its group.
 _KEEP_SEC = 90.0
 
@@ -54,6 +59,8 @@ class TaskRow:
     seconds: float
     #: The last thing it did, or why it stopped.
     doing: str = ""
+    #: A command, not a subagent: what it wrote is output, not prose.
+    is_command: bool = False
 
     @property
     def is_running(self) -> bool:
@@ -93,10 +100,15 @@ class BackgroundWork:
         *,
         thread: Callable[[], str] = lambda: "",
         store: Any | None = None,
+        launches: LaunchIndex | None = None,
+        commands: Commands | None = None,
     ) -> None:
         self.mirror = mirror
         self.inbox = inbox
-        self.launches = LaunchIndex()
+        self.launches = launches or LaunchIndex()
+        self.commands = commands
+        if commands is not None:
+            commands.on_end = self._command_ended
         #: The conversation on screen now: ``/new`` changes it.
         self.thread = thread
         #: Something to show or to ask while nobody types.
@@ -115,7 +127,13 @@ class BackgroundWork:
     @classmethod
     async def open(cls, bundle: Any) -> BackgroundWork:
         """Follow the tasks on *bundle*'s host until :meth:`aclose`."""
-        work = cls(bundle.async_task_mirror, bundle.inbox, store=bundle.artifact_store)
+        work = cls(
+            bundle.async_task_mirror,
+            bundle.inbox,
+            store=bundle.artifact_store,
+            launches=bundle.launches,
+            commands=bundle.commands,
+        )
         work.watcher = AsyncTaskHealthWatcher(
             mirror=work.mirror,
             host_url=bundle.async_host_url,
@@ -125,6 +143,7 @@ class BackgroundWork:
             poll_interval_sec=_POLL_SEC,
             completion_sink=work.sink,
             launch_index=work.launches,
+            commands=work.commands,
         )
         await work.watcher.start()
         return work
@@ -140,13 +159,13 @@ class BackgroundWork:
 
     # -- what the turn and the watcher tell -----------------------------------------
 
-    def noticed(self, event: Any, *, thread_id: str, turn: int) -> None:
+    def noticed(self, event: Any, *, thread_id: str) -> None:
         """A turn's event. One that says a task was started links it to the chat."""
         if getattr(event, "kind", "") != "tool_result" or event.data.get("name") != _START_TOOL:
             return
         said = event.data.get("full") or event.data.get("preview") or ""
         if task_id := parse_async_task_id(said):
-            self.launches.record(task_id, thread_id, "cli", batch=turn)
+            self.launches.record(task_id, thread_id, "cli")
 
     async def heard(self, event: ChannelEvent) -> None:
         """The watcher's progress. How a task ended comes through the results."""
@@ -154,9 +173,13 @@ class BackgroundWork:
         if isinstance(payload, AsyncTaskProgressPayload):
             self._doing[payload.task_id] = " ".join(payload.text.split())
 
+    async def _command_ended(self, command: Command, task: MirroredTask) -> None:
+        await self.sink.command_ended(task, command.exit_code, command.tail())
+
     def _came_back(self, record: LaunchRecord, task: MirroredTask, ok: bool, reply: str) -> None:
         if record.parent_thread_id == self.thread():
-            self._results.append(Result(self._row(record, task), reply))
+            row = self._row(record, task)
+            self._results.append(Result(row, _last_lines(reply, row) if row.is_command else reply))
             self.news.set()
 
     async def ask(self, prompt: AskPrompt) -> str:
@@ -205,17 +228,21 @@ class BackgroundWork:
         if task is None:  # started a moment ago, the watcher looks again shortly
             return TaskRow(record.number, "starting", "running", 0.0)
         ended = task.completed_at or time.time()
-        doing = task.waiting or self._doing.get(task.task_id, "")
+        command = self.commands.by_id(task.task_id) if self.commands is not None else None
+        last = command.output.last_line() if command is not None else ""
+        doing = last or task.waiting or self._doing.get(task.task_id, "")
         if task.is_terminal():
             doing = _first_line(task.error or "") if task.status != "success" else ""
         elif task.status == "awaiting_user":
             doing = "waiting for your answer"
         return TaskRow(
             number=record.number,
-            what=_first_line(task.instruction) or task.agent_name,
+            what=(_first_line(task.instruction) or task.agent_name)
+            + (" (server)" if record.lasting else ""),
             state=_STATES.get(task.status, "running"),
             seconds=max(0.0, ended - task.started_at),
             doing=doing,
+            is_command=command is not None,
         )
 
     def all_rows(self) -> list[TaskRow]:
@@ -281,11 +308,15 @@ class BackgroundWork:
 
     async def _shown(self, record: LaunchRecord) -> list[str]:
         task = self.mirror.get(record.task_id)
-        lines = [described(self._row(record, task))]
+        row = self._row(record, task)
+        lines = [described(row)]
         if task is None:
             return lines
-        lines += ["", f"  {DIM}Asked to{RESET}", *_indented(task.instruction)]
+        if row.is_command and self.commands is not None:
+            wrote, _, _ = self.commands.by_id(record.task_id).output.read()
+            return [*lines, "", *_indented("\n".join(wrote.splitlines()[-_LINES:]))]
         steps = await self.watcher.get_task_transcript(record.task_id) if self.watcher else None
+        lines += ["", f"  {DIM}Asked to{RESET}", *_indented(task.instruction)]
         done = [_step(row) for row in steps or []]
         if done := [step for step in done if step]:
             lines += ["", f"  {DIM}What it did{RESET}", *(f"    {step}" for step in done)]
@@ -302,6 +333,16 @@ def described(row: TaskRow) -> str:
         f"  {row.number}  {row.what}  {DIM}{row.state}, {humanize_duration(row.seconds)}"
         f"{RESET}{tail}"
     )
+
+
+def _last_lines(output: str, row: TaskRow) -> str:
+    """The end of a command's output for the transcript. An agent's reply is never cut;
+    this is what a program printed, and there can be thousands of lines of it."""
+    lines = output.splitlines()
+    if len(lines) <= _SHOWN_LINES:
+        return output
+    end = "\n".join(lines[-_SHOWN_LINES:])
+    return f"{lines[0]}\n… /tasks {row.number} shows more\n{end}"
 
 
 def _step(row: dict[str, Any]) -> str:

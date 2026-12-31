@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sys
 import tempfile
 import unittest
 from collections.abc import Callable
@@ -22,9 +23,13 @@ from langchain_core.runnables.config import var_child_runnable_config
 
 from yuyutsava.agents.task_runner import executor
 from yuyutsava.agents.task_runner.agent import TaskRunnerAgent
+from yuyutsava.agents.task_runner.commands import Commands
 from yuyutsava.agents.task_runner.tools import bind_tools
+from yuyutsava.async_subagents.launch_index import LaunchIndex
+from yuyutsava.async_subagents.mirror import AsyncTaskMirror
 from yuyutsava.permissions import Gateway
 from yuyutsava.permissions.store import AccessStore
+from yuyutsava.platform import host_profile
 from yuyutsava.policy.adapter import LangChainPolicyAdapter
 from yuyutsava.policy.builtin.permission import GatewayPolicy
 
@@ -66,12 +71,20 @@ class _PretendSandbox:
     async def run_python(self, script: Path, cwd: Path, timeout: int, _permit: Any) -> dict:
         return await executor.execute_python(script, cwd, timeout)
 
+    def open(self, command: str, cwd: Path, _permit: Any) -> Any:
+        return executor.ready(host_profile().shell_command(command), cwd)
+
+    def open_python(self, script: Path, cwd: Path, _permit: Any) -> Any:
+        return executor.ready([sys.executable, str(script)], cwd)
+
 
 class PermissionCase(unittest.TestCase):
     """``self.project`` and ``self.private``, with :meth:`call` to use a tool."""
 
     #: Whether the sandbox works here. The tests of the gateway pretend, either way.
     sandbox = False
+    #: Whether this is a chat whose commands can go on in the background.
+    background = False
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -99,7 +112,12 @@ class PermissionCase(unittest.TestCase):
         self.gateway.sandbox_ready = lambda: self.sandbox
         if self.sandbox:
             self.runner.exec_backend = _PretendSandbox()
-        self.tools = {t.name: t for t in bind_tools(self.runner, agent_name="main")}
+        if self.background:
+            self.runner.commands = Commands(
+                AsyncTaskMirror(), LaunchIndex(), self.root / "commands"
+            )
+        bound = bind_tools(self.runner, agent_name="main", background=self.background)
+        self.tools = {t.name: t for t in bound}
         self.turn = "turn-1"
 
     def call(
@@ -133,7 +151,9 @@ class PermissionCase(unittest.TestCase):
 
         async def _go() -> Any:
             var_child_runnable_config.set({"configurable": {"thread_id": chat}})
-            return await adapter.awrap_tool_call(request, _run)
+            answer = await adapter.awrap_tool_call(request, _run)
+            await self.before_the_loop_ends()
+            return answer
 
         result = asyncio.run(_go())
         content = getattr(result, "content", result)
@@ -141,6 +161,9 @@ class PermissionCase(unittest.TestCase):
             return json.loads(content)
         except (TypeError, ValueError):
             return {"text": content}
+
+    async def before_the_loop_ends(self) -> None:
+        """Every call has an event loop of its own; background commands live in it."""
 
     def questions(self) -> int:
         """How many questions since the last time this was read."""

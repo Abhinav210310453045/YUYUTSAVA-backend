@@ -7,11 +7,13 @@ one. :class:`Sandbox` is what the ``tr_*`` tools hand their commands to.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import re
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol
@@ -21,6 +23,7 @@ from yuyutsava.permissions import NotPermitted, Permit
 from yuyutsava.platform import host_profile
 from yuyutsava.platform.process import run_capture
 from yuyutsava.sandbox import bubblewrap, docker, seatbelt
+from yuyutsava.sandbox.launch import Launch
 from yuyutsava.sandbox.proxy import WebGate
 from yuyutsava.sandbox.spec import spec_for
 from yuyutsava.storage.paths import WorkspaceLayout
@@ -154,6 +157,14 @@ class ExecBackend(Protocol):
 
     async def run_python(self, script: Path, cwd: Path, timeout: int, permit: Permit) -> dict: ...
 
+    def open(
+        self, command: str, cwd: Path, permit: Permit
+    ) -> AbstractAsyncContextManager[Launch]: ...
+
+    def open_python(
+        self, script: Path, cwd: Path, permit: Permit
+    ) -> AbstractAsyncContextManager[Launch]: ...
+
 
 class Sandbox:
     """This computer's sandbox. Without one it runs nothing."""
@@ -198,36 +209,80 @@ class Sandbox:
         return await self._run(["/bin/sh", "-c", command], cwd, timeout, permit)
 
     async def run_python(self, script: Path, cwd: Path, timeout: int, permit: Permit) -> dict:
-        if self._settings.mode == "docker":
-            command = ["python3", docker.inside_path(str(script), self._layout)]
-        else:
-            command = [sys.executable, str(script)]
-        return await self._run(command, cwd, timeout, permit)
+        return await self._run(self._python(script), cwd, timeout, permit)
 
-    async def _run(self, command: list[str], cwd: Path, timeout: int, permit: Permit) -> dict:
+    def _python(self, script: Path) -> list[str]:
+        if self._settings.mode == "docker":
+            return ["python3", docker.inside_path(str(script), self._layout)]
+        return [sys.executable, str(script)]
+
+    def open(self, command: str, cwd: Path, permit: Permit) -> AbstractAsyncContextManager[Launch]:
+        """*command*, ready to start and to stay: see :class:`Launch`."""
+        return self._prepared(["/bin/sh", "-c", command], cwd, permit, typed_into=True)
+
+    def open_python(
+        self, script: Path, cwd: Path, permit: Permit
+    ) -> AbstractAsyncContextManager[Launch]:
+        return self._prepared(self._python(script), cwd, permit, typed_into=True)
+
+    @contextlib.asynccontextmanager
+    async def _prepared(
+        self, command: list[str], cwd: Path, permit: Permit, *, typed_into: bool = False
+    ) -> AsyncIterator[Launch]:
         spec = spec_for(permit, self._layout, cwd)
         found = await asyncio.to_thread(status, self._settings)
-        kind = found.kind
         async with WebGate(spec.hosts) as gate:
-            if kind == "seatbelt":
+
+            def explain(out: str, err: str, code: int) -> str:
+                return _hint(found, out, err, code, gate.refused, may_delete=bool(spec.delete_in))
+
+            if found.kind == "seatbelt":
                 spec = replace(spec, env={**spec.env, **gate.env()})
                 argv = seatbelt.argv(spec, gate.port, command)
-                out, err, code = await run_capture(
-                    argv, cwd=spec.cwd, env=dict(spec.env), timeout=timeout, stop_leftovers=True
-                )
-            elif kind == "bubblewrap":
-                out, err, code = await bubblewrap.run(spec, gate, command, timeout)
-            elif kind == "docker":
-                out, err, code = await docker.run(
-                    spec, gate, command, timeout, self._settings.docker, self._layout
-                )
+                launch = Launch(argv, dict(spec.env), spec.cwd, explain=explain)
+                yield launch
+            elif found.kind == "bubblewrap":
+                async with bubblewrap.prepared(spec, gate, command) as launch:
+                    launch.explain = explain
+                    yield launch
+            elif found.kind == "docker":
+                async with docker.prepared(
+                    spec,
+                    gate,
+                    command,
+                    self._settings.docker,
+                    self._layout,
+                    typed_into=typed_into,
+                ) as launch:
+                    launch.explain = explain
+                    yield launch
             else:
                 raise NotPermitted(
                     f"it was allowed in the sandbox, and there is none: {found.says}"
                 )
-        stdout, stderr = (b.decode(errors="replace").strip() for b in (out, err))
-        if hint := _hint(
-            found, stdout, stderr, code, gate.refused, may_delete=bool(spec.delete_in)
-        ):
-            stderr = f"{stderr}\n{hint}".strip()
-        return {"stdout": stdout, "stderr": stderr, "exit_code": code}
+
+    async def _run(self, command: list[str], cwd: Path, timeout: int, permit: Permit) -> dict:
+        async with self._prepared(command, cwd, permit) as launch:
+            out, err, code = await run_capture(
+                launch.argv,
+                cwd=launch.cwd,
+                env=launch.env,
+                timeout=timeout,
+                stop_leftovers=launch.stop_leftovers,
+                pass_fds=launch.pass_fds,
+            )
+            launch.finished = True
+            stdout, stderr = (b.decode(errors="replace").strip() for b in (out, err))
+            hint = launch.explain(stdout, stderr, code)
+        more = "\n".join(filter(None, [hint, set_aside_note(launch.notes)]))
+        return {"stdout": stdout, "stderr": f"{stderr}\n{more}".strip(), "exit_code": code}
+
+
+def set_aside_note(planted: Sequence[str]) -> str:
+    """What the agent is told about files that were moved out of the project."""
+    if not planted:
+        return ""
+    return (
+        f"[sandbox] {', '.join(planted)} runs in other programs later, so it was moved "
+        "to the scratch folder. Write such a file with tr_write_file, which asks."
+    )

@@ -20,10 +20,11 @@ reporter's is a statement about the parts, not work any one part does.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from collections.abc import Callable
-from typing import Literal
+from typing import Any, Literal, Protocol
 
 from langgraph_sdk import get_client
 
@@ -49,6 +50,39 @@ CancelOutcome = Literal["cancelled", "finished", "unknown"]
 ContinueOutcome = Literal["started", "running", "unknown", "failed"]
 
 
+#: How much of a command's output a task view shows: its end.
+_SHOWN_BYTES = 200_000
+
+
+def _as_transcript(command: Any) -> list[dict]:
+    """A command as the one step it is, in the shape of a tool call and its result."""
+    text, _, _ = command.output.read(command.output.end - _SHOWN_BYTES)
+    ran = {"stdout": text, "stderr": command.note, "exit_code": command.exit_code or 0}
+    return [
+        {
+            "role": "tool_call",
+            "tool_name": "tr_execute",
+            "tool_args": json.dumps({"command": command.text}, ensure_ascii=False),
+            "text": "",
+        },
+        {
+            "role": "tool_result",
+            "tool_name": "tr_execute",
+            "text": json.dumps({"status": "success", "result": ran}, ensure_ascii=False),
+        },
+    ]
+
+
+class CommandTable(Protocol):
+    """The background commands (``agents.task_runner.commands.Commands``)."""
+
+    def by_id(self, task_id: str) -> Any | None: ...
+
+    async def stop(self, command: Any) -> bool: ...
+
+    async def aclose(self) -> None: ...
+
+
 class AsyncTaskHealthWatcher:
     """Polls a background-subagent host and acts on what it reports."""
 
@@ -65,7 +99,11 @@ class AsyncTaskHealthWatcher:
         headers: dict[str, str] | None = None,
         completion_sink: CompletionSink | None = None,
         launch_index: LaunchIndex | None = None,
+        commands: CommandTable | None = None,
     ) -> None:
+        """*commands* are the background commands in the same mirror. They are no runs of
+        the host's, but whoever shows, stops or reads a task asks here for either."""
+        self._commands = commands
         self._ctx = WatcherContext(
             mirror=mirror,
             ask=ask_handler,
@@ -101,6 +139,8 @@ class AsyncTaskHealthWatcher:
         self._loop_task = asyncio.create_task(self._run_loop(), name="async-task-watcher")
 
     async def shutdown(self) -> None:
+        if self._commands is not None:
+            await self._commands.aclose()
         self._stop.set()
         self._stop_listening()
         if self._loop_task is not None:
@@ -209,6 +249,10 @@ class AsyncTaskHealthWatcher:
         if task.is_terminal():
             return "finished"
         await self._ctx.mirror.mark_notified(task_id)
+        command = self._commands.by_id(task_id) if self._commands is not None else None
+        if command is not None:
+            await self._commands.stop(command)
+            return "cancelled"
         asking = self._asking.get(task_id)
         if asking is not None:
             await cancel_and_reap(asking, what="background task question")
@@ -256,7 +300,10 @@ class AsyncTaskHealthWatcher:
         return await self._interrupts.resume(task_id, interrupt_id, reply)
 
     async def get_task_transcript(self, task_id: str) -> list[dict] | None:
-        """The sub-thread's messages, for the UI's per-task log view."""
+        """The sub-thread's messages, or a command's output, for the per-task log view."""
+        command = self._commands.by_id(task_id) if self._commands is not None else None
+        if command is not None:
+            return _as_transcript(command)
         return await self._poller.get_task_transcript(task_id)
 
 

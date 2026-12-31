@@ -166,6 +166,11 @@ class StackWiring:
     #: Absent (a one-off command, a pipe): nobody is there to come back to, so
     #: subagents work inside the turn and nothing runs in the background.
     inbox: Any | None = None
+    #: With *inbox*: which background task belongs to which conversation.
+    launches: Any | None = None
+    #: The daemon's background commands (``Commands``), which its watcher follows. A
+    #: terminal chat's stack makes its own.
+    commands: Any | None = None
     #: Told, in plain words, what the build is doing now — for a status line.
     progress: Callable[[str], None] | None = None
 

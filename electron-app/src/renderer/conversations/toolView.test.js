@@ -161,6 +161,15 @@ describe('toolOutcome', () => {
     expect(toolOutcome('tr_grep', run({ exit_code: 1 }))).toBe('No matches')
   })
 
+  it('says how a command in the background stands', () => {
+    const started = envelope({ kind: 'background', number: 2, says: 'Command 2 runs.' })
+    expect(toolOutcome('tr_execute', started)).toBe('Runs in the background')
+    const state = (word) => JSON.stringify({ status: 'success', state: word, output: 'x' })
+    expect(toolOutcome('tr_command_output', state('running'))).toBe('Running')
+    expect(toolOutcome('tr_command_stop', state('stopped'))).toBe('Stopped')
+    expect(toolOutcome('tr_command_output', state('ended'))).toBe('Ended')
+  })
+
   it('reads web results, and the answer to a question', () => {
     expect(toolOutcome('ws_tavily_search', '{"result_count": 8, "results": []}')).toBe('8 results')
     expect(toolOutcome('tr_ask_user', envelope({ response: 'Postgres' }))).toBe('Postgres')

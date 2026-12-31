@@ -23,6 +23,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from yuyutsava.agents.general_purpose.agent import GeneralPurposeAgent
 from yuyutsava.agents.task_runner.agent import TaskRunnerAgent
+from yuyutsava.agents.task_runner.commands import Commands
 from yuyutsava.agents.tinker.subagent import make_tinker_subagent
 from yuyutsava.config.execution import ExecutionSettings
 from yuyutsava.config.search import SearchConfig
@@ -268,6 +269,12 @@ async def build_agent_stack(
         else:
             logger.info("CLI async host: attached to running owner @ %s", background.host_url)
 
+    if background.mirror is not None and wiring.inbox is not None:
+        # Commands of the main agent go on in the background like its subagents do.
+        task_runner.commands = wiring.commands or await Commands.open(
+            background.mirror, wiring.launches
+        )
+
     def build() -> AgentBundle:
         return build_cli_deepagent(
             workspace,
@@ -329,6 +336,8 @@ async def build_agent_stack(
     # turn cost, reading the same rows the graph just wrote.
     bundle.usage_store = usage_store
     bundle.artifact_store = stores.context.artifacts
+    bundle.launches = wiring.launches
+    bundle.commands = task_runner.commands
     return bundle
 
 

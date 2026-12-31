@@ -12,19 +12,21 @@ read-only until the user allows changing it.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import shutil
 import socket
 import subprocess
 import sys
+from collections.abc import AsyncIterator
 from functools import lru_cache
 from pathlib import Path
 
 from yuyutsava.permissions.zones import is_within
-from yuyutsava.platform.process import run_capture
 from yuyutsava.sandbox import inside, relay
 from yuyutsava.sandbox.in_project import Found, look, set_aside_planted
+from yuyutsava.sandbox.launch import Launch
 from yuyutsava.sandbox.proxy import WebGate
 from yuyutsava.sandbox.spec import Spec, deletable
 
@@ -120,9 +122,8 @@ def mounts(spec: Spec, found: Found, *, landlock: bool) -> list[str]:
     return [*out, "--remount-ro", "/"]
 
 
-async def run(
-    spec: Spec, gate: WebGate, command: list[str], timeout: int
-) -> tuple[bytes, bytes, int]:
+@contextlib.asynccontextmanager
+async def prepared(spec: Spec, gate: WebGate, command: list[str]) -> AsyncIterator[Launch]:
     landlock = can_forbid_deleting()
     found = await asyncio.to_thread(look, spec)
     script = str(Path(inside.__file__).resolve())
@@ -144,23 +145,12 @@ async def run(
     ]
     reader, writer = await asyncio.open_connection(sock=ours)
     carrying = asyncio.create_task(relay.carry(reader, writer, gate.port))
+    launch = Launch(argv, {**spec.env, **gate.env(_PORT)}, spec.cwd, pass_fds=(theirs.fileno(),))
+    launch.look_after = lambda: set_aside_planted(spec, found)
     try:
-        out, err, code = await run_capture(
-            argv,
-            cwd=spec.cwd,
-            env={**spec.env, **gate.env(_PORT)},
-            timeout=timeout,
-            stop_leftovers=True,
-            pass_fds=(theirs.fileno(),),
-        )
+        yield launch
     finally:
         theirs.close()
         carrying.cancel()
         writer.close()
-        planted = await asyncio.to_thread(set_aside_planted, spec, found)
-    if planted:
-        err += (
-            f"\n[sandbox] {', '.join(planted)} runs in other programs later, so it was moved "
-            "to the scratch folder. Write such a file with tr_write_file, which asks."
-        ).encode()
-    return out, err, code
+        launch.notes += await asyncio.to_thread(set_aside_planted, spec, found)

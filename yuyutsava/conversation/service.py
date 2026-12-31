@@ -242,6 +242,9 @@ class ConversationService:
         if self._ticker is not None and resume_value is None and (text or files):
             await self._introduce(text or ", ".join(file.name for file in files))
         bundle = await self._ensure_bundle()
+        launches = getattr(bundle, "launches", None)
+        if launches is not None:  # what this turn starts belongs together
+            launches.begin_turn(self.thread_id)
         # Tools that arrived since the last turn — an MCP server that came up
         # after the chat opened — join now, between turns: one turn, one graph.
         refresh = getattr(bundle, "refresh_agent", None)  # any bundle-shaped object may be given

@@ -20,7 +20,9 @@ from __future__ import annotations
 import logging
 import uuid
 from pathlib import Path
+from typing import Any
 
+from yuyutsava.agents.task_runner.commands import CannotStay, Commands
 from yuyutsava.agents.task_runner.dispatch import run_operation
 from yuyutsava.config.execution import ExecutionSettings
 from yuyutsava.models.operations import OperationRequest, OperationResponse
@@ -61,6 +63,29 @@ class TaskRunnerAgent:
         self._longest_command = longest_command
         self.gateway = gateway or Gateway(self.workspace_root, layout=layout)
         self.gateway.sandbox_ready = lambda: self.exec_backend.sandboxed
+        self._commands: Commands | None = None
+
+    @property
+    def commands(self) -> Commands | None:
+        """The commands that go on in the background, in a chat that can have them."""
+        return self._commands
+
+    @commands.setter
+    def commands(self, commands: Commands | None) -> None:
+        self._commands = commands
+
+        def running(chat: str, number: int) -> tuple[str, bool] | None:
+            found = commands.find(chat, number) if commands is not None else None
+            return (found.text, found.sandboxed) if found is not None else None
+
+        self.gateway.running_command = running
+
+    async def refusal(self, tool: str, args: dict[str, Any], agent: str) -> str:
+        """Why *tool* may not go ahead, or ``""``. For a call that is no operation."""
+        if current_permit(tool) is not None:
+            return ""
+        decision = await self.gateway.authorize_call(tool, args, agent=agent)
+        return "" if isinstance(decision, Permit) else decision.message
 
     async def handle(self, request: OperationRequest) -> OperationResponse:
         """
@@ -90,11 +115,17 @@ class TaskRunnerAgent:
             request.options["timeout"] = min(asked, self._longest_command)
         try:
             result = await run_operation(
-                request, permit, exec_backend=self.exec_backend, sandbox_root=self.sandbox_root
+                request,
+                permit,
+                exec_backend=self.exec_backend,
+                sandbox_root=self.sandbox_root,
+                commands=self._commands,
             )
         except NotPermitted as exc:
             logger.warning("TaskRunner | NOT PERMITTED | %s | %s", request.tool, exc)
             return self._answer(request, operation_id, "denied", str(exc), _EC_RULE_DENIED)
+        except CannotStay as exc:
+            return self._answer(request, operation_id, "error", str(exc), _EC_EXEC_ERROR)
         except TimeoutError:
             # The executor's documented outcome for a command or script that
             # overran its limit: expected, so one line — and a message the agent

@@ -144,6 +144,10 @@ class AgentBundle:
     subagent_names: tuple[str, ...] = ()
     #: What the conversations on this bundle have yet to hear; ``None`` outside a chat.
     inbox: Any | None = None
+    #: Which background task belongs to which conversation (``LaunchIndex``).
+    launches: Any | None = None
+    #: The commands that go on in the background (``task_runner.commands.Commands``).
+    commands: Any | None = None
     #: Where results too long for the conversation are kept.
     artifact_store: Any | None = None
     pg_pool: Any | None = None  # PgPool owned by the CLI (closed in aclose)
@@ -1015,7 +1019,7 @@ def build_cli_deepagent(
     middleware.extend(async_mw)
 
     startup_tools, _registry = _build_tool_registry_and_tools(
-        _bind_task_runner_tools(task_runner),
+        _bind_task_runner_tools(task_runner, background=True),
         deps.search_config,
         skill_registry,
         extra_tools=context_tools,

@@ -40,6 +40,7 @@ _OWN_DATA = "reads or writes this program's own records, never a file you name"
 _TALK = "talks to the user"
 _FIND = "looks up tools or skills"
 _HELPERS = "starts or checks a helper, whose own tools are each decided about"
+_RUNNING = "reads or stops a command of this chat, which was decided about when it started"
 _SEARCH = "asks the search service you set up"
 _DRAW = "draws from the text in the call and keeps it with its own records"
 
@@ -65,6 +66,7 @@ HARMLESS: dict[str, str] = {
         ).split(),
         _HELPERS,
     ),
+    **dict.fromkeys("tr_command_output tr_command_stop".split(), _RUNNING),
     **dict.fromkeys("ws_tavily_search ws_exa_search ws_exa_get_contents".split(), _SEARCH),
     **dict.fromkeys(
         (
@@ -81,6 +83,8 @@ class Place:
     """What a describer needs to know about where it is."""
 
     project: Path
+    #: The background command with a number: its text, and whether it is sandboxed.
+    command: Callable[[int], tuple[str, bool] | None] = lambda _number: None
 
 
 def absolute(raw: Any, project: Path) -> str:
@@ -207,6 +211,7 @@ def _sandboxed(args: Args, place: Place) -> Described:
         folder=_folder(args, place),
         delete_in=_deletes_in(args, place),
         hosts=_hosts(args.get("hosts")),
+        stays=bool(args.get("background")),
     )
     return (run, *_reads_besides(args, place)), ()
 
@@ -218,6 +223,7 @@ def _python(args: Args, place: Place) -> Described:
         sandboxed=True,
         delete_in=_deletes_in(args, place),
         hosts=_hosts(args.get("hosts")),
+        stays=bool(args.get("background")),
     )
     try:
         text = Path(script.real).read_text(encoding="utf-8", errors="replace")
@@ -229,7 +235,20 @@ def _python(args: Args, place: Place) -> Described:
 
 def _outside(args: Args, place: Place) -> Described:
     admin = bool(args.get("elevated"))
-    return (Run(str(args.get("command") or ""), sandboxed=False, admin=admin),), ()
+    stays = bool(args.get("background"))
+    return (Run(str(args.get("command") or ""), sandboxed=False, admin=admin, stays=stays),), ()
+
+
+def _typed(args: Args, place: Place) -> Described:
+    """Text for a command that already runs.
+
+    In the sandbox it can do no more than the command was allowed to. Outside, it could
+    be anything: one yes to ``bash`` is not a yes to all that is typed into it.
+    """
+    running = place.command(int(args.get("number") or 0))
+    if running is None or running[1]:  # no such command, or sandboxed
+        return (), ()
+    return (Run(str(args.get("text") or ""), sandboxed=False, typed_into=running[0]),), ()
 
 
 def _fetch(args: Args, place: Place) -> Described:
@@ -288,6 +307,7 @@ DESCRIBERS: dict[str, Callable[[Args, Place], Described]] = {
     "tr_execute_in_sandbox": _sandboxed,
     "tr_run_python": _python,
     "tr_execute": _outside,
+    "tr_command_input": _typed,
     "tr_fetch_url": _fetch,
     "todo_attach_artifact": _attach,
     "sk_read_skill": _skill,

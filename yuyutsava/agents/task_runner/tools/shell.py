@@ -7,6 +7,7 @@ Split out of the 609-line ``bind_tools`` (`R-RDB-02`); the factory in
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from langchain_core.tools import BaseTool, tool
 
@@ -15,6 +16,7 @@ from yuyutsava.agents.task_runner.tools.support import (
     resolve_path,
 )
 from yuyutsava.models.operations import OperationRequest, OperationType
+from yuyutsava.run_context import thread_id_from_runtime
 
 _log = logging.getLogger("yuyutsava.agents.task_runner.tools.shell")
 
@@ -24,14 +26,15 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
     agent, workspace_root, agent_name = ctx.agent, ctx.workspace_root, ctx.agent_name
 
     @tool
-    async def tr_execute_in_sandbox(
+    async def tr_execute_in_sandbox(  # noqa: PLR0913 — what the model may say about a command
         command: str,
         reason: str,
         folder: str = "",
-        timeout: int = 120,
+        timeout: int = 0,
         delete: list[str] | None = None,
         hosts: list[str] | None = None,
         read: list[str] | None = None,
+        background: str = "",
     ) -> str:
         """Run a shell command in the sandbox (no question asked). Returns JSON {status, result: {stdout, stderr, exit_code}, error}.
 
@@ -49,11 +52,16 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
             command: Shell command to run.
             reason: Why you are running this command.
             folder: Workspace folder to start in, "." for the workspace itself.
-            timeout: Max seconds (default 120).
+            timeout: Max seconds. 0 is the usual: 120, and no limit in the background.
             delete: Workspace folders it may delete and rename in, e.g. ["node_modules"].
             hosts: Websites it may connect to, e.g. ["registry.npmjs.org"].
                 "localhost" for servers on this computer, also one it starts itself.
             read: Private files it needs (.env), or files outside the workspace.
+            background: Leave it empty to wait for the command. "job" lets it go on in
+                the background and tells you when it ends: for anything longer than a
+                minute, and for several side by side. "server" is for what is meant to
+                keep running. Both answer at once with a number, for
+                tr_command_output, tr_command_input and tr_command_stop.
         """
         _log.debug("[tr_execute_in_sandbox] cmd=%s", command[:200])
         request = OperationRequest(
@@ -67,8 +75,9 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
                 "hosts": hosts,
                 "read": read,
                 "reason": reason,
+                "background": background,
             },
-            options={"command": command, "timeout": timeout},
+            options={"command": command, **_how(ctx, timeout, background)},
         )
         response = await agent.handle(request)
         _log.debug("[tr_execute_in_sandbox] status=%s", response.status)
@@ -78,10 +87,11 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
     async def tr_run_python(
         script_path: str,
         reason: str,
-        timeout: int = 120,
+        timeout: int = 0,
         delete: list[str] | None = None,
         hosts: list[str] | None = None,
         read: list[str] | None = None,
+        background: str = "",
     ) -> str:
         """Run a Python script in the sandbox with the daemon's own interpreter (no question asked).
 
@@ -99,10 +109,11 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
         Args:
             script_path: Path to the .py file to run (absolute, or relative to workspace).
             reason: Why you are running this script.
-            timeout: Max seconds (default 120).
+            timeout: Max seconds. 0 is the usual: 120, and no limit in the background.
             delete: Workspace folders it may delete and rename in; asks the user.
             hosts: Websites it may connect to; asks the user.
             read: Private files it needs (.env), or files outside the workspace; asks.
+            background: "job" or "server", as in tr_execute_in_sandbox.
         """
         real = resolve_path(script_path, workspace_root)
         _log.debug("[tr_run_python] script=%s", real)
@@ -116,9 +127,10 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
                 "hosts": hosts,
                 "read": read,
                 "reason": reason,
+                "background": background,
             },
             path=real,
-            options={"timeout": timeout},
+            options=_how(ctx, timeout, background),
         )
         response = await agent.handle(request)
         _log.debug("[tr_run_python] status=%s", response.status)
@@ -128,8 +140,9 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
     async def tr_execute(
         command: str,
         reason: str,
-        timeout: int = 120,
+        timeout: int = 0,
         elevated: bool = False,
+        background: str = "",
     ) -> str:
         """Run a native shell command on the host (workspace cwd, all of the user's rights, asks the user).
 
@@ -147,16 +160,26 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
         Args:
             command: Native shell command (PowerShell on Windows, bash on POSIX).
             reason:  Why you need to run this (shown to user in permission prompt).
-            timeout: Max seconds (default 120).
+            timeout: Max seconds. 0 is the usual: 120, and no limit in the background.
             elevated: Run with admin/root via the OS elevation prompt.
+            background: "job" or "server", as in tr_execute_in_sandbox. Not with elevated.
         """
         _log.debug("[tr_execute] cmd=%s elevated=%s", command[:200], elevated)
         request = OperationRequest(
             requesting_agent=agent_name,
             operation=OperationType.EXECUTE,
             tool="tr_execute",
-            args={"command": command, "elevated": elevated, "reason": reason},
-            options={"command": command, "timeout": timeout, "cwd": str(workspace_root)},
+            args={
+                "command": command,
+                "elevated": elevated,
+                "reason": reason,
+                "background": background,
+            },
+            options={
+                "command": command,
+                "cwd": str(workspace_root),
+                **_how(ctx, timeout, background),
+            },
         )
         response = await agent.handle(request)
         _log.debug("[tr_execute] status=%s", response.status)
@@ -167,3 +190,16 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
         tr_run_python,
         tr_execute,
     ]
+
+
+#: How long a command that is waited for may take, unless the agent says.
+_USUAL_LIMIT = 120
+
+
+def _how(ctx: ToolContext, timeout: int, background: str) -> dict[str, Any]:
+    """The part of an operation's options that says whether it is waited for."""
+    if not background:
+        return {"timeout": timeout or _USUAL_LIMIT}
+    # Only its main agent stays in a chat to hear how a command ended.
+    chat = thread_id_from_runtime(default="") if ctx.background else ""
+    return {"background": background, "limit": timeout, "chat": chat}

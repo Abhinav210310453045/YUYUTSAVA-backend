@@ -14,7 +14,14 @@ from typing import Any, Literal, Union
 
 from pydantic import BaseModel, Field
 
-from yuyutsava.models.results import DeleteResult, ListResult, ReadResult, ShellResult, WriteResult
+from yuyutsava.models.results import (
+    BackgroundResult,
+    DeleteResult,
+    ListResult,
+    ReadResult,
+    ShellResult,
+    WriteResult,
+)
 
 
 class OperationType(str, Enum):
@@ -30,7 +37,9 @@ class OperationType(str, Enum):
 
 
 # Union of all concrete result types — replaces bare `Any` on OperationResponse.result
-OperationResult = Union[ShellResult, WriteResult, DeleteResult, ReadResult, ListResult, None]
+OperationResult = Union[
+    ShellResult, BackgroundResult, WriteResult, DeleteResult, ReadResult, ListResult, None
+]
 
 
 class OperationRequest(BaseModel):

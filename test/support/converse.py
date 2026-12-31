@@ -42,7 +42,6 @@ class FakeConversation:
         self.session_id = "sess-123"
         self.thread_id = f"{origin}-123"
         self.finished: str | None = None
-        self.turns_ran = 0
         self._reply = reply
         self._final = final
         self._seen = seen
@@ -58,7 +57,6 @@ class FakeConversation:
     async def run_turn(
         self, text, *, on_event, ask_handler=None, retry=False, files=(), **_kw
     ) -> str:
-        self.turns_ran += 1
         self._seen.append("(retry)" if retry else text)
         self._files.append(tuple(files))
         await on_event(StreamEvent("token", {"text": self._reply}))
@@ -111,4 +109,4 @@ class FakeConversationManager:
     def start_turn(self, thread_id: str, **kw):
         return self.turns.start(thread_id=thread_id, **kw)
 
-    def record_async_launch(self, ev, *, thread_id, origin=None, turn=0) -> None: ...
+    def record_async_launch(self, ev, *, thread_id, origin=None) -> None: ...

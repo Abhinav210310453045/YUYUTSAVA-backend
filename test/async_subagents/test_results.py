@@ -36,10 +36,11 @@ class ComingBack(unittest.IsolatedAsyncioTestCase):
             on_result=lambda rec, task, ok, reply: self.shown.append((rec.number, ok, reply)),
         )
 
-    async def start(self, *names: str, turn: int = 1) -> None:
+    async def start(self, *names: str) -> None:
+        self.launches.begin_turn("chat")
         now = time.time()
         for name in names:
-            self.launches.record(name, "chat", "cli", batch=turn)
+            self.launches.record(name, "chat", "cli")
             await self.mirror.upsert(
                 MirroredTask(name, "general-purpose", "g", f"look into {name}", "running", now, now)
             )
@@ -65,8 +66,8 @@ class ComingBack(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all("not from the user" in t for t in told))
 
     async def test_a_later_group_does_not_hold_up_an_earlier_one(self) -> None:
-        await self.start("a", turn=1)
-        await self.start("b", turn=2)
+        await self.start("a")
+        await self.start("b")
         await self.finish("a", "found a")
         self.assertTrue(self.inbox.waiting("chat")[0].wakes)
 

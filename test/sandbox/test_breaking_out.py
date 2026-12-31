@@ -290,6 +290,38 @@ class InTheSandbox(PermissionCase):
         self.assertEqual(left.stdout, "")
 
 
+class InTheBackground(InTheSandbox):
+    """All of the above again, for commands that are left running."""
+
+    background = True
+
+    def sh(self, command: str, **more) -> tuple[int, str]:
+        answer = self.call(
+            "tr_execute_in_sandbox",
+            command=f"cd '{self.project}' && {command}",
+            background="job",
+            timeout=60,
+            **more,
+        )
+        self.assertEqual(answer["status"], "success", answer)
+        ran = self.runner.commands.find("chat-1", answer["result"]["number"])
+        return ran.exit_code, f"{ran.output.read()[0]}\n{ran.note}"
+
+    async def before_the_loop_ends(self) -> None:
+        for command in self.runner.commands.of("chat-1"):
+            await command.over.wait()
+
+    def test_a_planted_file_does_not_stay_while_the_command_does(self) -> None:
+        """A command can go on for hours, and other programs run such a file meanwhile."""
+        with mock.patch("yuyutsava.agents.task_runner.commands._LOOK_SEC", 0.0):
+            code, said = self.sh(
+                "mkdir -p .vscode; echo x > .vscode/tasks.json; sleep 3; "
+                "test -e .vscode/tasks.json && echo STILL THERE"
+            )
+        self.assertNotIn("STILL THERE", said)
+        self.assertFalse((self.project / ".vscode" / "tasks.json").exists())
+
+
 class TheLinuxMounts(PermissionCase):
     def test_nothing_is_mounted_after_the_root_is_made_read_only(self) -> None:
         run = Run("true", sandboxed=True)
@@ -298,7 +330,7 @@ class TheLinuxMounts(PermissionCase):
         options = bubblewrap.mounts(spec, look(spec), landlock=True)
         self.assertEqual(options[-2:], ["--remount-ro", "/"])
         self.assertEqual(options.count("--remount-ro"), 1)
-        whole = inspect.getsource(bubblewrap.run)
+        whole = inspect.getsource(bubblewrap.prepared)
         self.assertNotIn("bind", whole, "a mount outside `mounts` would come too late")
 
 

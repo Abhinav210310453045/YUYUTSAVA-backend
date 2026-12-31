@@ -382,9 +382,7 @@ class ConverseConnection:
             # Link any background task this turn launches back to this
             # conversation thread, so its completion wakes the master here
             # (subagent_completed).
-            spec.manager.record_async_launch(
-                ev, thread_id=self._thread_id, origin=spec.origin, turn=spec.convo.turns_ran
-            )
+            spec.manager.record_async_launch(ev, thread_id=self._thread_id, origin=spec.origin)
             run.emit({"type": ev.kind, **ev.data})
 
         return _sink

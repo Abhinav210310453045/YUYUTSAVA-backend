@@ -52,6 +52,10 @@ class Run:
     delete_in: tuple[str, ...] = ()
     #: Sandbox only: the websites it may reach.
     hosts: tuple[str, ...] = ()
+    #: It goes on in the background, until it ends or somebody stops it.
+    stays: bool = False
+    #: Not a command of its own, but text typed into this one, which already runs.
+    typed_into: str = ""
 
 
 @dataclass(frozen=True)

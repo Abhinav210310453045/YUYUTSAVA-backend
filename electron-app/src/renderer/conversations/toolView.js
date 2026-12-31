@@ -136,6 +136,7 @@ function resultOutcome(name, result) {
     const count = result.total ?? result.entries.length
     return name === 'tr_glob' ? plural(count, 'file') : plural(count, 'entry', 'entries')
   }
+  if (result.kind === 'background') return 'Runs in the background'
   if ('written_to' in result) return 'Saved'
   if ('deleted' in result) return 'Deleted'
   if (typeof result.response === 'string') return clip(oneLine(result.response), OUTCOME_CHARS)
@@ -150,6 +151,7 @@ export function toolOutcome(name = '', body, failed = false) {
   const data = parsed(body)
   if (isResultBody(data?.result)) return resultOutcome(name, data.result)
   if (data?.result_count != null) return plural(data.result_count, 'result')
+  if (data?.state) return { running: 'Running', stopped: 'Stopped' }[data.state] || 'Ended'
   if (data?.offloaded) return `${Math.round(data.size_chars / 1000)}k characters`
   if (Array.isArray(data)) return plural(data.length, 'item')
   if (data) return 'Done'

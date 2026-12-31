@@ -29,6 +29,7 @@ from yuyutsava.agents.general_purpose.agent import GeneralPurposeAgent
 from yuyutsava.agents.orchestrator.agent import OrchestratorDeps
 from yuyutsava.agents.orchestrator.capabilities import render_capabilities_block
 from yuyutsava.agents.task_runner.agent import TaskRunnerAgent
+from yuyutsava.agents.task_runner.commands import Command, Commands
 from yuyutsava.agents.tinker.subagent import make_tinker_subagent
 from yuyutsava.agents.triage.agent import TriageAgent
 from yuyutsava.async_subagents.host import AsyncSubagentHost, resolve_allow_blocking
@@ -997,6 +998,8 @@ class AsyncSubagentSubsystem:
     mirror: object | None
     watcher: object | None
     attachment: object | None
+    #: The background commands of the chats, which the watcher shows and stops too.
+    commands: Commands | None = None
 
     @property
     def available(self) -> bool:
@@ -1016,8 +1019,22 @@ def _completion_sink(
 ) -> Callable[["MirroredTask", bool, str], Awaitable[None]]:
     """What the watcher calls when a background subagent finishes."""
 
+    wake = _wake_when_due(task_queue, launch_index, inbox)
+
     async def _bring_back(task: "MirroredTask", ok: bool, summary: str) -> None:
-        """Put the reply in its conversation's inbox, and wake that conversation when the
+        await results(task, ok, summary)
+        await wake(task, ok)
+
+    return _bring_back
+
+
+def _wake_when_due(
+    task_queue: "asyncio.Queue[OrchestratorTask]", launch_index: LaunchIndex, inbox: Inbox
+) -> Callable[["MirroredTask", bool], Awaitable[None]]:
+    """Wakes the conversation of a finished task, once its group is done."""
+
+    async def _wake(task: "MirroredTask", ok: bool) -> None:
+        """The result is in its conversation's inbox: wake that conversation when the
         last task of the group is in.
 
         The wake-up carries nothing: what it finds in the inbox is its message. If the
@@ -1026,10 +1043,7 @@ def _completion_sink(
         surfaces it on the next organic turn instead.
         """
         rec = launch_index.get(task.task_id)
-        if rec is None:
-            return
-        await results(task, ok, summary)
-        if not any(a.wakes for a in inbox.waiting(rec.parent_thread_id)):
+        if rec is None or not any(a.wakes for a in inbox.waiting(rec.parent_thread_id)):
             return
         await task_queue.put(
             OrchestratorTask(
@@ -1047,7 +1061,7 @@ def _completion_sink(
             )
         )
 
-    return _bring_back
+    return _wake
 
 
 async def build_async_subagents(  # noqa: PLR0913 — what the daemon shares with its background tasks
@@ -1129,6 +1143,19 @@ async def build_async_subagents(  # noqa: PLR0913 — what the daemon shares wit
 
     mirror = AsyncTaskMirror()
     results = BackgroundResults(mirror, launch_index, inbox, store=stores.artifact_store)
+    commands = await Commands.open(mirror, launch_index)
+    wake = _wake_when_due(task_queue, launch_index, inbox)
+
+    async def tell(task: MirroredTask, payload: Any) -> None:
+        await channels.post_event(
+            ChannelEvent(payload=payload, task_id=task.task_id, session_id=task.parent_thread_id)
+        )
+
+    async def command_ended(command: Command, task: MirroredTask) -> None:
+        await results.command_ended(task, command.exit_code, command.tail())
+        await wake(task, command.exit_code == 0)
+
+    commands.emit, commands.on_end = tell, command_ended
     watcher = AsyncTaskHealthWatcher(
         mirror=mirror,
         host_url=attachment.url,
@@ -1141,6 +1168,7 @@ async def build_async_subagents(  # noqa: PLR0913 — what the daemon shares wit
         event_sink=channels.post_event,
         agent_path_root="orchestrator",
         completion_sink=_completion_sink(task_queue, launch_index, results, inbox),
+        commands=commands,
         launch_index=launch_index,
     )
     await watcher.start()
@@ -1152,6 +1180,7 @@ async def build_async_subagents(  # noqa: PLR0913 — what the daemon shares wit
         mirror=mirror,
         watcher=watcher,
         attachment=attachment,
+        commands=commands,
     )
 
 
@@ -1651,6 +1680,8 @@ async def build_web(
             visual_store=st.visual_store,
             task_mirror=async_subs.mirror,
             inbox=boot.inbox,
+            launches=boot.launch_index,
+            commands=async_subs.commands,
         ),
     )
 

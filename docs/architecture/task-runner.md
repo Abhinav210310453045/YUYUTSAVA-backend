@@ -56,6 +56,8 @@ sequenceDiagram
 | `tr_delete_file` | Everywhere but the scratch folder |
 | `tr_execute_in_sandbox` `tr_run_python` | For `delete=`, `hosts=` and private or outside files in `read=` |
 | `tr_execute` | Always. Outside the sandbox, with the user's rights |
+| `tr_command_output` `tr_command_stop` | Never: they read or stop a command of this chat, which was decided about when it started |
+| `tr_command_input` | Every time for a command outside the sandbox, whatever was allowed before. Never in it |
 | `tr_fetch_url` | For the website, and for where it is saved |
 | `tr_request_access` | Asks for several of these at once, before they are needed |
 | `tr_ask_user` `tr_sysinfo` | Never |

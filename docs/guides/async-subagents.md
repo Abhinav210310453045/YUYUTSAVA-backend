@@ -106,6 +106,13 @@ Ask for work that splits, like *"look into these three libraries in parallel: â€
 | `/tasks 2` | What task 2 did, and its result |
 | `/tasks stop 2` | Stops that one |
 
+**Commands** work the same way. Ask for something long (*"run the tests and the build side by
+side"*) or something that stays (*"start the dev server"*). They are in the same list, with
+a `$` in front, and `/tasks <number>` shows their latest output. The agent can read them
+while they run, answer what they ask, and stop them. Typing into a command outside the
+sandbox asks you every time. On Linux and with Docker your browser cannot reach a server in
+the sandbox, so the agent asks to start it outside.
+
 A message typed while the agent itself works reaches it at its next step. Ctrl+S stops
 that step and has you answered at once; background tasks go on. Leaving the chat stops
 them, and asks first.

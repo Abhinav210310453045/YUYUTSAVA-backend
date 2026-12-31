@@ -17,6 +17,7 @@ Windows notes baked in here so callers never think about them:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 import shutil
@@ -316,6 +317,144 @@ def _run_blocking(  # noqa: PLR0913 — run_capture's own arguments, on a worker
     if stop_leftovers:
         _stop_run(proc.pid, mark)
     return bytes(out), bytes(err), rc
+
+
+class Program:
+    """A program that runs on while others get on with something else.
+
+    ``run_capture`` is for a command whose end is waited for. This one is started,
+    read from as it goes, typed into, and stopped or left to end. Its output and its
+    errors arrive as one text, in the order they were written.
+
+    One thread of its own starts it and stays until it ends. On Linux bubblewrap ends a
+    program together with the *thread* that started it, so a borrowed one will not do;
+    and the daemon's event loop on Windows cannot start programs at all.
+
+    *on_output* and *on_end* are called from that thread and the reading one.
+    """
+
+    def __init__(
+        self,
+        argv: Sequence[str],
+        *,
+        cwd: Path | str,
+        env: dict[str, str],
+        on_output: Callable[[bytes], None],
+        on_end: Callable[[int], None],
+        stop_leftovers: bool = False,
+        pass_fds: Sequence[int] = (),
+    ) -> None:
+        self.mark = uuid.uuid4().hex
+        self.pid = 0
+        self._argv, self._cwd, self._pass_fds = list(argv), str(cwd), tuple(pass_fds)
+        self._env = _marked_env(env, self.mark)
+        self._on_output, self._on_end = on_output, on_end
+        self._stop_leftovers = stop_leftovers
+        self._proc: subprocess.Popen[bytes] | None = None
+        self._failed: OSError | None = None
+        self._up = threading.Event()
+        self._typing = threading.Lock()
+        self._thread = threading.Thread(target=self._live, name="background-program", daemon=True)
+
+    def start(self) -> None:
+        """Start it; blocks until it runs. Raises ``OSError`` when it cannot."""
+        self._thread.start()
+        self._up.wait()
+        if self._failed is not None:
+            raise self._failed
+
+    def _live(self) -> None:
+        options: dict[str, Any] = (
+            {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
+            if _IS_WINDOWS
+            else {"start_new_session": True, "pass_fds": self._pass_fds}
+        )
+        try:
+            proc = subprocess.Popen(  # noqa: S603 — argv is explicit, no shell
+                self._argv,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                cwd=self._cwd,
+                env=self._env,
+                **options,
+            )
+        except OSError as exc:
+            self._failed = exc
+            self._up.set()
+            return
+        self._proc, self.pid = proc, proc.pid
+        self._up.set()
+        reader = threading.Thread(target=self._read, args=(proc.stdout,), daemon=True)
+        reader.start()
+        code = proc.wait()
+        reader.join(_PIPE_GRACE_SEC)
+        if self._stop_leftovers:
+            _stop_run(proc.pid, self.mark)
+        with contextlib.suppress(OSError):
+            proc.stdin.close()  # type: ignore[union-attr]
+        self._on_end(code)
+
+    def _read(self, stream: Any) -> None:
+        while chunk := stream.read1(65536):
+            self._on_output(chunk)
+
+    def type(self, data: bytes) -> bool:
+        """Write *data* to it. ``False`` when it no longer reads."""
+        if self._proc is None or self._proc.poll() is not None:
+            return False
+        with self._typing:
+            try:
+                self._proc.stdin.write(data)  # type: ignore[union-attr]
+                self._proc.stdin.flush()  # type: ignore[union-attr]
+            except (OSError, ValueError):
+                return False
+        return True
+
+    def stop(self) -> None:
+        """End it, and everything it started. Blocks a moment."""
+        if self._proc is not None:
+            _stop_run(self._proc.pid, self.mark)
+
+
+def born(pid: int) -> float:
+    """When *pid* was started. With it, a number that was given out again is told apart."""
+    try:
+        return psutil.Process(pid).create_time()
+    except psutil.Error:
+        return 0.0
+
+
+def stop_orphan(pid: int, mark: str, when: float) -> None:
+    """Stop a :class:`Program` whose owner, an earlier process of ours, is gone."""
+    if born(pid) == when:
+        _stop_run(pid, mark)
+        return
+    for proc in psutil.process_iter():  # it ended, but maybe not all it started
+        try:
+            if proc.environ().get(_RUN_MARK) == mark:
+                proc.kill()
+        except (psutil.Error, OSError):
+            continue
+
+
+def before_going(clean_up: Callable[[], None]) -> None:
+    """Call *clean_up* when the terminal is closed or this program is told to end.
+
+    Without it the program is gone at once, and what it left running goes on. Windows
+    sends nothing a program could act on then; the next start clears up there.
+    """
+    if _IS_WINDOWS or threading.current_thread() is not threading.main_thread():
+        return
+
+    def _go(number: int, _frame: Any) -> None:
+        with contextlib.suppress(Exception):
+            clean_up()
+        signal.signal(number, signal.SIG_DFL)
+        os.kill(os.getpid(), number)
+
+    for number in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(number, _go)
 
 
 def install_terminate_handler(callback: Callable[[], None]) -> None:

@@ -36,6 +36,10 @@ The first release you can install without the source code.
 - **Skills that come with a project ask** before an agent follows them.
 
 ### Added
+- **Commands in the background.** The agent can start several at once, or a server that keeps
+  running, and stays free to talk. It reads their output while they run, answers what they
+  ask and stops them; you see them beside the subagents and in `/tasks`. Typing into a
+  command outside the sandbox asks every time. Everything stops with the chat.
 - **Keep talking while subagents work.** In a chat they work in the background, with or
   without the daemon. The side panel shows each one's step and time, `/tasks` lists, shows
   and stops them, and their whole replies come back by themselves: the agent goes on once

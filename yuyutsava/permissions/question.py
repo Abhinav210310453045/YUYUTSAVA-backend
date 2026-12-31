@@ -107,6 +107,8 @@ def _one_line(text: str) -> str:
 def _title(findings: Sequence[Finding]) -> str:
     first = findings[0].fact
     match first:
+        case Run(typed_into=into) if into:
+            return "Type into a command on your computer"
         case Run(admin=True):
             return "Run a command as administrator"
         case Run(sandboxed=False):
@@ -135,6 +137,12 @@ def _title(findings: Sequence[Finding]) -> str:
 
 def _run_lines(fact: Run, project: str) -> list[PermissionLine]:
     line = PermissionLine
+    if fact.typed_into:
+        return [
+            line(label="Text", text=fact.command, block=True),
+            line(label="Into", text=fact.typed_into, block=True),
+            line(label="Runs with", text="all of your rights, not in the sandbox"),
+        ]
     found = [line(label="Command", text=fact.command, block=True)]
     if fact.admin:
         found.append(line(label="Runs as", text="administrator, with every right"))
@@ -147,6 +155,10 @@ def _run_lines(fact: Run, project: str) -> list[PermissionLine]:
         found.append(line(label="May delete in", text=places))
     if fact.hosts:
         found.append(line(label="May connect to", text=", ".join(fact.hosts)))
+    if fact.stays:
+        found.append(
+            line(label="Keeps running", text="in the background, until it ends or you stop it")
+        )
     return found
 
 
@@ -215,7 +227,7 @@ def _touch_rule(fact: Touch, project: str) -> Rule | None:
 
 
 def _run_rule(fact: Run, project: str) -> Rule | None:
-    if fact.admin:
+    if fact.admin or fact.typed_into:
         return None
     # A pattern only where the sandbox limits what it could mean.
     pattern = pattern_for(fact.command) if fact.sandboxed else None

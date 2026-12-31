@@ -64,6 +64,7 @@ CALL_KEYS: dict[str, tuple[str, ...]] = {
     "tr_execute": ("command",),
     "tr_execute_in_sandbox": ("command",),
     "tr_run_python": ("script_path",),
+    "tr_command_input": ("text",),
     "tr_fetch_url": ("url",),
     "tr_ask_user": ("question", "prompt"),
     "task": ("description", "task", "prompt"),
@@ -187,6 +188,8 @@ def _result_summary(name: str, result: dict) -> str | None:
             return f"{truncate(sanitize(lines[0]), 70)}{more}"
         code = result.get("exit_code")
         return f"exit {code}" if code not in (0, None) else "ok"
+    if result.get("kind") == "background":
+        return f"runs in the background as task {result.get('number')}"
     content = result.get("content")
     if isinstance(content, str):  # file reads
         return _plural(content.count("\n") + 1 if content else 0, "line", "lines")
@@ -203,6 +206,9 @@ def _loose_summary(obj: Any, result: Any) -> str | None:
     """A bare list, or a status dict with no ``result``; ``None`` otherwise."""
     if isinstance(obj, list):
         return _plural(len(obj), "item", "items")
+    if isinstance(obj, dict) and "state" in obj:  # a command in the background
+        last = next((x for x in reversed(str(obj.get("output", "")).splitlines()) if x.strip()), "")
+        return truncate(sanitize(f"{obj['state']}  {last}".strip()), MAX_RESULT_LEN)
     if isinstance(obj, dict) and not result:
         msg = obj.get("message") or obj.get("detail")
         if isinstance(msg, str) and msg.strip():

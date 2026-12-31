@@ -159,6 +159,8 @@ class Gateway:
         self.sandbox_ready = sandbox_ready
         self._say_yes = say_yes
         self._turns: dict[str, _Turn] = {}
+        #: The command with that number in that chat, and whether it is sandboxed.
+        self.running_command: Callable[[str, int], tuple[str, bool] | None] = lambda *_: None
 
     @property
     def store(self) -> AccessStore:
@@ -226,7 +228,7 @@ class Gateway:
     def _default_run(self, run: Run, zones: ZoneMap, level: str) -> q.Finding:
         if level == "read_only":
             return q.Finding(run, Verdict.NEVER, "this chat may only read")
-        if run.admin:
+        if run.admin or run.typed_into:
             return q.Finding(run, Verdict.ASK_EVERY_TIME)
         if not run.sandboxed:
             why = "" if self.sandbox_ready() else _NO_SANDBOX
@@ -286,9 +288,9 @@ class Gateway:
         ask: AskUser | None = None,
     ) -> Permit | Refusal:
         """:meth:`authorize` for a tool by its name and arguments."""
-        action = await asyncio.to_thread(
-            describe, tool, args, Place(self.project.resolve()), mcp=mcp
-        )
+        session = current_context().get("session_id") or ""
+        place = Place(self.project.resolve(), lambda n: self.running_command(session, n))
+        action = await asyncio.to_thread(describe, tool, args, place, mcp=mcp)
         return await self.authorize(action, agent=agent, call_id=call_id, turn=turn, ask=ask)
 
     async def authorize(
@@ -540,6 +542,8 @@ def _words(fact: Fact) -> str:
             how = "as administrator" if fact.admin else "sandboxed" if fact.sandboxed else "outside"
             more = [f"delete in {', '.join(fact.delete_in)}"] if fact.delete_in else []
             more += [f"connect to {', '.join(fact.hosts)}"] if fact.hosts else []
+            if fact.typed_into:
+                return f"type {fact.command!r} into {fact.typed_into!r}"
             return f"run {fact.command!r} ({', '.join([how, *more])})"
         case Connect():
             return f"open {fact.url}"

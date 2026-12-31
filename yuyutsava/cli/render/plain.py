@@ -80,7 +80,9 @@ class ChatRenderer:
         for line in text.splitlines():
             _err(f"    {YOU}{line}{RESET}")
 
-    def background_result(self, number: int, what: str, state: str, reply: str) -> None:
+    def background_result(
+        self, number: int, what: str, state: str, reply: str, *, as_is: bool = False
+    ) -> None:
         """What a background task came back with, whole."""
         mark = gl.OK if state == "done" else gl.FAIL
         _err("")

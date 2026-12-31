@@ -31,7 +31,13 @@ BACKGROUND_WORK = """\
   running.
 - `list_async_tasks` and `check_async_task` are for when the user asks how it is going.
   `update_async_task` gives a running task new instructions, `cancel_async_task` stops it.
-- Call a task by what it does. Never show its id: the user sees the tasks numbered."""
+- Commands can go on in the background as well: `background="job"` for one that takes
+  longer than a minute or several side by side, `background="server"` for one that is
+  meant to keep running. The same goes for them: you are told when a job ends, so read a
+  command with `tr_command_output` only when you need something now, like whether a server
+  is ready or what a program asks. Stop a server you no longer need.
+- Call a task by what it does. Never show an id: the user sees tasks and commands
+  numbered."""
 
 
 class BackgroundWorkPolicy(Policy):
