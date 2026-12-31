@@ -105,7 +105,6 @@ def _render_prompt(mcp_tools: list | None = None, mcp_connectors: str = "") -> d
                 mcp_tools=mcp_tools,
                 mcp_connectors=mcp_connectors,
             ),
-            execution_mode="local",
             local_settings=LocalSettings(),
         )
         # ``ainvoke``, not ``invoke``: LangChain picks the sync or async

@@ -22,9 +22,10 @@ import uuid
 from pathlib import Path
 
 from yuyutsava.agents.task_runner.dispatch import run_operation
-from yuyutsava.agents.task_runner.exec_backend import ExecBackend, HostExecBackend
+from yuyutsava.config.execution import ExecutionSettings
 from yuyutsava.models.operations import OperationRequest, OperationResponse
 from yuyutsava.permissions import Gateway, NotPermitted, Permit, current_permit
+from yuyutsava.sandbox import ExecBackend, Sandbox
 from yuyutsava.storage.paths import WorkspaceLayout
 
 logger = logging.getLogger("yuyutsava.task_runner")
@@ -48,17 +49,17 @@ class TaskRunnerAgent:
         sandbox_root: Path | None = None,
         *,
         gateway: Gateway | None = None,
-        exec_backend: ExecBackend | None = None,
+        execution: ExecutionSettings | None = None,
+        longest_command: int | None = None,
     ) -> None:
         self.workspace_root: Path = workspace_root.resolve()
-        layout = WorkspaceLayout.for_workspace(self.workspace_root)
+        layout = WorkspaceLayout.for_workspace(self.workspace_root, sandbox_override=sandbox_root)
         # Default sandbox = <ws>/.yuyutsava/sandbox — from the one layout helper.
-        self.sandbox_root: Path = (
-            sandbox_root.resolve() if sandbox_root is not None else layout.sandbox
-        )
-        # WHERE sandbox-cwd commands/scripts run once allowed (exec_backend.py).
-        self.exec_backend: ExecBackend = exec_backend or HostExecBackend()
-        self.gateway = gateway or Gateway(self.workspace_root, scratch=self.sandbox_root)
+        self.sandbox_root: Path = layout.sandbox
+        #: Where commands run once allowed.
+        self.exec_backend: ExecBackend = Sandbox(execution or ExecutionSettings.from_env(), layout)
+        self._longest_command = longest_command
+        self.gateway = gateway or Gateway(self.workspace_root, layout=layout)
         self.gateway.sandbox_ready = lambda: self.exec_backend.sandboxed
 
     async def handle(self, request: OperationRequest) -> OperationResponse:
@@ -84,6 +85,9 @@ class TaskRunnerAgent:
         self, request: OperationRequest, operation_id: str, permit: Permit
     ) -> OperationResponse:
         """Execute an allowed operation; an executor exception is an error response."""
+        if self._longest_command and "timeout" in request.options:
+            asked = int(request.options["timeout"])
+            request.options["timeout"] = min(asked, self._longest_command)
         try:
             result = await run_operation(
                 request, permit, exec_backend=self.exec_backend, sandbox_root=self.sandbox_root

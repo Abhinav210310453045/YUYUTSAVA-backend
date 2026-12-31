@@ -33,6 +33,8 @@ class PermissionFileOut(BaseModel):
 class PermissionsOut(BaseModel):
     project: str = Field(description="The folder this daemon works in")
     level: str = Field(description="The level in force there")
+    sandboxed: bool = Field(description="Whether commands run in a sandbox")
+    sandbox: str = Field(description="Which one, or what is missing and how to get it")
     files: list[PermissionFileOut]
 
 

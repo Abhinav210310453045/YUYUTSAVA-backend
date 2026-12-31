@@ -4,12 +4,7 @@ The CLI deepagent's whole prompt is assembled here; the tinker prompt reuses its
 TOOL DISCOVERY and RULES sections (:func:`tool_discovery_section`,
 :func:`rules_section`), and sub-agents reuse :func:`workspace_state_block`.
 
-Two flavours of the CLI prompt:
-  * :func:`local_system_prompt` — host shell + real-disk workspace.
-  * :func:`docker_system_prompt` — Docker sandbox with bind-mounted workspace.
-
-Both share the same TOOL DISCOVERY + RULES sections; only the WORKSPACE CONTEXT
-block differs. Every path in the rules comes from one
+Every path in the rules comes from one
 :class:`~yuyutsava.storage.paths.WorkspaceLayout` — nothing is joined by hand.
 
 The orchestrator's system prompt is composed in
@@ -18,13 +13,9 @@ The orchestrator's system prompt is composed in
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from yuyutsava.config.search import WHEN_NOT_SET_UP
 from yuyutsava.platform import host_profile
 from yuyutsava.storage.paths import (
-    CONTAINER_STATE_MOUNT,
-    CONTAINER_WORKSPACE_MOUNT,
     WorkspaceLayout,
 )
 
@@ -175,8 +166,9 @@ def permission_rules(layout: WorkspaceLayout) -> str:
 
 Commands: tr_execute_in_sandbox and tr_run_python run without a question. They read
 and change the workspace, and nothing else. Deleting or renaming there (most
-installers, builds, formatters and git do) and any website must be named up front in
-delete= and hosts=; the user is asked once, so name all of it the first time.
+installers, builds, formatters and git do), any website, and private files like .env
+must be named up front in delete=, hosts= and read=; the user is asked once, so name
+all of it the first time.
 tr_execute runs outside the sandbox with the user's own rights and asks: use it only
 for what the sandbox cannot do. Every MCP tool asks the first time.
 
@@ -297,16 +289,17 @@ def front_block(front: str) -> str:
 
 
 def local_system_prompt(
-    layout: WorkspaceLayout, tool_catalog: str = "", *, front: str = "app"
+    layout: WorkspaceLayout, tool_catalog: str = "", *, front: str = "app", commands: str = ""
 ) -> str:
-    """Local-execution system prompt.
+    """The chat agent's system prompt.
 
     ``front`` is where the reply will be displayed — ``"terminal"`` for the
     CLI REPL, ``"app"`` (default) for the desktop app and voice. The same
     bundle serves both, and the difference is not cosmetic: an agent that
     builds an HTML artifact for a table produces something the app renders and
     the terminal cannot, which is exactly what happened when a remembered
-    preference met a terminal session.
+    preference met a terminal session. ``commands`` is what is peculiar about
+    where commands run here (``ExecBackend.note``).
     """
     extra = front_block(front)
     return f"""\
@@ -314,52 +307,10 @@ def local_system_prompt(
 {rules_section(layout)}
 
 ## WORKSPACE CONTEXT
-Root: {layout.root} | Mode: real disk + local shell. Output dir: {layout.outputs}.
+Root: {layout.root} | Output dir: {layout.outputs}.
 All tr_* tools (including tr_ls / tr_glob) take REAL absolute paths.
+{commands}
 
 {host_profile().prompt_block()}
 {f"{chr(10)}{extra}{chr(10)}" if extra else ""}
-Complete the user's task; be concise."""
-
-
-def docker_system_prompt(
-    layout: WorkspaceLayout,
-    export_host: Path | None,
-    tool_catalog: str = "",
-    *,
-    front: str = "app",
-) -> str:
-    """Docker mode: host-side file tools, container-side sandbox execution.
-
-    The container mounts the workspace's ``.yuyutsava`` read-write at
-    ``/yuyutsava`` and the workspace read-only at ``/workspace``; both are the
-    same files the host-side tr_* tools touch, so nothing needs copying.
-
-    ``front`` is the display surface — see :func:`local_system_prompt`.
-    """
-    st, ws = CONTAINER_STATE_MOUNT, CONTAINER_WORKSPACE_MOUNT
-    if layout.sandbox.is_relative_to(layout.state):
-        sandbox_in = f"{st}/{layout.sandbox.relative_to(layout.state).as_posix()}"
-    else:
-        sandbox_in = (
-            f"(sandbox {layout.sandbox} is outside {layout.state} and is NOT mounted — "
-            "sandbox commands cannot run in Docker; fix the sandbox override)"
-        )
-    extra = ""
-    if export_host is not None:
-        extra = f"\nLegacy export mount: host {export_host.resolve()} → /output in the container."
-    fb = front_block(front)
-    return f"""\
-{tool_discovery_section(tool_catalog)}
-{rules_section(layout)}
-
-## WORKSPACE CONTEXT
-Root: {layout.root} | Mode: Docker sandbox.
-File tools (tr_read_file/tr_view_file/tr_write_file/tr_ls/tr_glob/tr_grep/tr_delete_file/tr_fetch_url) run on the HOST — pass HOST absolute paths, exactly as in local mode.
-tr_execute_in_sandbox and tr_run_python run INSIDE the container, cwd {sandbox_in}, with host {layout.state} → {st} (read-write) and host {layout.root} → {ws} (READ-ONLY).
-Inside a command or script use CONTAINER paths: {layout.scripts}/x.py is {st}/scripts/x.py; {layout.root}/a.txt is {ws}/a.txt. Write only under {st}.
-Deliverables → {layout.outputs} on the host (= {st}/outputs in the container).{extra}
-
-{host_profile().prompt_block()}
-{f"{chr(10)}{fb}{chr(10)}" if fb else ""}
 Complete the user's task; be concise."""

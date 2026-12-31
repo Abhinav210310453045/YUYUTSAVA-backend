@@ -216,6 +216,8 @@ async def build_agent_stack(
         workspace,
         layout.sandbox,
         gateway=Gateway(workspace, layout=layout, say_yes=not permission_check),
+        execution=execution,
+        longest_command=bash_timeout_sec,
     )
     general_purpose = _general_purpose_agent(
         task_runner, skill_registry, search_config, memory_store, skill_store, visual_store
@@ -266,12 +268,11 @@ async def build_agent_stack(
         else:
             logger.info("CLI async host: attached to running owner @ %s", background.host_url)
 
-    def build(sandbox: Any | None = None) -> AgentBundle:
+    def build() -> AgentBundle:
         return build_cli_deepagent(
             workspace,
             settings,
             deps=MasterDeps(
-                bash_timeout_sec=bash_timeout_sec,
                 search_config=search_config,
                 checkpointer=checkpointer,
                 subagents=[general_purpose, *(wiring.extra_subagents or [])],
@@ -303,10 +304,7 @@ async def build_agent_stack(
                 task_runner=task_runner,
                 board=board,
                 visual_store=visual_store,
-                sandbox=sandbox,
             ),
-            execution_mode=execution.mode,
-            docker_settings=execution.docker,
             local_settings=execution.local,
             front=front,
         )
@@ -317,9 +315,7 @@ async def build_agent_stack(
         # A server that comes up after the chat opened: its tools join from the
         # next message, through every route the agent has to them — the tool
         # list, tool_search, the connectors block, the in-turn subagents.
-        bundle.refresh_agent = refresh_when_tools_change(
-            owned_mcp, lambda: build(bundle.sandbox).agent
-        )
+        bundle.refresh_agent = refresh_when_tools_change(owned_mcp, lambda: build().agent)
     # Hand the CLI-owned pool + embedder (+ MCP manager, when this stack started
     # one) to the bundle so teardown closes them.
     bundle.pg_pool = pg_pool

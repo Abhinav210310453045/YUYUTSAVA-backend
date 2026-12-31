@@ -193,19 +193,28 @@ Full list via `yuyutsava --help`.
 
 ### Sandboxed execution
 
-Tools can run inside a container instead of on the host:
+Agents run commands in a sandbox: they reach your project and nothing else of yours, get none
+of your keys, and connect only to websites you allowed. They can change files in the project,
+but not delete or rename them until you say so.
+
+| | What it uses | What you do |
+|---|---|---|
+| Mac | The Mac's own sandbox | Nothing |
+| Linux, WSL2 | [bubblewrap](https://github.com/containers/bubblewrap) | `sudo apt install bubblewrap`, or your system's own way |
+| Windows, or if you prefer | Docker | See below |
+
+`yuyutsava permissions` says which one you have, or how to get one. Without a sandbox every
+command asks first.
+
+For Docker, `yuyutsava permissions` prints the command that makes the image, once Docker runs
+and this is set:
 
 ```bash
-docker build -t yuyutsava-sandbox:local https://raw.githubusercontent.com/Abhinav210310453045/YUYUTSAVA-backend/main/yuyutsava/docker_sandbox/Dockerfile
-
-yuyutsava --execution docker \
-          --docker-image yuyutsava-sandbox:local \
-          --docker-network none \
-          "generate a report and save it to the deliverables dir"
+yuyutsava config set YUYUTSAVA_EXECUTION docker
 ```
 
-`--docker-memory`, `--docker-cpus` and `--docker-pids-limit` bound the
-container; `--docker-network none` removes outbound network.
+`--execution docker` does it for one run. `--docker-memory`, `--docker-cpus` and
+`--docker-pids-limit` limit the container.
 
 ---
 

@@ -155,7 +155,6 @@ def main() -> int:
             "override still keyed on spec['name'] (silent-failure seam)",
             contract.test_general_purpose_auto_add_still_name_keyed,
         ),
-        ("docker backend satisfies protocol", contract.test_docker_backend_satisfies_protocol),
         ("backend= accepts a protocol instance", contract.test_backend_accepts_protocol_instance),
         (
             "no build path reintroduced a backend factory",

@@ -30,15 +30,16 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
         timeout: int = 120,
         delete: list[str] | None = None,
         hosts: list[str] | None = None,
+        read: list[str] | None = None,
     ) -> str:
         """Run a shell command in the sandbox (no question asked, cwd = the sandbox dir). Returns JSON {status, result: {stdout, stderr, exit_code}, error}.
 
         CWD = sandbox dir (created on demand). It can read and change files in the
         workspace (cd there first), and read nothing else of the user's. It cannot
         delete or rename there and has no network, unless you say what it needs:
-        delete and hosts. Many programs save a file by renaming a new one over it,
-        so installers, builds, formatters and git need delete. Each asks the user
-        once, so name everything the command needs the first time.
+        delete, hosts and read. Many programs save a file by renaming a new one over
+        it, so installers, builds, formatters and git need delete. Each asks the
+        user once, so name everything the command needs the first time.
         Script lifecycle: tr_write_file → this → read result.stdout → tr_delete_file.
         Do NOT tr_read_file a script you just wrote; read the execution result.
 
@@ -48,13 +49,21 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
             timeout: Max seconds (default 120).
             delete: Workspace folders it may delete and rename in, e.g. ["node_modules"].
             hosts: Websites it may connect to, e.g. ["registry.npmjs.org"].
+                "localhost" for servers on this computer, also one it starts itself.
+            read: Private files it needs (.env), or files outside the workspace.
         """
         _log.debug("[tr_execute_in_sandbox] cmd=%s", command[:200])
         request = OperationRequest(
             requesting_agent=agent_name,
             operation=OperationType.EXECUTE,
             tool="tr_execute_in_sandbox",
-            args={"command": command, "delete": delete, "hosts": hosts, "reason": reason},
+            args={
+                "command": command,
+                "delete": delete,
+                "hosts": hosts,
+                "read": read,
+                "reason": reason,
+            },
             options={"command": command, "timeout": timeout},
         )
         response = await agent.handle(request)
@@ -68,6 +77,7 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
         timeout: int = 120,
         delete: list[str] | None = None,
         hosts: list[str] | None = None,
+        read: list[str] | None = None,
     ) -> str:
         """Run a Python script in the sandbox with the daemon's own interpreter (no question asked).
 
@@ -88,6 +98,7 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
             timeout: Max seconds (default 120).
             delete: Workspace folders it may delete and rename in; asks the user.
             hosts: Websites it may connect to; asks the user.
+            read: Private files it needs (.env), or files outside the workspace; asks.
         """
         real = resolve_path(script_path, workspace_root)
         _log.debug("[tr_run_python] script=%s", real)
@@ -95,7 +106,13 @@ def make_shell_tools(ctx: ToolContext) -> list[BaseTool]:
             requesting_agent=agent_name,
             operation=OperationType.PYTHON,
             tool="tr_run_python",
-            args={"script_path": script_path, "delete": delete, "hosts": hosts, "reason": reason},
+            args={
+                "script_path": script_path,
+                "delete": delete,
+                "hosts": hosts,
+                "read": read,
+                "reason": reason,
+            },
             path=real,
             options={"timeout": timeout},
         )

@@ -128,25 +128,23 @@ class TheSameChat(unittest.TestCase):
 
 
 class TheRebuiltAgent(unittest.TestCase):
-    """Built again with the same sandbox, it reaches the new tools every way a tool is reached."""
+    """Built again, it reaches the new tools every way a tool is reached."""
 
-    def test_has_the_tools_in_its_list_and_its_prompt_and_keeps_its_sandbox(self) -> None:
+    def test_has_the_tools_in_its_list_and_its_prompt(self) -> None:
         manager = _Manager()
-        first, built = capture_cli(
+        _, built = capture_cli(
             mcp_tools=manager.tools_for("cli"), mcp_connectors=manager.connectors_block("cli")
         )
         self.assertIn("drive: still starting", built["system_prompt"])
         self.assertNotIn("drive__search", [t.name for t in built["tools"]])
 
         manager.come_up()
-        second, rebuilt = capture_cli(
+        _, rebuilt = capture_cli(
             mcp_tools=manager.tools_for("cli"),
             mcp_connectors=manager.connectors_block("cli"),
-            sandbox=first.sandbox,
         )
         self.assertIn("drive__search", [t.name for t in rebuilt["tools"]])
         self.assertIn("drive: connected, 1 tools", rebuilt["system_prompt"])
-        self.assertIs(second.sandbox, first.sandbox)
 
 
 if __name__ == "__main__":

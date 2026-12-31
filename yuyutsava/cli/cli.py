@@ -363,34 +363,26 @@ def _add_graph_args(p: argparse.ArgumentParser) -> None:
 
 
 def _add_docker_args(p: argparse.ArgumentParser) -> None:
-    """Where tools run, and the Docker sandbox's limits."""
+    """Which sandbox commands run in, and the Docker one's limits."""
     p.add_argument(
         "--execution",
         choices=("local", "docker"),
         default=None,
-        help="Where tools run: host (local) or Docker sandbox. Default: YUYUTSAVA_EXECUTION or local.",
+        help="The sandbox for commands: this computer's own (local) or Docker. "
+        "Default: YUYUTSAVA_EXECUTION or local.",
     )
     p.add_argument(
         "--docker-image",
         default=None,
         metavar="IMAGE",
-        help="Image for --execution docker (default: YUYUTSAVA_DOCKER_IMAGE or deepagent-sandbox:local).",
-    )
-    p.add_argument(
-        "--docker-export-dir",
-        type=Path,
-        default=None,
-        metavar="DIR",
-        help=(
-            "Host directory mounted at /output in the container for deliverables. "
-            "Optional; also YUYUTSAVA_DOCKER_EXPORT_DIR."
-        ),
+        help="Image for --execution docker (default: YUYUTSAVA_DOCKER_IMAGE or yuyutsava-sandbox:local).",
     )
     p.add_argument(
         "--docker-network",
         choices=("bridge", "none"),
         default=None,
-        help="Docker network mode (default: YUYUTSAVA_DOCKER_NETWORK or bridge).",
+        help="none: only the websites you allow for a command. bridge: the whole internet. "
+        "Default: YUYUTSAVA_DOCKER_NETWORK or none.",
     )
     p.add_argument(
         "--docker-memory",
@@ -423,15 +415,6 @@ def _add_run_args(p: argparse.ArgumentParser) -> None:
             "Run commands, delete files and use paths outside the workspace without "
             "asking. For scripts and throwaway containers, where nobody can answer. "
             "System folders stay protected and admin commands still ask."
-        ),
-    )
-    p.add_argument(
-        "--docker-pull-paths",
-        default="",
-        metavar="PATHS",
-        help=(
-            "After the run (docker only): comma-separated virtual paths to copy out via "
-            "docker cp into <export-dir>/_pulled or <workspace>/.yuyutsava/outputs/_pulled."
         ),
     )
     p.add_argument(
@@ -491,9 +474,8 @@ def _chat_options(args) -> ChatOptions:
     written out at both call sites — so anything new had to be added in two
     places that nothing checks against each other.
 
-    What legitimately differs stays out: the one-shot's task and its
-    `--docker-pull-paths` (which copies files out *after the run*, and a session
-    has no such moment), and the REPL's display flags.
+    What legitimately differs stays out: the one-shot's task, and the REPL's
+    display flags.
     """
     models = _task_models()
     return ChatOptions(
@@ -533,8 +515,6 @@ def _docker_settings_from_args(args: argparse.Namespace) -> DockerSettings:
         cfg = dataclasses.replace(cfg, cpus=args.docker_cpus)
     if args.docker_pids_limit is not None:
         cfg = dataclasses.replace(cfg, pids_limit=args.docker_pids_limit)
-    if args.docker_export_dir is not None:
-        cfg = dataclasses.replace(cfg, export_dir=args.docker_export_dir)
     return cfg
 
 
@@ -592,8 +572,7 @@ async def _async_main(argv: list[str] | None = None, *, force_chat: bool = False
         graph_bundle = build_cli_deepagent(
             workspace,
             settings,
-            deps=MasterDeps(bash_timeout_sec=args.bash_timeout),
-            execution_mode="local",
+            deps=MasterDeps(),
         )
         graph_dir = (args.graph_dir or Path.cwd()).resolve()
         try:
@@ -641,7 +620,6 @@ async def _async_main(argv: list[str] | None = None, *, force_chat: bool = False
     return await run_chat(
         _chat_options(args),
         task=task,
-        docker_pull_paths=args.docker_pull_paths,
     )
 
 

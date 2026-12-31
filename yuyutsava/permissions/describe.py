@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -174,6 +174,12 @@ def _deletes_in(args: Args, place: Place) -> tuple[str, ...]:
     return tuple(real_path(absolute(d, place.project)) for d in _texts(args.get("delete")))
 
 
+def _reads_besides(args: Args, place: Place) -> tuple[Touch, ...]:
+    """What the command says it reads outside the project, or that is private in it."""
+    found = [touch(Do.READ, raw, place) for raw in _texts(args.get("read"))]
+    return tuple(replace(t, whole_folder=os.path.isdir(t.real)) for t in found)
+
+
 def _sandboxed(args: Args, place: Place) -> Described:
     run = Run(
         str(args.get("command") or ""),
@@ -181,7 +187,7 @@ def _sandboxed(args: Args, place: Place) -> Described:
         delete_in=_deletes_in(args, place),
         hosts=_hosts(args.get("hosts")),
     )
-    return (run,), ()
+    return (run, *_reads_besides(args, place)), ()
 
 
 def _python(args: Args, place: Place) -> Described:
@@ -195,8 +201,9 @@ def _python(args: Args, place: Place) -> Described:
     try:
         text = Path(script.real).read_text(encoding="utf-8", errors="replace")
     except OSError:
-        return (script, run), ()
-    return (script, run), (Shown("Script", shorten(text), block=True),)
+        text = ""
+    facts = (run, script, *_reads_besides(args, place))
+    return facts, (Shown("Script", shorten(text), block=True),) if text else ()
 
 
 def _outside(args: Args, place: Place) -> Described:

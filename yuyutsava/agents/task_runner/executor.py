@@ -22,6 +22,7 @@ from pathlib import Path
 import httpx
 
 from yuyutsava.agents.task_runner.file_tree import IGNORED_DIRS, matching
+from yuyutsava.config.settings_file import without_loaded
 from yuyutsava.permissions.zones import SearchFilter
 from yuyutsava.platform import host_profile
 from yuyutsava.platform.elevation import get_elevation_provider
@@ -137,11 +138,24 @@ async def execute_run(
         res = await get_elevation_provider().run_elevated(command, timeout=timeout)
         return {"stdout": res.stdout, "stderr": res.stderr, "exit_code": res.exit_code}
 
-    argv = host_profile().shell_command(command)
+    return await _on_the_host(host_profile().shell_command(command), cwd, timeout)
+
+
+async def execute_python(script: Path, cwd: Path, timeout: int = 120) -> dict:
+    """Run *script* with this program's own Python, with all of the user's rights."""
+    cwd.mkdir(parents=True, exist_ok=True)
+    return await _on_the_host([sys.executable, str(script)], cwd, timeout)
+
+
+async def _on_the_host(argv: list[str], cwd: Path, timeout: int) -> dict:
+    # Without this program's own keys: the user allowed a command, not those.
+    env = without_loaded(os.environ)
     # run_capture is loop-agnostic: on Windows the daemon runs on a Selector
     # loop (psycopg) that cannot create_subprocess_exec, so it spawns in a
     # worker thread; on POSIX it uses the native asyncio subprocess path.
-    stdout_bytes, stderr_bytes, exit_code = await run_capture(argv, cwd=str(cwd), timeout=timeout)
+    stdout_bytes, stderr_bytes, exit_code = await run_capture(
+        argv, cwd=str(cwd), timeout=timeout, env=env
+    )
 
     return {
         "stdout": stdout_bytes.decode(errors="replace").strip(),
@@ -266,29 +280,6 @@ async def _fetch_once(
         return None
     finally:
         await response.aclose()
-
-
-async def execute_python(script_path: Path, cwd: Path, timeout: int = 120) -> dict:
-    """Run a ``.py`` file with THIS interpreter (``sys.executable``) — portable.
-
-    Uses ``create_subprocess_exec`` with an explicit argv (script path as a
-    single arg), so there is ZERO shell quoting/escaping to get wrong on any
-    OS. This is the portable-scripting primitive behind ``tr_run_python``: the
-    model writes Python (identical on Windows/macOS/Linux) instead of a bash
-    script.
-
-    Returns a dict with keys ``stdout``, ``stderr``, ``exit_code``.
-    Raises ``asyncio.TimeoutError`` if the script exceeds *timeout* seconds.
-    """
-    cwd.mkdir(parents=True, exist_ok=True)
-    out, err, exit_code = await run_capture(
-        [sys.executable, str(script_path)], cwd=str(cwd), timeout=timeout
-    )
-    return {
-        "stdout": out.decode(errors="replace").strip(),
-        "stderr": err.decode(errors="replace").strip(),
-        "exit_code": exit_code,
-    }
 
 
 # ---------------------------------------------------------------------------

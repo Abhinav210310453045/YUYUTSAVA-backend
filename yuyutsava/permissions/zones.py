@@ -263,9 +263,17 @@ class ZoneMap:
         """What a search of *root*, already allowed, may look at."""
         return SearchFilter(self, root)
 
+    def _rules_of(self, zone: Zone) -> tuple[_ZoneRule, ...]:
+        built_in = _built_in(os.path.expanduser("~"))[zone]
+        return (built_in, self.extra[zone]) if zone in self.extra else (built_in,)
+
     def private_rules(self) -> tuple[_ZoneRule, ...]:
-        found = [_built_in(os.path.expanduser("~"))[Zone.PRIVATE]]
-        return tuple(found + ([self.extra[Zone.PRIVATE]] if Zone.PRIVATE in self.extra else []))
+        """What is private: the built-in list, then the user's."""
+        return self._rules_of(Zone.PRIVATE)
+
+    def runs_later_rules(self) -> tuple[_ZoneRule, ...]:
+        """What other programs run: the built-in list, then the user's."""
+        return self._rules_of(Zone.RUNS_LATER)
 
 
 class SearchFilter:

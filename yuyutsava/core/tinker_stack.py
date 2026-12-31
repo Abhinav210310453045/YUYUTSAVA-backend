@@ -82,7 +82,10 @@ async def build_tinker_stack(
         wiring.visual_store if wiring.visual_store is not None else stores.factory.visuals()
     )
     task_runner = TaskRunnerAgent(
-        card_ws, card_layout.sandbox, gateway=Gateway(card_ws, layout=card_layout)
+        card_ws,
+        card_layout.sandbox,
+        gateway=Gateway(card_ws, layout=card_layout),
+        longest_command=bash_timeout_sec,
     )
     general_purpose = GeneralPurposeAgent(
         task_runner=task_runner,
@@ -130,7 +133,6 @@ async def build_tinker_stack(
         card_ws,
         settings,
         deps=MasterDeps(
-            bash_timeout_sec=bash_timeout_sec,
             search_config=search_config,
             checkpointer=checkpointer,
             subagents=[general_purpose],

@@ -11,7 +11,6 @@ import asyncio
 from pathlib import Path
 
 from yuyutsava.agents.task_runner import executor as _exec
-from yuyutsava.agents.task_runner.exec_backend import ExecBackend
 from yuyutsava.models.operations import OperationRequest, OperationType
 from yuyutsava.models.results import (
     DeleteResult,
@@ -24,6 +23,7 @@ from yuyutsava.models.results import (
 from yuyutsava.models.tool_messages import SuppressedContentNotice
 from yuyutsava.permissions import NotPermitted, Permit
 from yuyutsava.permissions.facts import Do
+from yuyutsava.sandbox import ExecBackend
 
 
 def _shell_result(raw: dict) -> ShellResult:
@@ -96,11 +96,12 @@ async def run_operation(
             dest = allowed(Do.CHANGE)
             return _shell_result(await _exec.execute_fetch(dest=dest, **options))
         case OperationType.PYTHON:
-            return _shell_result(
-                await exec_backend.run_python(
-                    allowed(Do.READ), sandbox_root, int(options["timeout"]), permit
-                )
-            )
+            script, timeout = allowed(Do.READ), int(options["timeout"])
+            if permit.run.sandboxed:
+                ran = await exec_backend.run_python(script, sandbox_root, timeout, permit)
+            else:
+                ran = await _exec.execute_python(script, sandbox_root, timeout)
+            return _shell_result(ran)
         case OperationType.EXECUTE:
             return _shell_result(await _command(options, permit, exec_backend, sandbox_root))
 
@@ -115,7 +116,8 @@ async def _command(
     timeout = int(options["timeout"])
     if run.sandboxed:
         return await exec_backend.run(run.command, sandbox_root, timeout, permit)
-    return await _exec.execute_run(run.command, Path(options["cwd"]), timeout, elevated=run.admin)
+    cwd = Path(options.get("cwd") or sandbox_root)
+    return await _exec.execute_run(run.command, cwd, timeout, elevated=run.admin)
 
 
 async def _read(path: Path, ctx: dict) -> ReadResult:

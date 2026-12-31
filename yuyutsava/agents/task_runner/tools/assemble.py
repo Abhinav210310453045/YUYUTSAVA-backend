@@ -32,10 +32,8 @@ def bind_tools(
     by the HITL machinery to append ``/<agent_name>`` to ``agent_path`` in every
     interrupt payload — so the UI knows which subagent is asking.
 
-    ``exec_backend`` (an ``agents.task_runner.exec_backend.ExecBackend``) decides
-    WHERE sandbox commands and scripts run. It is installed on *agent*, so
-    everything bound to the same agent runs its commands in the same place (the
-    Docker bundle's container, for instance).
+    ``exec_backend`` (a ``yuyutsava.sandbox.ExecBackend``) replaces the sandbox
+    that *agent* came with, for everything bound to it.
     """
     if exec_backend is not None:
         agent.exec_backend = exec_backend

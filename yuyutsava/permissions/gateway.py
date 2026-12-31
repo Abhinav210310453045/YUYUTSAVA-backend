@@ -27,7 +27,7 @@ import logging
 import os
 from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -202,13 +202,24 @@ class Gateway:
             case Connect() | McpCall() | UseTool():
                 return q.Finding(fact, Verdict.ASK)
 
+    def _as_it_runs(self, fact: Fact) -> Fact:
+        """A sandboxed command on a computer with no sandbox is an ordinary one.
+
+        Decided about as what it is, so a saved "allowed in the sandbox" does not
+        let it run with all of the user's rights.
+        """
+        if isinstance(fact, Run) and fact.sandboxed and not self.sandbox_ready():
+            return replace(fact, sandboxed=False, delete_in=(), hosts=())
+        return fact
+
     def _default_run(self, run: Run, zones: ZoneMap, level: str) -> q.Finding:
         if level == "read_only":
             return q.Finding(run, Verdict.NEVER, "this chat may only read")
         if run.admin:
             return q.Finding(run, Verdict.ASK_EVERY_TIME)
         if not run.sandboxed:
-            return q.Finding(run, Verdict.ASK)
+            why = "" if self.sandbox_ready() else _NO_SANDBOX
+            return q.Finding(run, Verdict.ASK, why=why)
         for folder in run.delete_in:
             placed = zones.place(Touch(Do.DELETE, folder, folder, whole_folder=True))
             if placed.verdict is Verdict.NEVER or placed.zone is Zone.OUTSIDE:
@@ -217,9 +228,6 @@ class Gateway:
                     Verdict.NEVER,
                     f"a command in the sandbox cannot delete in {short_path(folder)}",
                 )
-        if not self.sandbox_ready():
-            why = "There is no sandbox on this computer, so it runs with all of your rights."
-            return q.Finding(run, Verdict.ASK, why=why)
         needs_more = run.hosts or any(
             zones.place(Touch(Do.DELETE, f, f)).zone is not Zone.SCRATCH for f in run.delete_in
         )
@@ -288,6 +296,8 @@ class Gateway:
         """
         context = current_context()
         session = context.get("session_id") or ""
+        facts = await asyncio.to_thread(lambda: tuple(map(self._as_it_runs, action.facts)))
+        action = replace(action, facts=facts)
         zones, findings, notes = await asyncio.to_thread(self._look, action, session, agent)
 
         never = next((f for f in findings if f.verdict is Verdict.NEVER), None)
@@ -419,6 +429,8 @@ class Gateway:
             }
         )
 
+
+_NO_SANDBOX = "There is no sandbox on this computer. `yuyutsava permissions` says how to get one."
 
 #: Not a word about another way: the user meant the thing, not the tool.
 _SAID_NO = (

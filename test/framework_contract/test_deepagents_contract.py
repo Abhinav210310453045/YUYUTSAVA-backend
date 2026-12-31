@@ -11,7 +11,6 @@ built, no model is called, nothing hits the network.
   seam 1  filesystem prompt block      -> test/policy/test_filesystem_prompt_override.py
           (lives there because asserting it needs a rendered prompt)
   seam 2  general-purpose name match   -> test_general_purpose_override_contract
-  seam 3  sandbox backend protocol     -> test_docker_backend_satisfies_protocol
   seam 4  backend factory deprecation  -> test_backend_factory_still_accepted
 
 Run:  .venv/bin/python -m pytest test/framework_contract/test_deepagents_contract.py
@@ -83,42 +82,6 @@ def test_general_purpose_auto_add_still_name_keyed() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Seam 3 — the sandbox backend protocol
-# ---------------------------------------------------------------------------
-
-
-def test_docker_backend_satisfies_protocol() -> None:
-    """``DockerSandboxBackend`` must implement every SandboxBackendProtocol member.
-
-    We subclass ``deepagents.backends.sandbox.BaseSandbox`` and are handed to
-    ``create_deep_agent(backend=...)``. A member added to the protocol upstream
-    surfaces as an ``AttributeError`` deep inside a tool call — at agent runtime,
-    on a user's turn, rather than at construction.
-    """
-    from yuyutsava.docker_sandbox.backend import DockerSandboxBackend
-
-    # Check ``__abstractmethods__``, NOT ``hasattr``. DockerSandboxBackend
-    # inherits from the protocol itself (MRO: DockerSandboxBackend ->
-    # BaseSandbox -> SandboxBackendProtocol -> BackendProtocol -> ABC), so
-    # every protocol member is reachable via ``hasattr`` whether or not anyone
-    # implements it — a hasattr-based check here is vacuous and always passes.
-    #
-    # ``__abstractmethods__`` is the set Python itself computes at class
-    # creation: abstract members with no concrete implementation anywhere in
-    # the MRO. Non-empty means ``DockerSandboxBackend(...)`` raises TypeError,
-    # which is exactly the failure we want to catch — and it costs no I/O.
-    unimplemented = set(DockerSandboxBackend.__abstractmethods__)
-
-    assert not unimplemented, (
-        f"DockerSandboxBackend cannot be instantiated: {len(unimplemented)} abstract "
-        f"member(s) have no implementation: {sorted(unimplemented)}. deepagents "
-        f"added these to the backend protocol and neither BaseSandbox nor we "
-        f"implement them. Docker execution mode is broken. Implement them in "
-        f"yuyutsava/docker_sandbox/backend.py."
-    )
-
-
-# ---------------------------------------------------------------------------
 # Seam 4 — the backend-factory deprecation (a scheduled, dated break)
 # ---------------------------------------------------------------------------
 
@@ -129,8 +92,7 @@ def test_backend_accepts_protocol_instance() -> None:
     History: three of four paths used to pass a callable factory, which
     deepagents deprecated and removes in 0.7.0 — that would have stopped every
     non-Docker agent from building. ``core/engine.py`` now passes instances
-    (``_local_shell_backend`` for CLI/tinker/orchestrator, ``DockerSandboxBackend``
-    for Docker), which is valid on both 0.6.x and 0.7+.
+    (``_scratch_files``), which is valid on both 0.6.x and 0.7+.
 
     This pins what we now depend on: the instance form. It is the *surviving*
     half of the union, so it is the half worth guarding.
@@ -172,7 +134,7 @@ def test_no_build_path_passes_a_backend_factory() -> None:
         f"core/engine.py passes a backend *factory* again: {sorted(reintroduced)}. "
         f"deepagents 0.7.0 removes callable `backend=` support, so this breaks the "
         f"agent build on upgrade. Pass a BackendProtocol instance instead — see "
-        f"_local_shell_backend."
+        f"_scratch_files."
     )
 
 
@@ -180,7 +142,6 @@ if __name__ == "__main__":
     tests = [
         test_general_purpose_override_contract,
         test_general_purpose_auto_add_still_name_keyed,
-        test_docker_backend_satisfies_protocol,
         test_backend_accepts_protocol_instance,
         test_no_build_path_passes_a_backend_factory,
     ]

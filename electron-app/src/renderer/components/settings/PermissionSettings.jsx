@@ -36,6 +36,15 @@ export default function PermissionSettings() {
           }
         />
       </Setting>
+      <Setting
+        title="Sandbox"
+        about="Commands in it reach your project and nothing else of yours, so they run without asking."
+      >
+        <p className="settings__note">
+          {data.sandbox}
+          {!data.sandboxed && ' Until then every command asks and runs with all of your rights.'}
+        </p>
+      </Setting>
       {files.length === 0 && (
         <Setting
           title="Allowed"

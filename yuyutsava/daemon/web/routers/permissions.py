@@ -11,6 +11,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Request
 
+from yuyutsava.config.execution import ExecutionSettings
 from yuyutsava.daemon.web.exceptions import NotFoundError
 from yuyutsava.daemon.web.schemas.permissions import (
     LevelIn,
@@ -23,6 +24,7 @@ from yuyutsava.permissions import Gateway
 from yuyutsava.permissions.overview import Listed, overview, rule_words
 from yuyutsava.permissions.store import access_store
 from yuyutsava.permissions.zones import Verdict, real_path
+from yuyutsava.sandbox import status
 
 router = APIRouter(tags=["permissions"])
 
@@ -52,9 +54,12 @@ def _file_out(item: Listed) -> PermissionFileOut:
 
 
 def _read(project: Path) -> PermissionsOut:
+    sandbox = status(ExecutionSettings.from_env())
     return PermissionsOut(
         project=real_path(str(project)),
         level=Gateway(project).level(),
+        sandboxed=sandbox.ready,
+        sandbox=f"{sandbox.says} {sandbox.fix}".strip(),
         files=[_file_out(item) for item in overview(access_store())],
     )
 

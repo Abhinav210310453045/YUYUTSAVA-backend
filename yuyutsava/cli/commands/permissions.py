@@ -25,6 +25,7 @@ from pathlib import Path
 from yuyutsava.ansi import DIM, ERR, KEY, OK, RESET, WARN
 from yuyutsava.cli.line_reader import read_line
 from yuyutsava.cli.render.ansi_wrap import strip_ansi
+from yuyutsava.config.execution import ExecutionSettings
 from yuyutsava.permissions import Gateway
 from yuyutsava.permissions.describe import short_path
 from yuyutsava.permissions.overview import (
@@ -38,6 +39,7 @@ from yuyutsava.permissions.overview import (
 from yuyutsava.permissions.rules import DENY
 from yuyutsava.permissions.store import LEVELS, AccessStore, access_store
 from yuyutsava.permissions.zones import real_path
+from yuyutsava.sandbox import status
 from yuyutsava.text import visible
 
 LEVEL_WORDS = {
@@ -114,6 +116,17 @@ def lines(items: list[Listed]) -> list[str]:
     return out
 
 
+def sandbox_lines() -> list[str]:
+    """Which sandbox commands run in here, or how to get one."""
+    found = status(ExecutionSettings.from_env())
+    if found.ready:
+        return [found.says]
+    return [
+        f"{WARN}No sandbox: every command asks and runs with all of your rights.{RESET}",
+        f"  {found.says} {found.fix}".rstrip(),
+    ]
+
+
 def _list(args: argparse.Namespace, store: AccessStore) -> int:
     here = store.project_file(args.workspace)
     items = [i for i in overview(store) if args.all or i.scope == EVERYWHERE or i.file == here]
@@ -124,6 +137,8 @@ def _list(args: argparse.Namespace, store: AccessStore) -> int:
     for line in lines(items):
         _say(line)
     _say()
+    for line in sandbox_lines():
+        _say(line)
     _say(f"{DIM}Take one back: yuyutsava permissions remove <id>{RESET}")
     if not args.all:
         _say(f"{DIM}Every project and chat: yuyutsava permissions --all{RESET}")

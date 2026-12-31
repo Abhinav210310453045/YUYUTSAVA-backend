@@ -248,7 +248,7 @@ _GROUPS: list[ConfigGroup] = [
             ),
             ConfigVar(
                 "YUYUTSAVA_EXECUTION",
-                "Execution mode",
+                "Sandbox for commands",
                 "select",
                 default="local",
                 options=["local", "docker"],
@@ -276,15 +276,15 @@ _GROUPS: list[ConfigGroup] = [
             ConfigVar(
                 "YUYUTSAVA_DOCKER_IMAGE",
                 "Docker image",
-                default="deepagent-sandbox:local",
-                placeholder="deepagent-sandbox:local",
+                default="yuyutsava-sandbox:local",
+                placeholder="yuyutsava-sandbox:local",
             ),
             ConfigVar(
                 "YUYUTSAVA_DOCKER_NETWORK",
-                "Docker network",
+                "Internet for commands in Docker",
                 "select",
-                default="bridge",
-                options=["bridge", "none"],
+                default="none",
+                options=["none", "bridge"],
             ),
             ConfigVar(
                 "YUYUTSAVA_DOCKER_MEMORY", "Memory limit", default="512m", placeholder="512m"
@@ -297,7 +297,6 @@ _GROUPS: list[ConfigGroup] = [
                 default="100",
                 placeholder="100",
             ),
-            ConfigVar("YUYUTSAVA_DOCKER_EXPORT_DIR", "Export directory"),
         ],
     ),
     ConfigGroup(
@@ -908,10 +907,10 @@ _OPTION_WORDS: dict[str, dict[str, str]] = {
         "careful": "Ask before every change and command too",
         "read_only": "Only read: change nothing, run nothing",
     },
-    "YUYUTSAVA_EXECUTION": {"local": "On this computer", "docker": "In a Docker sandbox"},
+    "YUYUTSAVA_EXECUTION": {"local": "This computer's own", "docker": "Docker"},
     "YUYUTSAVA_DOCKER_NETWORK": {
-        "bridge": "Allow network access",
-        "none": "No network access",
+        "none": "Only the websites you allow",
+        "bridge": "The whole internet",
     },
     "YUYUTSAVA_STORAGE_BACKEND": {"sqlite": "A file on this computer", "postgres": "Postgres"},
     "YUYUTSAVA_THEME": {"dark": "Dark", "light": "Light"},
@@ -968,6 +967,7 @@ INTERNAL: dict[str, str] = {
     "YUYUTSAVA_EVENTS_CONFIG": _PATH,
     "YUYUTSAVA_INTERRUPTS_DB": _PATH,
     "YUYUTSAVA_RUN": _PLUMBING,
+    "YUYUTSAVA_SANDBOX": _PLUMBING,
     "YUYUTSAVA_SESSIONS_DB": _PATH,
     "YUYUTSAVA_STATE_DB": _PATH,
     "FASTER_WHISPER_VAD_FILTER": _TUNING,

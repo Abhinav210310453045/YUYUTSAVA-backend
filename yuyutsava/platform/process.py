@@ -196,6 +196,7 @@ async def run_capture(
     timeout: float | None = None,
     env: dict[str, str] | None = None,
     stop_leftovers: bool = False,
+    pass_fds: Sequence[int] = (),
 ) -> tuple[bytes, bytes, int]:
     """Run *argv* to completion and capture output as ``(stdout, stderr, rc)`` bytes.
 
@@ -211,7 +212,7 @@ async def run_capture(
     output counts as done; that program keeps running unless *stop_leftovers*.
 
     The command gets no stdin: it is an agent's, and must not read what the user
-    is typing. Only for *one-shot* commands (spawn → read to completion);
+    is typing. *pass_fds* stay open in it (POSIX). Only for *one-shot* commands (spawn → read to completion);
     streaming/long-lived children still need the asyncio subprocess API and a
     Proactor loop.
     """
@@ -231,6 +232,7 @@ async def run_capture(
         cwd=cwd_s,
         env=child_env,
         start_new_session=True,
+        pass_fds=tuple(pass_fds),
     )
     assert proc.stdout is not None and proc.stderr is not None  # noqa: S101 — both are PIPE
     out, err = bytearray(), bytearray()

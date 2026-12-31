@@ -165,6 +165,12 @@ def loaded_names(environ: Mapping[str, str] | None = None) -> frozenset[str]:
     return frozenset(name for name, _, mark in marks if _mark(source.get(name, "")) == mark)
 
 
+def without_loaded(environ: Mapping[str, str]) -> dict[str, str]:
+    """*environ* as the user's own shell has it: none of the settings and keys we loaded."""
+    ours = loaded_names(environ) | {LOADED}
+    return {name: value for name, value in environ.items() if name not in ours}
+
+
 def load_settings(environ: MutableMapping[str, str] | None = None) -> None:
     """Put every setting into the environment, the same way for every program.
 

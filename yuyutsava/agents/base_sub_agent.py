@@ -169,7 +169,7 @@ class BaseSubAgent(ABC):
             "work (tr_execute_in_sandbox cwd is SANDBOX_ROOT). Deliverables go "
             "under OUTPUT_DIR. Do NOT invent paths like /sandbox, /workspace, "
             "or /tmp — they will not exist.\n\n"
-            f"{permission_rules(layout)}\n\n"
+            f"{permission_rules(layout)}\n{self._task_runner.exec_backend.note()}\n\n"
             f"{workspace_state_block(layout)}\n"
         )
 

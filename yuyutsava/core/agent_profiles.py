@@ -114,12 +114,8 @@ class AgentProfile:
     skill_injector_scope: str | None = None
 
     budget: Requirement = Requirement.CONDITIONAL
-    #: Docker execution mode in addition to local.
-    supports_docker: bool = False
     #: Async subagents hosted on a *different* Agent Protocol server.
     supports_remote_async: bool = False
-    #: Shell backend inherits the user's environment (False = unattended).
-    inherit_env: bool = True
 
     notes: tuple[str, ...] = field(default_factory=tuple)
 
@@ -168,9 +164,7 @@ CLI_PROFILE = AgentProfile(
     agent_memory_namespace="cli",
     skill_injector_scope="cli",
     budget=Requirement.CONDITIONAL,  # only when the daemon passes budget_tokens
-    supports_docker=True,  # the ONLY master with a Docker mode
     supports_remote_async=True,
-    inherit_env=True,
 )
 
 ORCHESTRATOR_PROFILE = AgentProfile(
@@ -209,9 +203,7 @@ ORCHESTRATOR_PROFILE = AgentProfile(
     agent_memory_namespace="orchestrator",
     skill_injector_scope="orchestrator",
     budget=Requirement.ALWAYS,
-    supports_docker=False,
     supports_remote_async=True,
-    inherit_env=False,  # unattended: does NOT inherit user env
     notes=(
         "No tr_* family on the master itself — it delegates execution to "
         "subagents rather than running tools directly.",
@@ -259,9 +251,7 @@ TINKER_PROFILE = AgentProfile(
     agent_memory_namespace="tinker",
     skill_injector_scope="tinker",
     budget=Requirement.ALWAYS,  # default 60_000
-    supports_docker=False,
     supports_remote_async=True,
-    inherit_env=True,
 )
 
 ALL_PROFILES: tuple[AgentProfile, ...] = (
@@ -310,18 +300,9 @@ REVIEWED_DIVERGENCES: dict[str, DivergenceNote] = {
         "Same routing boundary. Visual artefacts are produced by the agent doing "
         "the work, not by the router dispatching it."
     ),
-    "inherit_env": DivergenceNote(
-        "The orchestrator executes unattended and must not inherit the user's "
-        "shell environment; the CLI and tinker masters run on the user's behalf "
-        "and do."
-    ),
     "TodoNoteInjector": DivergenceNote(
         "Board-note recall only makes sense for a master pinned to a card. The "
         "CLI and orchestrator have no board context to recall against."
-    ),
-    "supports_docker": DivergenceNote(
-        "Docker execution is a CLI affordance for sandboxing the user's own "
-        "work. The daemon masters run against the host workspace."
     ),
     "PrefsInjector": DivergenceNote(
         "The orchestrator receives preferences as a build-time prefs_block "
@@ -387,7 +368,7 @@ def divergences() -> dict[str, dict[str, bool]]:
             if len(set(row.values())) > 1:
                 out[member.value] = row
 
-    for flag in ("supports_docker", "supports_remote_async", "inherit_env"):
+    for flag in ("supports_remote_async",):
         row = {p.role: bool(getattr(p, flag)) for p in ALL_PROFILES}
         if len(set(row.values())) > 1:
             out[flag] = row
@@ -415,7 +396,7 @@ def format_matrix() -> str:
                     {p.role: ("yes" if member in getattr(p, attr) else "-") for p in ALL_PROFILES},
                 )
             )
-    for flag in ("supports_docker", "supports_remote_async", "inherit_env"):
+    for flag in ("supports_remote_async",):
         rows.append((flag, {p.role: ("yes" if getattr(p, flag) else "-") for p in ALL_PROFILES}))
     for flag in ("permission", "budget"):
         rows.append((flag, {p.role: getattr(p, flag).value for p in ALL_PROFILES}))

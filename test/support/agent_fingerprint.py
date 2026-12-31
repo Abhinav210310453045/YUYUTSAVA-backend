@@ -537,14 +537,11 @@ def fingerprint_cli(**overrides: Any) -> dict[str, Any]:
 
 def capture_cli(
     *,
-    execution_mode: str = "local",
-    docker_settings: Any = None,
     local_settings: Any = None,
     **overrides: Any,
 ) -> tuple[Any, dict[str, Any]]:
     """Build the CLI agent offline: its ``AgentBundle`` and the captured
-    ``create_deep_agent`` kwargs. Docker mode needs ``DockerSandboxBackend``
-    patched on ``engine`` by the caller — this never starts a container."""
+    ``create_deep_agent`` kwargs."""
     from test.support.targets import anthropic_target
     from yuyutsava.agents.general_purpose.agent import GeneralPurposeAgent
     from yuyutsava.agents.task_runner.agent import TaskRunnerAgent
@@ -576,8 +573,6 @@ def capture_cli(
             ws,
             anthropic_target(),
             deps=deps,
-            execution_mode=execution_mode,
-            docker_settings=docker_settings,
             local_settings=local_settings or LocalSettings(),
             **rest,
         )

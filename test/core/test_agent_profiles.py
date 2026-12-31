@@ -66,16 +66,12 @@ _TOOL_MARKERS: dict[ToolFamily, tuple[str, ...]] = {
 }
 
 # Helpers whose body counts as part of a builder that calls them.
-#: Helpers a builder delegates to, in the order a helper can name the next —
-#: ``_cli_sandbox`` calls ``_docker_sandbox``, so it must come first.
 _INLINED_HELPERS = (
     "_build_tool_registry_and_tools",
     "_master_middleware",
     "_master_subagents",
     "_orchestrator_tools",
     "_orchestrator_subagents",
-    "_cli_sandbox",
-    "_docker_sandbox",
 )
 
 
@@ -177,16 +173,6 @@ class AgentProfileConformance(unittest.TestCase):
     # checks on them are circular. Both are verified against the real bound
     # tools in test_agent_fingerprint.py::ProfileDrivenToolFamilies.
 
-    def test_docker_support_matches_builder(self) -> None:
-        for profile in ALL_PROFILES:
-            with self.subTest(role=profile.role):
-                self.assertEqual(
-                    profile.supports_docker,
-                    "DockerSandboxBackend" in _effective_source(profile.role),
-                    f"{profile.role}: supports_docker={profile.supports_docker} "
-                    f"disagrees with the builder.",
-                )
-
     def test_total_divergence_count_is_tracked(self) -> None:
         """Ratchet on the total. Movement here should always be deliberate.
 
@@ -197,12 +183,13 @@ class AgentProfileConformance(unittest.TestCase):
               itself, tinker gained remote-async + the subagent gate, and the
               orchestrator now strips the filesystem prompt block. Those four
               capabilities are now UNIFORM, so they are no longer divergences.
-           7  -1 at 1.0.0: every master has the permission gateway (ADR-007)
+           5  -3 at 1.0.0: every master has the permission gateway and the same
+              sandbox, Docker or not (ADR-007)
         """
         found = divergences()
         self.assertEqual(
             len(found),
-            7,
+            5,
             "The number of capabilities differing across the three masters changed "
             f"from 12 to {len(found)}.\nDivergent now: {sorted(found)}\n"
             "If deliberate, update this baseline. If not, a master just silently "

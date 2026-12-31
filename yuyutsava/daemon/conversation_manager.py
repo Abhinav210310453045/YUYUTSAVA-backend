@@ -34,7 +34,7 @@ from typing import Any
 
 from yuyutsava.async_subagents.launch_index import parse_async_task_id
 from yuyutsava.config.env import env_int
-from yuyutsava.config.execution import DockerSettings, ExecutionSettings, LocalSettings
+from yuyutsava.config.execution import ExecutionSettings
 from yuyutsava.config.search import SearchConfig
 from yuyutsava.conversation import ConversationService
 from yuyutsava.core.agent_stack import build_agent_stack
@@ -212,9 +212,7 @@ class ConversationManager:
         return await build_agent_stack(
             self._workspace,
             self._resolved_settings("chat"),
-            execution=ExecutionSettings(
-                mode="local", docker=DockerSettings.from_env(), local=LocalSettings.from_env()
-            ),
+            execution=ExecutionSettings.from_env(),
             bash_timeout_sec=_bash_timeout_sec(),
             permission_check=True,
             search_config=self._resolved_search(),

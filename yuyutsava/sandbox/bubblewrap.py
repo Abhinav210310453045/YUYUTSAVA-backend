@@ -1,0 +1,144 @@
+"""The sandbox on Linux and in WSL2: ``bubblewrap``, which needs no administrator.
+
+The command gets a file system of its own, made of what it may see: the system's
+programs read-only, an empty home folder, the project, the scratch folder. What is
+not mounted does not exist for it. It has its own processes and no network.
+
+Mounts can make the project read-only or not. Landlock then takes away deleting in
+it (:mod:`~yuyutsava.sandbox.inside`). On a kernel without Landlock the project is
+read-only until the user allows changing it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+from functools import lru_cache
+from pathlib import Path
+
+from yuyutsava.permissions.zones import is_within
+from yuyutsava.platform.process import run_capture
+from yuyutsava.sandbox import inside, relay
+from yuyutsava.sandbox.in_project import Found, look, set_aside_planted
+from yuyutsava.sandbox.proxy import WebGate
+from yuyutsava.sandbox.spec import Spec
+
+HOW_TO_GET_IT = (
+    "Install it with your package manager, for example `sudo apt install bubblewrap`, and "
+    "start YUYUTSAVA again."
+)
+
+_SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/opt", "/nix", "/snap")
+
+#: The port the relay listens on in the sandbox, whose network is its own.
+_PORT = 3128
+
+
+@lru_cache(maxsize=1)
+def missing() -> str:
+    """Why there is no sandbox here; empty when there is one."""
+    bwrap = shutil.which("bwrap")
+    if bwrap is None:
+        return "The sandbox for commands needs a small program, bubblewrap."
+    probe = [bwrap, "--unshare-all", "--ro-bind", "/", "/", "--proc", "/proc", "true"]
+    try:
+        done = subprocess.run(probe, capture_output=True, text=True, timeout=10)  # noqa: S603
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"bubblewrap does not start: {exc}"
+    if done.returncode:
+        return f"bubblewrap is installed but not allowed to work here: {done.stderr.strip()[:200]}"
+    return ""
+
+
+@lru_cache(maxsize=1)
+def can_forbid_deleting() -> bool:
+    return sys.platform == "linux" and inside.landlock_version() >= 1
+
+
+def mounts(spec: Spec, found: Found, *, landlock: bool) -> list[str]:
+    """The ``bwrap`` options for one command's file system, wide first, narrow last."""
+    out: list[str] = []
+    for path in _SYSTEM:
+        if os.path.islink(path):
+            out += ["--symlink", os.readlink(path), path]
+        elif os.path.isdir(path):
+            out += ["--ro-bind", path, path]
+    out += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+    for path in spec.readable:
+        if os.path.exists(path) and not any(is_within(path, s) for s in _SYSTEM):
+            out += ["--ro-bind", path, path]
+    out += ["--bind" if landlock else "--ro-bind", spec.project, spec.project]
+    for path in spec.delete_in:
+        if os.path.exists(path):
+            out += ["--bind", path, path]
+    explicit = [p for p in found.protected if any(is_within(d, p) for d in spec.delete_in)]
+    for path in found.protected:
+        if path not in explicit:
+            out += ["--ro-bind", path, path]
+    for path in explicit:
+        # `git commit` needs `.git`. Nothing needs to plant a hook in it.
+        for name in ("hooks", "config"):
+            guarded = os.path.join(path, name)
+            if os.path.basename(path) == ".git" and os.path.exists(guarded):
+                out += ["--ro-bind", guarded, guarded]
+    for path in found.hidden:
+        out += ["--tmpfs", path] if os.path.isdir(path) else ["--ro-bind", "/dev/null", path]
+    for path in spec.revealed:
+        if is_within(path, spec.project):
+            out += ["--ro-bind", path, path]
+    for path in spec.scratch:
+        os.makedirs(path, exist_ok=True)
+        out += ["--bind", path, path]
+    return out
+
+
+async def run(
+    spec: Spec, gate: WebGate, command: list[str], timeout: int
+) -> tuple[bytes, bytes, int]:
+    landlock = can_forbid_deleting()
+    found = await asyncio.to_thread(look, spec)
+    script = str(Path(inside.__file__).resolve())
+    ours, theirs = socket.socketpair()
+    asked = {
+        "delete": [*spec.scratch, *spec.delete_in, "/tmp", "/dev/shm"] if landlock else None,
+        "relay": theirs.fileno(),
+        "port": _PORT,
+    }
+    python = os.path.realpath(sys.executable)
+    argv = [
+        shutil.which("bwrap") or "bwrap",
+        "--unshare-all",
+        "--die-with-parent",
+        "--new-session",
+        *mounts(spec, found, landlock=landlock),
+        *("--ro-bind", script, script),
+        *("--chdir", spec.cwd),
+        *(python, "-I", script, json.dumps(asked), *command),
+    ]
+    reader, writer = await asyncio.open_connection(sock=ours)
+    carrying = asyncio.create_task(relay.carry(reader, writer, gate.port))
+    try:
+        out, err, code = await run_capture(
+            argv,
+            cwd=spec.cwd,
+            env={**spec.env, **gate.env(_PORT)},
+            timeout=timeout,
+            stop_leftovers=True,
+            pass_fds=(theirs.fileno(),),
+        )
+    finally:
+        theirs.close()
+        carrying.cancel()
+        writer.close()
+        planted = await asyncio.to_thread(set_aside_planted, spec, found)
+    if planted:
+        err += (
+            f"\n[sandbox] {', '.join(planted)} runs in other programs later, so it was moved "
+            "to the scratch folder. Write such a file with tr_write_file, which asks."
+        ).encode()
+    return out, err, code

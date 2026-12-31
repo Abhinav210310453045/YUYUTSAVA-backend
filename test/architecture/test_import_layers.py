@@ -79,7 +79,7 @@ LAYERS: dict[str, int] = {
     "policy": 3,
     "context": 3,
     "mcp": 3,
-    "docker_sandbox": 3,
+    "sandbox": 3,
     # L4 — agent assembly
     "core": 4,
     "agents": 4,

@@ -126,7 +126,6 @@ class EveryAgentAsks(PermissionCase):
                 self.project,
                 target,
                 deps=deps(subagents=[general]),
-                execution_mode="local",
                 local_settings=LocalSettings(),
             ).agent
             tinker = engine.build_tinker_agent(
