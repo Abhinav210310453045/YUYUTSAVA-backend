@@ -197,6 +197,14 @@ def main() -> int:
             genai_vertex.test_gemini_3_function_calls_without_a_signature_get_one,
         ),
         (
+            "genai knows a Gemini after 3 as a later one",
+            genai_vertex.test_a_later_gemini_is_not_taken_for_an_old_one,
+        ),
+        (
+            "a reply of text and blocks joins, whatever it says",
+            genai_vertex.test_a_reply_of_text_and_blocks_joins_whatever_it_says,
+        ),
+        (
             "genai converts a JSON Schema type list",
             genai_vertex.test_a_json_schema_type_list_converts,
         ),

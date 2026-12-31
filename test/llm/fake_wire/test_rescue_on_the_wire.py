@@ -18,7 +18,16 @@ from langchain.agents import create_agent
 from langgraph.checkpoint.memory import InMemorySaver
 
 from test.llm.fake_wire.servers import BREAK_OFF
-from test.llm.fake_wire.test_every_route import ROUTES, TURN, Chooser, Models, Wired, ping, shape
+from test.llm.fake_wire.test_every_route import (
+    ROUTES,
+    TURN,
+    Chooser,
+    Models,
+    Wired,
+    ping,
+    provider,
+    shape,
+)
 from test.llm.fake_wire.test_failures_on_the_wire import BUSY, REFUSED
 from yuyutsava.core.streaming import astream_agent_iter
 from yuyutsava.llm import rescue, suggest
@@ -86,12 +95,12 @@ class RescueOnTheWire(Wired):
 
     def fail_after(self, route: str, good: int, script: list[Any]) -> None:
         """*route* answers *good* requests, then fails as *script* says."""
-        self.wire.failures = {PATHS[route]: [None] * good + script}
+        self.wire.failures = {PATHS[provider(route)]: [None] * good + script}
 
     def test_a_hiccup_is_never_shown(self) -> None:
         for route in ROUTES:
             with self.subTest(route=route):
-                self.fail_after(route, 0, [BUSY[route]])
+                self.fail_after(route, 0, [BUSY[provider(route)]])
                 self.assertEqual(shape(self.turn(route)), TURN)
                 self.assertEqual(self.screen, [])
 
@@ -100,7 +109,7 @@ class RescueOnTheWire(Wired):
             with self.subTest(route=route):
                 self.screen.clear()
                 self.wire.seen.clear()
-                self.fail_after(route, 0, [BUSY[route]] * 4)
+                self.fail_after(route, 0, [BUSY[provider(route)]] * 4)
                 self.assertEqual(shape(self.turn(route)), TURN)
                 self.assertEqual(self.screen[-1]["outcome"], "answered")
                 self.assertEqual(len(self.wire.seen), 6)
@@ -112,14 +121,14 @@ class RescueOnTheWire(Wired):
         to carry on from a tool result whose thinking it never wrote."""
         for start in ROUTES:
             for to in ROUTES:
-                if ROUTES[to].split("/")[0] == ROUTES[start].split("/")[0]:
+                if provider(to) == provider(start):
                     continue
-                if PATHS[start] == PATHS[to]:
+                if PATHS[provider(start)] == PATHS[provider(to)]:
                     continue  # one server path for both: nothing to tell them apart by
                 with self.subTest(start=start, to=to):
                     self.screen.clear()
                     self.wire.seen.clear()
-                    self.fail_after(start, 1, [REFUSED[start]] * 9)
+                    self.fail_after(start, 1, [REFUSED[provider(start)]] * 9)
                     self.user = lambda case, to=to: (
                         Answer(Do.USE, ROUTES[to]) if case["state"] == "asking" else None
                     )

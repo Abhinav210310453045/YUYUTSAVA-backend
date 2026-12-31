@@ -35,6 +35,8 @@ from yuyutsava.llm.thinking import ThinkingLevel
 ROUTES = {
     "vertex": "vertex/gemini-3.5-flash",
     "google": "google/gemini-3.5-flash",
+    "vertex, Gemini 4": "vertex/gemini-4-hydrogen",
+    "google, Gemini 4": "google/gemini-4-hydrogen",
     "anthropic": "anthropic/claude-sonnet-4-6",
     "openrouter": "openrouter/anthropic/claude-sonnet-4-6",
     "ollama": "ollama/qwen3:4b",
@@ -88,6 +90,11 @@ base_url = "{url}/ollama"
 def ping() -> str:
     """Answer pong."""
     return "pong"
+
+
+def provider(route: str) -> str:
+    """The provider a route goes through."""
+    return ROUTES[route].partition("/")[0]
 
 
 def shape(events: list[Any]) -> list[str]:
@@ -191,6 +198,12 @@ class EveryRoute(Wired):
                 self.assertIn("ANSWER", json.dumps(final))
                 self.assertNotIn("THOUGHT", json.dumps(final))
 
+    def test_keeps_every_word_of_a_reply_that_came_in_pieces(self) -> None:
+        for route in ("vertex", "google", "vertex, Gemini 4", "google, Gemini 4"):
+            with self.subTest(route=route):
+                final = next(e.data for e in self._one_turn(route) if e.kind == "final")
+                self.assertIn("ANSWER at index 3.", json.dumps(final))
+
     def test_reports_the_real_token_count_where_the_provider_gives_one(self) -> None:
         for route in ("vertex", "google", "openrouter"):
             with self.subTest(route=route):
@@ -198,7 +211,7 @@ class EveryRoute(Wired):
                 self.assertEqual((done["tokens"], done["exact"]), (USAGE["thinking"], True))
 
     def test_gemini_keeps_its_signature_and_drops_its_thought(self) -> None:
-        for route in ("vertex", "google"):
+        for route in ("vertex", "google", "vertex, Gemini 4", "google, Gemini 4"):
             with self.subTest(route=route):
                 self.wire.seen.clear()
                 self._one_turn(route)

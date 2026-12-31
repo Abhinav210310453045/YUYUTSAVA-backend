@@ -472,6 +472,9 @@ The first release you can install without the source code.
   memory, MCP and all twelve providers.
 
 ### Fixed
+- **Gemini 4 can finish an answer that contains the word "index".** The chat stopped with
+  `TypeError: string indices must be integers`, because Google's library took Gemini 4 for a
+  model from before Gemini 3. It is updated, with the shared LangChain core.
 - **Subagent replies are never cut**, on screen or on the way to the agent that asked.
 - **After an interruption your message is answered first.** The agent was told to start the
   stopped work again, and did.

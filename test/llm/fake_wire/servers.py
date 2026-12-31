@@ -126,9 +126,10 @@ def _claude(body: dict[str, Any]) -> Lines:
 GEMINI_SIGNATURE = base64.b64encode(b"GEMINI-SIG").decode()
 
 
-def _gemini_chunk(parts: list[dict[str, Any]], *, last: bool = False) -> str:
+def _gemini_chunk(model: str, parts: list[dict[str, Any]], *, last: bool = False) -> str:
     candidate: dict[str, Any] = {"content": {"role": "model", "parts": parts}}
-    chunk: dict[str, Any] = {"candidates": [candidate]}
+    # Every piece names its model, and the SDK goes by that for the shape of a reply.
+    chunk: dict[str, Any] = {"candidates": [candidate], "modelVersion": model}
     if last:
         candidate["finishReason"] = "STOP"
         chunk["usageMetadata"] = {
@@ -140,16 +141,20 @@ def _gemini_chunk(parts: list[dict[str, Any]], *, last: bool = False) -> str:
     return _sse(chunk)
 
 
-def _gemini(body: dict[str, Any]) -> Lines:
+def _gemini(body: dict[str, Any], model: str) -> Lines:
     parts = body["contents"][-1]["parts"]
     answered = any("functionResponse" in part for part in parts)
     thought, answer = _steps(answered, "GEMINI")
-    yield _gemini_chunk([{"text": thought, "thought": True}])
+    yield _gemini_chunk(model, [{"text": thought, "thought": True}])
     if answered:
-        yield _gemini_chunk([{"text": answer}], last=True)
+        # In pieces, as it streams: the signature comes last, in a text part of its own.
+        # The word "index" is here because joining such a reply once failed on it.
+        yield _gemini_chunk(model, [{"text": answer}])
+        yield _gemini_chunk(model, [{"text": " at index 3."}])
+        yield _gemini_chunk(model, [{"text": "", "thoughtSignature": GEMINI_SIGNATURE}], last=True)
     else:
         call = {"functionCall": {"name": "ping", "args": {}}, "thoughtSignature": GEMINI_SIGNATURE}
-        yield _gemini_chunk([call], last=True)
+        yield _gemini_chunk(model, [call], last=True)
 
 
 @dataclass(frozen=True)
@@ -236,4 +241,4 @@ class FakeWire:
             return _openai(body, details="/openrouter/" in path)
         if path.endswith("/v1/messages"):
             return _claude(body)
-        return _gemini(body)
+        return _gemini(body, path.rpartition("/")[2].partition(":")[0])

@@ -1,6 +1,6 @@
 [project]
 name = "yuyutsava"
-version = "1.0.0rc9"
+version = "1.0.0rc10"
 description = "An AI agent that works on your computer, from your terminal, with the models you choose"
 readme = "README.md"
 # Where every library is ready to install, on Windows, Linux and Apple-chip Macs. Below
@@ -70,13 +70,13 @@ dependencies = [
     # Claude and Gemini work in every install: deepagents brings both of these
     # anyway, and yuyutsava/llm/providers imports them itself.
     "langchain-anthropic>=1.4,<2",
-    "langchain-google-genai>=4.2,<5",
+    "langchain-google-genai>=4.4.1,<5",
     # Imported directly by ~64 modules but previously undeclared — they arrived
     # transitively through deepagents. Depend on what you import: a transitive
     # bump (or deepagents dropping one) would otherwise break us with no
     # constraint of our own to catch it.
     "langchain>=1.3,<2",
-    "langchain-core>=1.4,<2",
+    "langchain-core>=1.6.9,<2",
     "langgraph>=1.2,<2",
     # The models config (yuyutsava/llm/config): pydantic validates it — imported
     # directly, previously only transitive — and tomlkit writes it back without
@@ -196,14 +196,14 @@ visuals = [
 # hand straight to the framework, so a major bump is a framework-compat event.
 # Azure OpenAI needs no extra — AzureChatOpenAI ships with langchain-openai.
 anthropic = ["langchain-anthropic>=1.4,<2"]
-google = ["langchain-google-genai>=4.2,<5"]
+google = ["langchain-google-genai>=4.4.1,<5"]
 vertex = ["langchain-google-vertexai>=3.2,<4"]
 bedrock = ["langchain-aws>=1.6,<2"]
 mistral = ["langchain-mistralai>=1.1,<2"]
 cohere = ["langchain-cohere>=0.6,<1"]
 all-providers = [
     "langchain-anthropic>=1.4,<2",
-    "langchain-google-genai>=4.2,<5",
+    "langchain-google-genai>=4.4.1,<5",
     "langchain-google-vertexai>=3.2,<4",
     "langchain-aws>=1.6,<2",
     "langchain-mistralai>=1.1,<2",
