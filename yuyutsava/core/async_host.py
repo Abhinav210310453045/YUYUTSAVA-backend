@@ -23,14 +23,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 from dataclasses import dataclass
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
 
 from yuyutsava.async_subagents.host import AsyncSubagentHost, resolve_allow_blocking
-from yuyutsava.async_subagents.host_lock import acquire_or_attach_host, running_host_url
+from yuyutsava.async_subagents.host_lock import acquire_or_attach_host, private_host
 from yuyutsava.async_subagents.mirror import AsyncTaskMirror
 from yuyutsava.config.env import env_flag
 from yuyutsava.context.tools import make_context_tools
@@ -134,19 +133,13 @@ def async_subagents_enabled() -> bool:
     return env_flag(_FLAG, default=True, false=("0", "false", "no", "off"))
 
 
-async def background_wanted(daemon_mirror: AsyncTaskMirror | None) -> bool:
-    """Whether a chat stack should use the background host.
+def background_wanted(daemon_mirror: AsyncTaskMirror | None, inbox: Any | None) -> bool:
+    """Whether a stack should have background subagents.
 
-    Inside the daemon that is the switch alone. A terminal chat on its own uses a
-    host the daemon is already running, and starts one only when the setting says
-    so outright: a chat that started it would own the host the app then attaches
-    to, and take it away when the chat ended.
+    The daemon has them for everyone. A terminal chat has its own: someone is there to
+    talk to meanwhile, and to hear the results. A one-off command has neither.
     """
-    if not async_subagents_enabled():
-        return False
-    if daemon_mirror is not None or os.environ.get(_FLAG, "").strip():
-        return True
-    return await asyncio.to_thread(running_host_url) is not None
+    return async_subagents_enabled() and (daemon_mirror is not None or inbox is not None)
 
 
 @dataclass(frozen=True)
@@ -169,12 +162,16 @@ async def start_background(
     models: TaskModelSource,
     mirror: AsyncTaskMirror | None = None,
 ) -> Background:
-    """Own or attach to the shared background-subagent host.
+    """Own or attach to a background-subagent host.
 
-    First-come-wins: if a daemon (or another chat) already runs the LangGraph
-    dev server, attach to its URL instead of starting a second one — inside the
-    daemon that is always the case. Permissive (warn-only) about blocking I/O
-    by default; ``YUYUTSAVA_ALLOW_BLOCKING`` still overrides.
+    With the daemon's *mirror* it is the daemon's, which everything in the daemon
+    shares. Without, this is a terminal chat, and the host is this chat's alone: its
+    subagents work in the chat's folder with the chat's permissions, and end with it. A
+    host taken from the daemon would work in the daemon's folder; one the daemon took
+    from here would be gone when the chat ends.
+
+    Permissive (warn-only) about blocking I/O by default; ``YUYUTSAVA_ALLOW_BLOCKING``
+    still overrides.
 
     ``mirror`` is the daemon's, the one its watcher keeps current; the launch cap
     counts running tasks there, so a fresh one here would always read zero. A host
@@ -195,7 +192,9 @@ async def start_background(
         )
 
     try:
-        attachment = await asyncio.to_thread(acquire_or_attach_host, factory=_build_host)
+        attachment = await asyncio.to_thread(
+            acquire_or_attach_host if mirror is not None else private_host, factory=_build_host
+        )
     except Exception:  # noqa: BLE001 — a chat is still useful without background tasks
         logger.exception("background host unavailable; chat continues without it")
         return Background()

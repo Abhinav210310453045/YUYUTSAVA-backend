@@ -1,0 +1,49 @@
+"""What the model is told about working with background tasks.
+
+deepagents tells it to report each task's id, never to shorten it, and to check on a task
+only when asked, for in deepagents nothing comes back by itself. Here it does
+(:mod:`yuyutsava.async_subagents.results`), and an id is noise to a person. So its block
+is replaced by ours, the way :class:`FilesystemPromptPolicy` drops the filesystem one.
+"""
+
+from __future__ import annotations
+
+from yuyutsava.policy.base import Policy
+from yuyutsava.policy.types import ModelCall
+
+#: The heading deepagents' block starts with.
+_ANCHOR = "## Async subagents"
+#: Where its list of the subagents there are begins, which stays.
+_ROSTER = "Available async subagent types"
+
+BACKGROUND_WORK = """\
+## Subagents work in the background
+
+`start_async_task` starts one and returns at once. You and the user carry on meanwhile.
+
+- Start everything that can be done side by side in one go. Give each a complete
+  description: it sees nothing of this conversation.
+- Then say in a sentence what you started, and end your turn, or go on with work that
+  does not need the results. Never wait for them, and never check in a loop.
+- **Results come to you by themselves**, in a message that starts with "[background
+  task]". When the last one is in, go on with what the user asked for.
+- When the user writes while tasks run, answer them. Never start again what is already
+  running.
+- `list_async_tasks` and `check_async_task` are for when the user asks how it is going.
+  `update_async_task` gives a running task new instructions, `cancel_async_task` stops it.
+- Call a task by what it does. Never show its id: the user sees the tasks numbered."""
+
+
+class BackgroundWorkPolicy(Policy):
+    """Put our words about background tasks in the place of deepagents' own."""
+
+    name = "BackgroundWorkPolicy"
+
+    async def revise_model_call(self, call: ModelCall) -> None:
+        for index, text in call.text_blocks():
+            if _ANCHOR in text:
+                roster = text[text.index(_ROSTER) :] if _ROSTER in text else ""
+                call.rewrite_system_block(index, f"{BACKGROUND_WORK}\n\n{roster}".strip())
+
+
+__all__ = ["BACKGROUND_WORK", "BackgroundWorkPolicy"]

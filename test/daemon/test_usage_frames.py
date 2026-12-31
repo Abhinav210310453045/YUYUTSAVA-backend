@@ -133,7 +133,7 @@ class HandlerWiring(unittest.TestCase):
         session = inspect.getsource(converse_session)
         self.assertIn("bus().unsubscribe(token)", conn)
         # The text body wraps it directly...
-        self.assertEqual(conn.count("async with self._meter_frames(run):"), 1)
+        self.assertEqual(conn.count("async with self._meter_frames(run), "), 1)
         # ...and the spoken body receives it as plumbing and wraps it there.
         self.assertIn("meter_frames=self._meter_frames", conn)
         self.assertEqual(session.count("async with plumbing.meter_frames(self._run):"), 1)

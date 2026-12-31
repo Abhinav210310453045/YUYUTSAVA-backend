@@ -20,7 +20,7 @@ import sys
 from dataclasses import dataclass, field
 
 from yuyutsava.ansi import CYAN, DIM, RESET
-from yuyutsava.cli.line_reader import read_line
+from yuyutsava.cli.line_reader import one_question, read_line
 from yuyutsava.permissions.answers import decision_token, is_permission_ask, permission_keys
 
 #: Suffix an agent path carries when the asker is a background task.
@@ -74,9 +74,10 @@ async def prompt_for_ask(view: AskView) -> str:
     Anything that is not an answer is a refusal. A question that cannot be
     answered — EOF, a closed surface — is never consent.
     """
-    render_ask(view)
-    prompt = "approve/reject> " if view.is_permission else "> "
-    line = await read_line(prompt)
+    async with one_question():
+        render_ask(view)
+        prompt = "approve/reject> " if view.is_permission else "> "
+        line = await read_line(prompt)
     if line is None:
         return "reject"
     if view.is_permission:

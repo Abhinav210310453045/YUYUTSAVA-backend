@@ -33,6 +33,7 @@ EXPECTED = {
     "/last",
     "/expand",
     "/asks",
+    "/tasks",
     "/approve",
     "/reject",
     "/reply",

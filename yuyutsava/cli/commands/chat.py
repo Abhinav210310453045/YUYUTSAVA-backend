@@ -82,16 +82,6 @@ async def run_chat(
             front="terminal",
         )
 
-        # Background approvals reach this run the same way they reach the REPL:
-        # through the daemon when one is running, and only otherwise through a
-        # local watcher. This path used to always start its own, which meant a
-        # one-shot run that had *attached* to a daemon's host put a second
-        # watcher on it — both asking the user, either able to resume.
-        # Deferred: ~10 ms on every CLI start, needed only when background
-        # subagents run.
-        from yuyutsava.cli.background_approvals import BackgroundApprovals  # noqa: PLC0415
-
-        approvals = await BackgroundApprovals.open(bundle)
         try:
             try:
                 final = await run_session(
@@ -110,12 +100,7 @@ async def run_chat(
             if final.strip() and not verbose:
                 print(final.strip())
 
-            # Flush any background-task events emitted during the run.
-            await approvals.render_between_turns()
         finally:
-            # Approvals first (this cancels in-flight background runs), then
-            # the host — a best-effort daemon-thread teardown.
-            await approvals.aclose()
             await bundle.aclose()
             # Nothing has the sandbox as its cwd any more. Guarded because a failure to tidy up must not become the exit status of a
             # turn that worked.

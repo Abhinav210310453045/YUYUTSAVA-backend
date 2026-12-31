@@ -71,8 +71,10 @@ whatever it finds — is what actually rescues the turn.
   than guess whether it finished.
 
 The wording differs by cause, because the model should draw different
-conclusions. :data:`Cause.INTERRUPTED_BY_USER` — the user interjected, the call
-never ran, nothing changed. :data:`Cause.SESSION_ENDED` — a permission prompt
+conclusions. :data:`Cause.INTERRUPTED_BY_USER` — the user interjected; the call may have
+done part of its work, and what they say now comes first. Told that nothing had run and to
+call the tool again if the work was wanted, the model started it again and left the user's
+question unanswered. :data:`Cause.SESSION_ENDED` — a permission prompt
 died with the process (Ctrl+C, terminal close, crash), so consent was never
 given and the action must be re-proposed rather than assumed.
 :data:`Cause.EMPTY_REPLY` — the model itself returned nothing; the user did not
@@ -117,11 +119,10 @@ class Cause(str, Enum):
 #: What a tool call that never completed is told to report.
 _REPLACEMENT = {
     Cause.INTERRUPTED_BY_USER: (
-        "INTERRUPTED: this tool call was cancelled because the user sent a new "
-        "message while it was running. It did NOT run and nothing it would "
-        "have changed was changed. Read the user's new message first: if the "
-        "work is still wanted, call the tool again; if the user has moved on, "
-        "drop it. Do NOT report it as done."
+        "STOPPED: the user interrupted while this tool call was running, so it has "
+        "no result. It may have done part of its work before that. Answer the "
+        "user's new message first, and on its own terms. Call the tool again only "
+        "if that message asks for the work to go on. Do NOT report it as done."
     ),
     Cause.SESSION_ENDED: (
         "DENIED: the user did not approve this action — the previous session "
@@ -140,9 +141,8 @@ _REPLACEMENT = {
 #: sits in the window for the rest of the conversation.
 _TURN_CLOSER = {
     Cause.INTERRUPTED_BY_USER: (
-        "[interrupted] The user interrupted this turn before I could finish "
-        "reasoning about the tool results above. I have not reported a "
-        "conclusion yet."
+        "[interrupted] The user stopped me here, before I had a conclusion. "
+        "I answer what they say next, and go on with this only if they want it."
     ),
     Cause.SESSION_ENDED: (
         "[interrupted] The session ended before I could finish this turn. The "

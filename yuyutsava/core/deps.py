@@ -58,6 +58,10 @@ class MasterDeps:
     #: the concurrency cap (``async_max_concurrent``).
     async_task_mirror: Any | None = None
     async_max_concurrent: int = 8
+    #: What reaches a conversation between two steps of its agent
+    #: (:class:`~yuyutsava.policy.builtin.inbox.Inbox`). With one, a subagent that can
+    #: work in the background only works there: the agent stays free to talk.
+    inbox: Any | None = None
     #: Recorded on the bundle so closing it tears the host down.
     async_host: Any | None = None
     async_host_attachment: Any | None = None
@@ -158,6 +162,10 @@ class StackWiring:
     #: The daemon's background-task mirror, the one its watcher keeps current. Set
     #: only inside the daemon, which is also how the stack knows it is there.
     task_mirror: Any | None = None
+    #: A chat someone stays in, and the inbox its messages and results go through.
+    #: Absent (a one-off command, a pipe): nobody is there to come back to, so
+    #: subagents work inside the turn and nothing runs in the background.
+    inbox: Any | None = None
     #: Told, in plain words, what the build is doing now — for a status line.
     progress: Callable[[str], None] | None = None
 

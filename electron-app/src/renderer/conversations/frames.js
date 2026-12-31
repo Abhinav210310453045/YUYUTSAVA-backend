@@ -81,6 +81,7 @@ const HANDLERS = {
       alreadyShown(cur, text) ? withFilesOnLast(cur, files) : [...cur, userMessage(text, files)],
     )
   },
+  said_meanwhile: (s, msg) => s._wasRead(msg.id),
   token(s, msg) {
     s._ensureStreaming()
     // A helper's words are part of the work, not the reply. Only nested graphs

@@ -158,6 +158,14 @@ export class ConverseClient {
     const extra = { ...(context ? { context } : {}), ...(files.length ? { files } : {}) }
     return this._send({ type: 'user_text', text, ...extra })
   }
+  // Added to a running turn: the agent reads it at its next step.
+  sendMeanwhile({ id, text, context }) {
+    const extra = context ? { context } : {}
+    return this._send({ type: 'user_text', text, meanwhile: id, ...extra })
+  }
+  takeBack(id) {
+    return !!id && this._send({ type: 'take_back', id })
+  }
   // The files that go with whatever is said next. Each call replaces the last.
   holdFiles(files) {
     return this._send({ type: 'files', files })

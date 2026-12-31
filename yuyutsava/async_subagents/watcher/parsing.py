@@ -11,6 +11,7 @@ about watching tasks.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from yuyutsava.async_subagents.mirror import TERMINAL_STATUSES
@@ -37,11 +38,16 @@ def first_str(*parts: str | None) -> str:
     return ""
 
 
+_UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+
 def clean_agent_name(raw: str | None) -> str | None:
     """Display name from a graph/assistant id (strips the async ``-bg`` suffix)."""
     if not raw or not isinstance(raw, str):
         return None
     name = raw.strip()
+    if _UUID.fullmatch(name):
+        return None  # the host's own id for the graph, which says nothing to anyone
     if name.endswith("-bg"):
         name = name[:-3]
     return name or None

@@ -2,7 +2,8 @@
 
 Commands go to the dispatcher, everything else is a turn, a finished turn
 prints what it cost, and the loop ends on `/quit`, Ctrl+D or Ctrl+C at the
-prompt. Background events are flushed before every read.
+prompt. With background tasks it waits for more than a line, and reads on while a turn
+runs.
 """
 
 from __future__ import annotations
@@ -15,15 +16,12 @@ from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
+from langchain_core.messages import HumanMessage
+
+from yuyutsava.async_subagents.mirror import AsyncTaskMirror
+from yuyutsava.cli.background import BackgroundWork
 from yuyutsava.cli.commands import chat_repl as cr
-
-
-class _Approvals:
-    def __init__(self) -> None:
-        self.flushes = 0
-
-    async def render_between_turns(self) -> None:
-        self.flushes += 1
+from yuyutsava.policy.builtin.inbox import Arrival, Inbox
 
 
 class _Commands:
@@ -70,7 +68,7 @@ class _EchoingRenderer:
 
 
 def _run(*lines: Any, turn_ok: bool = True, usage: str = "1 call", echo: bool = False) -> dict:
-    commands, approvals = _Commands(), _Approvals()
+    commands = _Commands()
     renderer = _EchoingRenderer()
     turns: list[str] = []
     usage_calls: list[tuple] = []
@@ -89,7 +87,6 @@ def _run(*lines: Any, turn_ok: bool = True, usage: str = "1 call", echo: bool = 
         renderer=renderer,
         ask_handler=None,
         dashboard=None,
-        approvals=approvals,
         usage_store="USAGE",
         read_input=_reader(*lines),
         echo_input=echo,
@@ -106,7 +103,6 @@ def _run(*lines: Any, turn_ok: bool = True, usage: str = "1 call", echo: bool = 
         "dispatched": commands.seen,
         "turns": turns,
         "usage_calls": usage_calls,
-        "flushes": approvals.flushes,
         "err": err.getvalue(),
         "echoed": renderer.echoed,
     }
@@ -165,9 +161,132 @@ class WhenItStops(unittest.TestCase):
                 self.assertEqual(out["turns"], ["hi"])
                 self.assertTrue(out["err"].endswith("\n"))
 
-    def test_background_events_are_flushed_before_every_read(self) -> None:
-        out = _run("a", "", "/x", "/quit")
-        self.assertEqual(out["flushes"], 4)
+
+class _Typist:
+    """A keyboard: `type` puts a line on it, whenever the test likes."""
+
+    def __init__(self) -> None:
+        self._lines: asyncio.Queue[Any] = asyncio.Queue()
+
+    def type(self, line: Any) -> None:
+        self._lines.put_nowait(line)
+
+    async def read(self) -> str:
+        line = await self._lines.get()
+        if isinstance(line, BaseException):
+            raise line
+        return line
+
+
+class WithBackgroundTasks(unittest.IsolatedAsyncioTestCase):
+    """The user can always say something, and what tasks find comes back by itself."""
+
+    async def asyncSetUp(self) -> None:
+        self.keys, self.commands = _Typist(), _Commands()
+        self.commands.tasks = mock.AsyncMock()
+        self.commands.answered_a_pending_ask = mock.AsyncMock(return_value=False)
+        self.renderer = mock.MagicMock()
+        self.work = BackgroundWork(AsyncTaskMirror(), Inbox(), thread=lambda: "thr-1")
+        self.turns: list[str] = []
+        self.working = asyncio.Event()  # cleared: a turn goes on until it is set
+        self.working.set()
+        self.dashboard = mock.MagicMock()
+
+    def start(self, *, dashboard: bool = True) -> asyncio.Task:
+        async def one_turn(convo: Any, text: str, **_kw: Any) -> bool:
+            heard = [a.message.content for a in self.work.inbox.take("thr-1")]
+            self.turns.append(" + ".join([*heard, text]).strip(" +"))
+            await self.working.wait()
+            return False
+
+        patch = mock.patch.object(cr, "run_one_turn", one_turn)
+        patch.start()
+        self.addCleanup(patch.stop)
+        loop = cr.ReplLoop(
+            commands=self.commands,
+            convo=None,
+            renderer=self.renderer,
+            ask_handler=None,
+            dashboard=self.dashboard if dashboard else None,
+            usage_store=None,
+            read_input=self.keys.read,
+            background=self.work,
+        )
+        running = asyncio.create_task(loop.run())
+        self.addCleanup(running.cancel)
+        return running
+
+    async def settle(self) -> None:
+        for _ in range(20):
+            await asyncio.sleep(0)
+
+    def found(self, text: str, *, wakes: bool = True) -> None:
+        self.work.inbox.put("thr-1", Arrival(HumanMessage(text, id=text), wakes=wakes))
+
+    async def test_a_finished_group_starts_a_turn_by_itself(self) -> None:
+        for dashboard in (True, False):
+            with self.subTest(dashboard=dashboard):
+                self.turns.clear()
+                running = self.start(dashboard=dashboard)
+                await self.settle()
+                self.found("one of two", wakes=False)
+                await self.settle()
+                self.assertEqual(self.turns, [], "the other one is still running")
+                self.found("the last")
+                await self.settle()
+                self.assertEqual(self.turns, ["one of two + the last"])
+                running.cancel()
+
+    async def test_what_is_typed_while_it_works_goes_to_the_agent(self) -> None:
+        self.start()
+        self.working.clear()
+        self.keys.type("build it")
+        await self.settle()
+        self.keys.type("in blue")
+        await self.settle()
+        self.assertEqual(self.turns, ["build it"], "nothing was stopped, nothing started")
+        waiting = self.work.inbox.waiting("thr-1")
+        self.assertEqual([(a.message.content, a.said) for a in waiting], [("in blue", True)])
+        self.working.set()  # the turn ends before it was read: it is answered next
+        await self.settle()
+        self.assertEqual(self.turns, ["build it", "in blue"])
+
+    async def test_a_command_typed_meanwhile_waits_and_tasks_does_not(self) -> None:
+        self.start()
+        self.working.clear()
+        self.keys.type("build it")
+        await self.settle()
+        self.keys.type("/tasks")
+        self.keys.type("/x")
+        self.keys.type("and then this")
+        await self.settle()
+        self.commands.tasks.assert_awaited_once()
+        self.assertEqual(self.commands.seen, ["build it"])
+        self.working.set()
+        await self.settle()
+        self.assertEqual(self.commands.seen, ["build it", "/x", "and then this"], "in order")
+
+    async def test_leaving_asks_while_something_runs(self) -> None:
+        self.work.running = lambda: 2
+        asked: list[str] = []
+
+        async def says(answer: str | None, prompt: str) -> str | None:
+            asked.append(prompt)
+            return answer
+
+        running = self.start()
+        with mock.patch.object(cr, "read_line", lambda p: says("n", p)):
+            self.keys.type("/quit")
+            await self.settle()
+        self.assertFalse(running.done())
+        self.assertIn("2 background tasks are still working", asked[0])
+        with (
+            mock.patch.object(cr, "read_line", lambda p: says(None, p)),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self.keys.type(EOFError())
+            await self.settle()
+        self.assertTrue(running.done(), "leaving twice is leaving")
 
 
 if __name__ == "__main__":

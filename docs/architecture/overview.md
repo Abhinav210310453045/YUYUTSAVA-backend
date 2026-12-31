@@ -110,11 +110,11 @@ YUYUTSAVA is really *two* front-ends over one shared agent engine.
 | Trigger | user types a task / chats | environment events + direct task submissions |
 | HITL surface | terminal stdin | Electron UI, terminal, voice, Telegram (any connected channel) |
 | Lifetime | process = one session (or REPL) | always-on, singleton-locked per user |
-| Delegation | deepagents `task(subagent_type,…)` tool | `OrchestratorLoop` → subagent graphs |
+| Delegation | `start_async_task`: in the background, while the chat goes on ([ADR-008](decisions/ADR-008-the-agent-stays-free-to-talk.md)); a one-off command uses deepagents' `task` | `OrchestratorLoop` → subagent graphs |
 
 Both share: the **same subagents**, the **same TaskRunner gateway**, the **same
-context controller**, the **same memory/skills stores**, and the **same async
-subagent host** (they even *attach to each other's* host — first-come-wins).
+context controller** and the **same memory/skills stores**. Each has a background
+subagent host of its own.
 
 ---
 
@@ -782,9 +782,9 @@ Key pieces:
   `run_server` in a **daemon thread** on an internal loopback port. Compiled graphs are
   bridged to the loader via `_lg_graphs` (module attributes resolved on demand). From
   the user's view the daemon is still one process.
-- **Host lock (first-come-wins):** if a daemon or another CLI chat already owns the
-  host, a new process **attaches to its URL** instead of starting a second one
-  (`acquire_or_attach_host`). This is why CLI and daemon share one background host.
+- **Whose host:** everything in the daemon shares the daemon's (`acquire_or_attach_host`).
+  A terminal chat has a private one (`private_host`), in its own folder and with its own
+  permissions, which ends with the chat.
 - **`LaunchIndex`**: correlates a background `task_id` back to the *conversation that
   launched it* (deepagents' `start_async_task` records no parent), so completion wakes
   the right thread on the right surface.
@@ -795,7 +795,10 @@ Key pieces:
 - **`AsyncTaskHealthWatcher`**: polls the host, turns background interrupts into
   cleanly-formatted asks routed through the channel system, and on completion enqueues
   a `subagent_completed` wake-up (which continues the parent thread rather than minting
-  a fresh one).
+  a fresh one). A terminal chat runs a watcher of its own and starts a turn itself.
+- **`BackgroundResults` and the `Inbox`:** a finished task's whole reply goes into its
+  conversation's inbox. The conversation is woken once per group of tasks started in
+  one turn; `InboxPolicy` gives a working agent what arrived at its next step.
 
 > **Blocking-I/O note.** With the host's `allow_blocking=False`, `langgraph_api`
 > installs `blockbuster`, which raises on synchronous blocking I/O run on the event

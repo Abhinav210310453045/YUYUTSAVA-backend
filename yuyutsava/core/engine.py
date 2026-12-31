@@ -39,6 +39,7 @@ from yuyutsava.async_subagents.cap_policy import BackgroundTaskCapPolicy
 from yuyutsava.async_subagents.check_guard_policy import CheckAsyncTaskGuardPolicy
 from yuyutsava.async_subagents.host_lock import release_host_lock
 from yuyutsava.async_subagents.interrupt_patch_policy import AsyncTaskInterruptPatchPolicy
+from yuyutsava.async_subagents.prompt_policy import BackgroundWorkPolicy
 from yuyutsava.config.execution import LocalSettings
 from yuyutsava.config.search import SearchConfig
 from yuyutsava.context.compaction import SummarySinks, YuyutsavaCompactionMiddleware
@@ -76,6 +77,7 @@ from yuyutsava.policy.adapter import (
 )
 from yuyutsava.policy.builtin.budget import BudgetPolicy
 from yuyutsava.policy.builtin.filesystem_prompt import FilesystemPromptPolicy
+from yuyutsava.policy.builtin.inbox import InboxPolicy
 from yuyutsava.policy.builtin.permission import GatewayPolicy
 from yuyutsava.policy.builtin.retrieval_injection import RetrievalInjectionPolicy
 from yuyutsava.policy.builtin.subagent_gate import SubagentGatePolicy
@@ -140,6 +142,10 @@ class AgentBundle:
     #: The subagents the master delegates to inside its own turn — the ones a
     #: conversation's model choice reaches (``/model subagents``).
     subagent_names: tuple[str, ...] = ()
+    #: What the conversations on this bundle have yet to hear; ``None`` outside a chat.
+    inbox: Any | None = None
+    #: Where results too long for the conversation are kept.
+    artifact_store: Any | None = None
     pg_pool: Any | None = None  # PgPool owned by the CLI (closed in aclose)
     embedder: Any | None = None  # memory.Embedder owned by the CLI
     mcp_manager: Any | None = None  # MCPClientManager owned by the CLI (stopped in aclose)
@@ -921,8 +927,9 @@ def _master_subagents(
     cross-daemon background work its siblings can do.
     """
     specs: list[dict] = []
-    if deps.subagents:
-        specs.extend(sync_subagent_specs(deps.subagents, model=model, deps=deps, built=built))
+    inside = _inside_the_turn(deps)
+    if inside:
+        specs.extend(sync_subagent_specs(inside, model=model, deps=deps, built=built))
     async_specs, async_mw = _async_subagent_wiring(
         role=role,
         async_subagents=deps.async_subagents,
@@ -932,7 +939,25 @@ def _master_subagents(
         async_max_concurrent=deps.async_max_concurrent,
     )
     specs.extend(async_specs)
+    if deps.inbox is not None:
+        async_mw = [
+            *async_mw,
+            LangChainPolicyAdapter([BackgroundWorkPolicy()]),
+            LangChainPolicyAdapter([InboxPolicy(deps.inbox)]),
+        ]
     return specs, async_mw
+
+
+def _inside_the_turn(deps: MasterDeps) -> list[Any]:
+    """The subagents that work inside the master's turn, which then waits for them.
+
+    In a chat, not those that can work in the background. Offered both, a model asked
+    for parallel work took the kind that waits, and nobody could talk to it.
+    """
+    if deps.inbox is None:
+        return list(deps.subagents or [])
+    behind = {sa.name for sa in deps.async_subagents or [] if getattr(sa, "supports_async", False)}
+    return [sa for sa in deps.subagents or [] if sa.name not in behind]
 
 
 def build_cli_deepagent(
@@ -1026,7 +1051,8 @@ def build_cli_deepagent(
         async_host_url=deps.async_host_url,
         async_host_attachment=deps.async_host_attachment,
         async_task_mirror=deps.async_task_mirror,
-        subagent_names=_sync_names(subagent_specs),
+        inbox=deps.inbox,
+        subagent_names=tuple(sa.name for sa in deps.subagents or []),
     )
 
 

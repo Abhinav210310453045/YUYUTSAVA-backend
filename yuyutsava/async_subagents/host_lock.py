@@ -189,6 +189,13 @@ def acquire_or_attach_host(*, factory: Callable[[], Any]) -> HostAttachment:
     raise RuntimeError("acquire_or_attach_host: exhausted retries")
 
 
+def private_host(*, factory: Callable[[], Any]) -> HostAttachment:
+    """Start a host for this process alone: nobody can find it to attach to."""
+    host = factory()
+    host.start()
+    return HostAttachment(url=host.url, host=host, lock=None)
+
+
 def running_host_url() -> str | None:
     """The URL of a live host, or ``None``. Attaches to nothing."""
     disco = read_host_discovery()

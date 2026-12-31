@@ -311,7 +311,7 @@ that means grabbing stdin back from the renderer:
 |---|---|
 | [`cli/commands/chat_repl.py:345-407`](../../yuyutsava/cli/commands/chat_repl.py#L345-L407) | `make_ask_handler` — `renderer.pause()`, then `input("> ")` in an executor, retried 3× |
 | [`cli/render/terminal_stream.py:178,205,237`](../../yuyutsava/cli/render/terminal_stream.py#L178) | one-shot path — `await asyncio.to_thread(input, "  Allow? [y/N]: ")` |
-| [`cli/async_hitl.py:249`](../../yuyutsava/cli/async_hitl.py#L249) | `CliHitlBridge.post_ask` — same executor pattern |
+| [`cli/background.py`](../../yuyutsava/cli/background.py) | `BackgroundWork.ask` — a background task's question, through `prompt_for_ask` |
 
 This is why `--no-permission-check` exists: automated pipelines have no stdin to prompt
 on. It hands the stack a policy that approves what would ask (`gateway_policy` in
@@ -377,24 +377,11 @@ so piped output stays byte-identical.
 
 ### 6.5 The one place the CLI does open a socket
 
-Background-subagent approvals. If a daemon is running, the REPL discovers it and attaches
-over HTTP+SSE — for **approvals only**, never for tokens:
-
-```python
-# yuyutsava/cli/commands/chat_repl.py:746-758
-if bundle.async_host_url is not None:
-    from yuyutsava.daemon.singleton import read_daemon_discovery
-    disco = read_daemon_discovery()
-    daemon_web = disco.get("web_url") if isinstance(disco, dict) else None
-    if daemon_web:
-        from yuyutsava.cli.async_hitl import CliRemoteHitl
-        from yuyutsava.cli.remote_attach import CliAttachClient
-        cli_remote = CliRemoteHitl(
-            CliAttachClient(base_url=_loopback_url(str(daemon_web)),
-                            label="yuyutsava-chat")
-        )
-        await cli_remote.start()
-```
+The daemon's own approvals. If one is running, the REPL discovers it and attaches over
+HTTP+SSE — for **approvals only**, never for tokens (`BackgroundApprovals.open` in
+[`cli/background_approvals.py`](../../yuyutsava/cli/background_approvals.py)). The chat's
+own background tasks run on a host of its own and ask in the chat itself
+([`cli/background.py`](../../yuyutsava/cli/background.py)).
 
 The SSE reader is hand-rolled over `httpx` (no `sse_starlette` on the client side):
 

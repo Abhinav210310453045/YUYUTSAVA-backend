@@ -80,6 +80,14 @@ class ChatRenderer:
         for line in text.splitlines():
             _err(f"    {YOU}{line}{RESET}")
 
+    def background_result(self, number: int, what: str, state: str, reply: str) -> None:
+        """What a background task came back with, whole."""
+        mark = gl.OK if state == "done" else gl.FAIL
+        _err("")
+        _err(f"  {CHROME}{gl.RESULT}{RESET} {mark} task {number} {state}: {what}")
+        for line in reply.splitlines():
+            _err(f"    {line}")
+
     def skills_recalled(self, names: tuple[str, ...]) -> None:
         """One chrome line naming the skills this turn matched."""
         if not names:

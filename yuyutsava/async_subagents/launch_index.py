@@ -45,6 +45,11 @@ class LaunchRecord:
     task_id: str
     parent_thread_id: str
     origin: str | None = None  # originating channel name (e.g. "cli", "web")
+    #: Which turn of that conversation started it. Tasks started in one turn belong
+    #: together: the conversation is woken once, when the last of them is done.
+    batch: int = 0
+    #: Its place among that conversation's tasks, from 1. What the user calls it.
+    number: int = 0
 
 
 class LaunchIndex:
@@ -53,13 +58,20 @@ class LaunchIndex:
     def __init__(self, *, max_entries: int = 1024) -> None:
         self._lock = threading.Lock()
         self._map: "OrderedDict[str, LaunchRecord]" = OrderedDict()
+        self._counts: dict[str, int] = {}
         self._max = max_entries
 
-    def record(self, task_id: str, parent_thread_id: str, origin: str | None = None) -> None:
+    def record(
+        self, task_id: str, parent_thread_id: str, origin: str | None = None, batch: int = 0
+    ) -> None:
         if not task_id or not parent_thread_id:
             return
         with self._lock:
-            self._map[task_id] = LaunchRecord(task_id, parent_thread_id, origin)
+            if task_id in self._map:
+                return  # one tool result can be seen twice, on a stream and its replay
+            number = self._counts.get(parent_thread_id, 0) + 1
+            self._counts[parent_thread_id] = number
+            self._map[task_id] = LaunchRecord(task_id, parent_thread_id, origin, batch, number)
             self._map.move_to_end(task_id)
             while len(self._map) > self._max:
                 self._map.popitem(last=False)
@@ -69,3 +81,13 @@ class LaunchIndex:
             return None
         with self._lock:
             return self._map.get(task_id)
+
+    def of(self, parent_thread_id: str, batch: int | None = None) -> list[LaunchRecord]:
+        """The tasks one conversation started, oldest first; one turn's with *batch*."""
+        with self._lock:
+            return [
+                record
+                for record in self._map.values()
+                if record.parent_thread_id == parent_thread_id
+                and (batch is None or record.batch == batch)
+            ]

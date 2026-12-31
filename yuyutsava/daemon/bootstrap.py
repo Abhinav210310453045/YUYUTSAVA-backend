@@ -16,7 +16,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import re
 from dataclasses import dataclass
 from dataclasses import replace as _dc_replace
 from pathlib import Path
@@ -36,6 +35,7 @@ from yuyutsava.async_subagents.host import AsyncSubagentHost, resolve_allow_bloc
 from yuyutsava.async_subagents.host_lock import acquire_or_attach_host, register_host_cleanup
 from yuyutsava.async_subagents.launch_index import LaunchIndex
 from yuyutsava.async_subagents.mirror import AsyncTaskMirror, MirroredTask
+from yuyutsava.async_subagents.results import BackgroundResults
 from yuyutsava.async_subagents.session_origin import SessionOriginMap
 from yuyutsava.async_subagents.watcher import AsyncTaskHealthWatcher
 from yuyutsava.attachments.store import attachment_store
@@ -95,6 +95,7 @@ from yuyutsava.mcp.loader import MCPClientManager
 from yuyutsava.memory.config import MemorySettings
 from yuyutsava.memory.embedder import Embedder
 from yuyutsava.memory.store import MemoryStore
+from yuyutsava.policy.builtin.inbox import Inbox
 from yuyutsava.policy.builtin.tool_permissions import StorePolicyCapEnforcer, load_daily_caps
 from yuyutsava.ports import CapEnforcer
 from yuyutsava.ports.channels import ChannelEvent, TimelinePayload
@@ -126,28 +127,6 @@ from yuyutsava.storage.usage import UsageStore
 from yuyutsava.todoboard.exchange import TodoExchange
 
 logger = logging.getLogger("yuyutsava.daemon.bootstrap")
-
-# Trailer a background subagent appends to its summary listing showable
-# artifact ids (see the tinker subagent prompt): "ARTIFACTS: id1, id2".
-_ARTIFACTS_TRAILER = re.compile(r"(?im)^\s*ARTIFACTS:\s*(.+?)\s*$")
-
-
-def _parse_artifact_ids(summary: str) -> list[str]:
-    """Extract artifact ids from a subagent summary's ARTIFACTS trailer.
-
-    Returns them in order, de-duplicated; empty when the trailer is absent.
-    Tolerant of comma/space separators and surrounding punctuation.
-    """
-    if not summary:
-        return []
-    ids: list[str] = []
-    for m in _ARTIFACTS_TRAILER.finditer(summary):
-        for tok in re.split(r"[,\s]+", m.group(1)):
-            tok = tok.strip().strip(".,;")
-            if tok and tok not in ids:
-                ids.append(tok)
-    return ids
-
 
 # ---------------------------------------------------------------------------
 # Inputs
@@ -1032,55 +1011,46 @@ class AsyncSubagentSubsystem:
 def _completion_sink(
     task_queue: "asyncio.Queue[OrchestratorTask]",
     launch_index: LaunchIndex,
-    mirror: AsyncTaskMirror,
+    results: BackgroundResults,
+    inbox: Inbox,
 ) -> Callable[["MirroredTask", bool, str], Awaitable[None]]:
     """What the watcher calls when a background subagent finishes."""
 
-    async def _wake_master_on_completion(task: "MirroredTask", ok: bool, summary: str) -> None:
-        """Re-enter the orchestrator queue when a bg subagent finishes.
+    async def _bring_back(task: "MirroredTask", ok: bool, summary: str) -> None:
+        """Put the reply in its conversation's inbox, and wake that conversation when the
+        last task of the group is in.
 
-        Resolves the launching conversation (so the master continues that
-        thread and the reply routes to the right surface) and enqueues a
-        ``subagent_completed`` wake-up. When no parent is known we leave the
-        task un-notified so ``mirror.render_block`` surfaces it on the next
-        organic turn instead.
+        The wake-up carries nothing: what it finds in the inbox is its message. If the
+        user wrote first, their turn took it, and there is nothing left to wake for. When
+        no conversation is known the task stays un-notified, so ``mirror.render_block``
+        surfaces it on the next organic turn instead.
         """
         rec = launch_index.get(task.task_id)
-        parent = task.parent_thread_id or (rec.parent_thread_id if rec else None)
-        origin = task.origin or (rec.origin if rec else None) or ""
-        if not parent:
+        if rec is None:
             return
-        # A subagent that produced showable artifacts ends its summary with an
-        # "ARTIFACTS: id, id" trailer (see the tinker subagent prompt). Lift the
-        # ids so the master can re-show them inline via artifact_show.
-        artifact_ids = _parse_artifact_ids(summary)
+        await results(task, ok, summary)
+        if not any(a.wakes for a in inbox.waiting(rec.parent_thread_id)):
+            return
         await task_queue.put(
             OrchestratorTask(
                 proposal_id="",
                 event_id="",
                 topic="subagent_completion",
-                summary=f"{task.agent_name} {'ok' if ok else 'failed'}",
+                summary="Background work is back",
                 instruction="",
                 subagent_hint="",
                 urgency=2,
                 kind="subagent_completed",
-                origin=origin,
-                parent_thread_id=parent,
-                completion={
-                    "task_id": task.task_id,
-                    "agent_name": task.agent_name,
-                    "ok": ok,
-                    "summary": summary,
-                    "artifacts": artifact_ids,
-                },
+                origin=task.origin or rec.origin or "",
+                parent_thread_id=rec.parent_thread_id,
+                completion={"task_id": task.task_id, "agent_name": task.agent_name, "ok": ok},
             )
         )
-        await mirror.mark_notified(task.task_id)
 
-    return _wake_master_on_completion
+    return _bring_back
 
 
-async def build_async_subagents(
+async def build_async_subagents(  # noqa: PLR0913 — what the daemon shares with its background tasks
     *,
     bg_subagent_list: list,
     models: TaskModelSource,
@@ -1089,6 +1059,7 @@ async def build_async_subagents(
     channels: ChannelRouter,
     task_queue: "asyncio.Queue[OrchestratorTask]",
     launch_index: LaunchIndex,
+    inbox: Inbox,
 ) -> AsyncSubagentSubsystem:
     """Start (or attach to) the background-subagent host.
 
@@ -1157,6 +1128,7 @@ async def build_async_subagents(
         logger.info("  async host: %s (attached to running owner)", attachment.url)
 
     mirror = AsyncTaskMirror()
+    results = BackgroundResults(mirror, launch_index, inbox, store=stores.artifact_store)
     watcher = AsyncTaskHealthWatcher(
         mirror=mirror,
         host_url=attachment.url,
@@ -1168,7 +1140,7 @@ async def build_async_subagents(
         ask_handler=channels.post_ask,
         event_sink=channels.post_event,
         agent_path_root="orchestrator",
-        completion_sink=_completion_sink(task_queue, launch_index, mirror),
+        completion_sink=_completion_sink(task_queue, launch_index, results, inbox),
         launch_index=launch_index,
     )
     await watcher.start()
@@ -1351,6 +1323,8 @@ class BootState:
     #: block so the watcher's completion sink can enqueue master wake-ups.
     task_queue: asyncio.Queue[OrchestratorTask]
     launch_index: LaunchIndex
+    #: What each conversation has yet to hear, from the user or from a background task.
+    inbox: Inbox
     async_subagents: AsyncSubagentSubsystem
 
 
@@ -1422,6 +1396,7 @@ async def build_boot_state(opts: DaemonOptions) -> BootState:
     )
     task_queue: asyncio.Queue[OrchestratorTask] = asyncio.Queue()
     launch_index = LaunchIndex()
+    inbox = Inbox()
     # Opt-in via YUYUTSAVA_ASYNC_SUBAGENTS=1; see build_async_subagents.
     async_subs = await build_async_subagents(
         bg_subagent_list=subs.background,
@@ -1436,6 +1411,7 @@ async def build_boot_state(opts: DaemonOptions) -> BootState:
         channels=chans.router,
         task_queue=task_queue,
         launch_index=launch_index,
+        inbox=inbox,
     )
     return BootState(
         workspace=workspace,
@@ -1454,6 +1430,7 @@ async def build_boot_state(opts: DaemonOptions) -> BootState:
         subagents=subs,
         task_queue=task_queue,
         launch_index=launch_index,
+        inbox=inbox,
         async_subagents=async_subs,
     )
 
@@ -1569,6 +1546,7 @@ def build_loops(boot: BootState) -> LoopSubsystem:
             model_router=model_router,
             admission=boot.resources.admission,
             launch_index=boot.launch_index,
+            inbox=boot.inbox,
             turns=turns,
         ),
     )
@@ -1672,6 +1650,7 @@ async def build_web(
             board=st.board,
             visual_store=st.visual_store,
             task_mirror=async_subs.mirror,
+            inbox=boot.inbox,
         ),
     )
 

@@ -5,10 +5,10 @@ task runner, general-purpose subagent, and the compiled deepagent bundle. The
 CLI REPL and the daemon's text and voice conversations build the same stack
 through it, so it lives in ``core`` rather than in either front end.
 
-Async (background) subagents are env-gated for v1: set ``YUYUTSAVA_ASYNC_SUBAGENTS=1``
-to wire up an in-process ``AsyncSubagentHost`` + watcher + ``CliHitlBridge``.
-``AgentBundle.async_host`` / ``async_task_mirror`` carry the live objects so
-the REPL can drain bridge events and tear down on exit.
+In a chat, subagents work in the background, on an in-process ``AsyncSubagentHost``,
+unless ``YUYUTSAVA_ASYNC_SUBAGENTS=0`` says otherwise. ``AgentBundle.async_host`` /
+``async_task_mirror`` carry the live objects so the REPL can follow them and tear down on
+exit. A one-off command keeps them inside its turn.
 """
 
 from __future__ import annotations
@@ -229,7 +229,7 @@ async def build_agent_stack(
         mcp_manager = owned_mcp
 
     background = Background()
-    if await background_wanted(wiring.task_mirror):
+    if background_wanted(wiring.task_mirror, wiring.inbox):
         # The background TinkerAgent rides along as an async-only peer so the
         # conversational master can delegate "tinker on card X in the
         # background" — async-only: interactive tinkering has its own per-card
@@ -281,6 +281,9 @@ async def build_agent_stack(
                 async_task_mirror=background.mirror,
                 async_host=background.host,
                 async_host_attachment=background.attachment,
+                # Without a host nothing works in the background, so the agent keeps
+                # its subagents inside the turn.
+                inbox=wiring.inbox,
                 artifact_store=stores.context.artifacts,
                 summary_store=stores.context.summaries,
                 memory_store=memory_store,
@@ -325,6 +328,7 @@ async def build_agent_stack(
     # Not owned (nothing to close) — exposed so the front can report what the
     # turn cost, reading the same rows the graph just wrote.
     bundle.usage_store = usage_store
+    bundle.artifact_store = stores.context.artifacts
     return bundle
 
 

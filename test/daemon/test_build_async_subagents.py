@@ -26,6 +26,7 @@ import os
 import unittest
 
 from yuyutsava.daemon.bootstrap import AsyncSubagentSubsystem, build_async_subagents
+from yuyutsava.policy.builtin.inbox import Inbox
 
 
 class DisabledPath(unittest.IsolatedAsyncioTestCase):
@@ -52,6 +53,7 @@ class DisabledPath(unittest.IsolatedAsyncioTestCase):
             channels=None,
             task_queue=asyncio.Queue(),
             launch_index=LaunchIndex(),
+            inbox=Inbox(),
         )
 
     async def test_returns_an_all_none_bundle(self) -> None:

@@ -61,7 +61,7 @@ import logging
 import os
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -253,6 +253,9 @@ class ChatDashboard:
         self._tool: Callable[[], str] = lambda: ""
         #: Attaches the picture on the clipboard. The chat sets it when it opens.
         self.on_paste: Callable[[], None] = lambda: None
+        #: The chat's background tasks, for the panel, and in one line without it.
+        self.background: Callable[[], Sequence[Any]] = lambda: ()
+        self.background_line: Callable[[], str] = lambda: ""
         self._turn_task: asyncio.Task | None = None
         self._meter_token: int | None = None
         #: (text, expiry) transient panel lines — see notice().
@@ -379,37 +382,31 @@ class ChatDashboard:
     def submit(self) -> None:
         """Hand the current line to the REPL.
 
-        While a turn is running the REPL is not reading, so the line waits in
-        the queue and is picked up the moment the turn ends. That is the safe
-        default — it cannot kill a running tool call — but it is invisible, so
-        the panel says so and offers Ctrl+S to interrupt.
+        While a turn is running the REPL passes a message on to the agent, which
+        reads it before its next step (``ReplLoop``). That cannot kill a running
+        tool call, but nothing would show it, so the REPL says so in the panel.
         """
         # Any submission means "follow the output again": leaving the view
         # parked 200 lines up would hide the reply about to arrive.
         self.view.follow()
-        queued = self.input.submit()
-        task = self._turn_task
-        if queued and queued.strip() and task is not None and not task.done():
-            self.notice(
-                "queued — sends when this turn ends. Ctrl+S to interrupt and send it now.",
-                ttl=90.0,
-            )
+        self.input.submit()
 
     def toggle_thinking(self) -> None:
         """Turn thinking off, and back: ``/think toggle``, from one key."""
         self.input.send("/think toggle")
 
     def send_now(self) -> None:
-        """Interrupt the running turn so a queued message goes immediately.
+        """Interrupt the running turn, so that what was typed is answered at once.
 
-        Safe because the next turn repairs the interrupted tool call before it
-        sends anything (conversation/repair.py) — the agent resumes with an
-        accurate history rather than a fabricated success.
+        Only the agent's own step stops; background tasks go on. Safe because the
+        next turn repairs the interrupted tool call before it sends anything
+        (conversation/repair.py) — the agent resumes with an accurate history
+        rather than a fabricated success.
         """
         task = self._turn_task
         if task is None or task.done():
             return
-        self.notice("interrupting — your message goes next", ttl=20.0)
+        self.notice("Stopping this step. Your message goes next.", ttl=20.0)
         task.cancel()
 
     def interrupt(self) -> None:
@@ -527,6 +524,7 @@ class ChatDashboard:
             tool=self._safe(self._tool),
             state=self._safe(self._state),
             notices=self.notices(),
+            background=self.background(),
         )
 
     # -- notices ------------------------------------------------------------
@@ -573,6 +571,8 @@ class ChatDashboard:
             behind = f"  ↑{self.view.offset} lines back · End to follow"
             return [("class:ctx.warn", (status + behind)[: self.left_width])]
         parts = self._working_fragments()
+        if not self._panel_visible and (tasks := self._safe(self.background_line)):
+            parts.append(("class:ctx.dim", f"{'  ' if parts else ' '}◆ {tasks}"))
         if not self._mouse:
             parts.append(("class:ctx.warn", f"{'  ' if parts else ' '}{self.SELECTING}"))
         return _clip(parts, self.left_width) if parts else [("class:status", "")]

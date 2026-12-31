@@ -127,7 +127,7 @@ class NobodyKeepsTheirOwnCopy(unittest.TestCase):
     ROOT = pathlib.Path(__file__).resolve().parent.parent.parent / "yuyutsava" / "cli"
 
     def test_the_two_blocking_surfaces_share_one_prompt(self) -> None:
-        for name in ("async_hitl.py", "remote_attach.py"):
+        for name in ("background.py", "remote_attach.py"):
             source = (self.ROOT / name).read_text()
             with self.subTest(module=name):
                 self.assertIn("prompt_for_ask", source)

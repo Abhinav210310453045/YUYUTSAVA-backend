@@ -128,10 +128,14 @@ class Rewriting(unittest.TestCase):
         out = rewrite(wedged_history(), Cause.INTERRUPTED_BY_USER)
         self.assertEqual(out[0].name, "tr_run_python")
 
-    def test_an_interrupted_call_says_it_did_not_run(self):
+    def test_an_interrupted_call_is_told_as_it_is(self):
+        """Told "it did NOT run, call it again if the work is wanted", the model started
+        three subagents over again and left the user's question unanswered."""
         body = rewrite(wedged_history(), Cause.INTERRUPTED_BY_USER)[0].content
-        self.assertIn("INTERRUPTED", body)
-        self.assertIn("did NOT run", body)
+        self.assertIn("STOPPED", body)
+        self.assertIn("may have done part of its work", body)
+        self.assertIn("Answer the user's new message first", body)
+        self.assertIn("only if that message asks for the work to go on", body)
         # The model must not conclude the work happened.
         self.assertIn("Do NOT report it as done", body)
 
@@ -331,7 +335,7 @@ class TheUnfinishedTurn(unittest.TestCase):
         a = rewrite(interrupted_history(), Cause.INTERRUPTED_BY_USER)[-1].content
         b = rewrite(interrupted_history(), Cause.SESSION_ENDED)[-1].content
         self.assertNotEqual(a, b)
-        self.assertIn("user interrupted", a)
+        self.assertIn("user stopped me", a)
         self.assertIn("session ended", b)
 
 
@@ -415,7 +419,7 @@ class DanglingToolCalls(unittest.TestCase):
         self.assertEqual(len(tools), 1)
         self.assertEqual(tools[0].tool_call_id, "call-1")
         self.assertEqual(tools[0].status, "error")
-        self.assertIn("did NOT run", tools[0].content)
+        self.assertIn("has no result", tools[0].content)
 
     def test_the_synthesised_result_takes_a_fresh_id(self):
         # There is no existing message to merge with, so reusing the AI

@@ -36,6 +36,12 @@ The first release you can install without the source code.
 - **Skills that come with a project ask** before an agent follows them.
 
 ### Added
+- **Keep talking while subagents work.** In a chat they work in the background, with or
+  without the daemon. The side panel shows each one's step and time, `/tasks` lists, shows
+  and stops them, and their whole replies come back by themselves: the agent goes on once
+  the last one of a group is in.
+- **What you type while the agent works reaches it at its next step**, in the terminal and in
+  the app, and stops nothing. Ctrl+S stops the agent's own step only.
 - **A first start of three questions**: your AI provider, its key and model, and web search
   if you want it. Every model a provider lists can be found by typing. An answered question
   becomes one line, Esc goes back, and leaving says what is so.
@@ -462,6 +468,10 @@ The first release you can install without the source code.
   memory, MCP and all twelve providers.
 
 ### Fixed
+- **Subagent replies are never cut**, on screen or on the way to the agent that asked.
+- **After an interruption your message is answered first.** The agent was told to start the
+  stopped work again, and did.
+- **A question from a background task no longer takes half a typed sentence as its answer.**
 - **On Windows the start no longer fills the screen with `←[2K`.** The classic console is
   asked for colours and cursor movement before the first line. One that has none gets plain
   text.

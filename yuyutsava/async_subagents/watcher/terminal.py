@@ -56,7 +56,9 @@ class TerminalReporter:
                     if isinstance(thread, dict)
                     else getattr(thread, "values", None)
                 )
-                summary = parsing.last_message_text(values)[:400]
+                # Whole: it goes to the agent that asked for it. The lists that show
+                # it in a line shorten it themselves.
+                summary = parsing.last_message_text(values) or "(finished without a reply)"
             except Exception:
                 logger.debug("threads.get for terminal summary failed", exc_info=True)
                 summary = "(completed with no readable output)"

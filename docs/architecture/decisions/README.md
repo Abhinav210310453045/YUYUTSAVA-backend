@@ -19,10 +19,11 @@ of every finding they address is in the
 | [005](ADR-005-models-config.md) | One models config file; a model chosen per task and per conversation | Accepted 2026-10-02; executing in waves M0–M9 |
 | [006](ADR-006-local-first-storage.md) | Every feature works on SQLite alone; Postgres and embeddings are for servers | Accepted and implemented 2026-12-29 |
 | [007](ADR-007-permission-gateway.md) | One gateway decides about every tool call, and commands run in a real sandbox | Accepted and implemented 2026-12-31 |
+| [008](ADR-008-the-agent-stays-free-to-talk.md) | In a chat, subagents work in the background and the agent stays free to talk | Accepted and implemented 2026-12-31 |
 
 ADR-001 and ADR-002 were independent; ADR-003 built on both, and ADR-004 on
 ADR-001 and ADR-003. ADR-005 builds on ADR-003 and ADR-004,
-ADR-006 on ADR-002, and ADR-007 on ADR-001 and ADR-004.
+ADR-006 on ADR-002, and ADR-007 and ADR-008 on ADR-001 and ADR-004.
 
 A new decision gets the next number, the same sections, and a status line that
 is kept current.

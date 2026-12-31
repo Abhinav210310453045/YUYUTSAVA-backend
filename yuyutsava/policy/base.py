@@ -34,7 +34,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from yuyutsava.policy.types import Directive, ModelCall, ToolCall, ToolDecision, Turn
+from yuyutsava.policy.types import Arrivals, Directive, ModelCall, ToolCall, ToolDecision, Turn
 
 
 class Policy:
@@ -85,7 +85,7 @@ class Policy:
 
     # -- observing the conversation ------------------------------------------
 
-    async def before_model(self, turn: Turn) -> Directive | None:
+    async def before_model(self, turn: Turn) -> Directive | Arrivals | None:
         """Runs before each model call, after the request has been assembled."""
         return None
 

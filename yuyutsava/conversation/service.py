@@ -35,7 +35,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
-from langchain_core.messages import BaseMessage
+from langchain_core.messages import BaseMessage, HumanMessage
 
 from yuyutsava.conversation.recovery import (
     EventSink,
@@ -58,6 +58,10 @@ from yuyutsava.storage.sessions import SessionStore
 logger = logging.getLogger("yuyutsava.conversation.service")
 
 AskHandler = Callable[[object], Awaitable[str]]
+
+
+def _as_message(said: str | BaseMessage) -> BaseMessage:
+    return HumanMessage(said, id=str(uuid.uuid4())) if isinstance(said, str) else said
 
 
 class ConversationService:
@@ -235,7 +239,7 @@ class ConversationService:
         # Before the bundle, which can take seconds on a first turn: a chat is
         # listed from its first message, not from the end of its first answer, or
         # one left running can't be found again.
-        if self._ticker is not None and resume_value is None and not retry:
+        if self._ticker is not None and resume_value is None and (text or files):
             await self._introduce(text or ", ".join(file.name for file in files))
         bundle = await self._ensure_bundle()
         # Tools that arrived since the last turn — an MCP server that came up
@@ -268,7 +272,7 @@ class ConversationService:
             )
 
         async def _drive(
-            user_text: str | BaseMessage | None, resume: object | None
+            user_text: str | BaseMessage | list[BaseMessage] | None, resume: object | None
         ) -> tuple[str, int]:
             """One pass of the graph. Returns ``(final_text, steps)``."""
             final_text = ""
@@ -295,9 +299,7 @@ class ConversationService:
                     await result
             return final_text, step_count
 
-        said: str | BaseMessage = text
-        if files:
-            said = message_with_files(text, files, id=str(uuid.uuid4()))
+        said = self._to_say(bundle, text, files, alone=retry or resume_value is not None)
 
         async def _answered() -> tuple[str, int]:
             if retry:
@@ -317,15 +319,48 @@ class ConversationService:
         watched = (
             model_desk().attended(self.thread_id, _tell) if attended else contextlib.nullcontext()
         )
-        with watched:
-            try:
-                final, steps = await _answered()
-            except ModelGaveUp as gave_up:
-                final, steps = await stopped_waiting(on_event, gave_up), 0
+        try:
+            with watched:
+                try:
+                    final, steps = await _answered()
+                except ModelGaveUp as gave_up:
+                    final, steps = await stopped_waiting(on_event, gave_up), 0
+        finally:
+            await self._settle_inbox(bundle)
 
         if self._ticker is not None and resume_value is None:
             await self._count(steps)
         return final
+
+    def _to_say(
+        self, bundle: AgentBundle, text: str, files: Sequence[FilePointer], *, alone: bool
+    ) -> str | BaseMessage | list[BaseMessage]:
+        """What a turn sends: the user's words, and before them what waits in the inbox.
+
+        In that order, so that what the user says now is the last thing the model reads.
+        *alone* is a turn that sends nothing: the inbox waits for the next step.
+        """
+        said = message_with_files(text, files, id=str(uuid.uuid4())) if files else text
+        inbox = getattr(bundle, "inbox", None)
+        if inbox is None or alone:
+            return said
+        arrived = [arrival.message for arrival in inbox.take(self.thread_id)]
+        if not arrived:
+            return said
+        return [*arrived, *([_as_message(said)] if text or files else [])]
+
+    async def _settle_inbox(self, bundle: AgentBundle) -> None:
+        """Put back what this turn was given and stopped before it was saved."""
+        inbox = getattr(bundle, "inbox", None)
+        if inbox is None or not inbox.has_given(self.thread_id):
+            return
+        try:
+            state = await bundle.agent.aget_state({"configurable": {"thread_id": self.thread_id}})
+            saved = {m.id for m in (state.values or {}).get("messages", [])}
+        except Exception:  # noqa: BLE001 — heard twice is better than never
+            logger.warning("reading what was saved failed", exc_info=True)
+            saved = set()
+        inbox.settle(self.thread_id, saved)
 
     async def _count(self, steps: int) -> None:
         """Count the turn."""
