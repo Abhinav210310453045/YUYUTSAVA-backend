@@ -5139,7 +5139,7 @@ wheels = [
 
 [[package]]
 name = "yuyutsava"
-version = "1.0.0rc11"
+version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },

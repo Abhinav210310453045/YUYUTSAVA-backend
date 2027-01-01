@@ -10,7 +10,7 @@ From 1.0.0 on, a change to something you rely on (a command, a settings file, th
 
 ## [Unreleased]
 
-## [1.0.0]
+## [1.0.0] - 2027-01-02
 
 The first release you can install without the source code.
 
