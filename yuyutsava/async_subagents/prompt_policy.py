@@ -4,17 +4,28 @@ deepagents tells it to report each task's id, never to shorten it, and to check 
 only when asked, for in deepagents nothing comes back by itself. Here it does
 (:mod:`yuyutsava.async_subagents.results`), and an id is noise to a person. So its block
 is replaced by ours, the way :class:`FilesystemPromptPolicy` drops the filesystem one.
+
+What starting one returns is an id and nothing else. With several started in one go, a
+model later sent new instructions to the wrong one, so the answer also says what it is for.
 """
 
 from __future__ import annotations
 
+from typing import Any
+
+from langchain_core.messages import ToolMessage
+from langgraph.types import Command
+
 from yuyutsava.policy.base import Policy
-from yuyutsava.policy.types import ModelCall
+from yuyutsava.policy.types import ModelCall, ToolCall
 
 #: The heading deepagents' block starts with.
 _ANCHOR = "## Async subagents"
 #: Where its list of the subagents there are begins, which stays.
 _ROSTER = "Available async subagent types"
+
+#: Enough of a task's description to tell it from the others.
+_ABOUT_CHARS = 200
 
 BACKGROUND_WORK = """\
 ## Subagents work in the background
@@ -44,6 +55,16 @@ class BackgroundWorkPolicy(Policy):
     """Put our words about background tasks in the place of deepagents' own."""
 
     name = "BackgroundWorkPolicy"
+
+    async def after_tool(self, call: ToolCall, result: Any) -> Any:
+        if call.resolved_tool != "start_async_task" or not isinstance(result, Command):
+            return result
+        about = " ".join(str(call.args.get("description") or "").split())[:_ABOUT_CHARS]
+        update = result.update if isinstance(result.update, dict) else {}
+        for message in update.get("messages") or []:
+            if about and isinstance(message, ToolMessage) and isinstance(message.content, str):
+                message.content += f"\nThis is the one for: {about}"
+        return result
 
     async def revise_model_call(self, call: ModelCall) -> None:
         for index, text in call.text_blocks():

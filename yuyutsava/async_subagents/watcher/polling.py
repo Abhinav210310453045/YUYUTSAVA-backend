@@ -21,6 +21,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from yuyutsava.async_subagents.launch_index import LaunchRecord
 from yuyutsava.async_subagents.mirror import MirroredTask
 from yuyutsava.async_subagents.watcher import parsing
 from yuyutsava.async_subagents.watcher.context import WatcherContext
@@ -28,8 +29,11 @@ from yuyutsava.ports.channels import AsyncTaskProgressPayload, AsyncTaskStartedP
 
 logger = logging.getLogger("yuyutsava.async_subagents.watcher")
 
-#: Polls to wait for a new thread's launch record: about 4.5s at the default rate.
+#: Polls to wait for an unlinked thread's launch record: about 4.5s at the default rate.
 LINK_ATTEMPTS = 3
+#: A task is started in two steps, its thread and then its run. Without the second after
+#: this long, there will be none.
+NEVER_STARTED_SEC = 60.0
 
 
 @dataclass(frozen=True)
@@ -51,111 +55,143 @@ class TaskPoller:
         #: Whether what the host already had when the watcher started has been seen.
         self._caught_up = False
 
-    async def discover_new_threads(self) -> None:
-        """List threads on the server and ingest any we don't know yet."""
+    async def discover_new_threads(self) -> list[tuple[MirroredTask, Verdict]]:
+        """Mirror what runs on the host and is not mirrored yet.
+
+        Every task a chat started is looked up by its own id until it is found: the
+        host's list can show a thread before its run is there, and shows only the newest.
+        The list is for what runs there without a chat. Returns the started tasks that
+        turned out to have no run at all, for the watcher to report.
+        """
         assert self._ctx.client is not None
+        lost = []
+        for record in self._ctx.launch_index.all() if self._ctx.launch_index else []:
+            if record.command or self._is_known(record.task_id):
+                continue
+            try:
+                task = await self._follow(record)
+            except Exception:  # noqa: BLE001 — the next cycle looks again, and others wait
+                logger.warning("could not follow task %s", record.task_id, exc_info=True)
+                continue
+            if task is not None:
+                never = {"error": "it never started: the host has no run for it"}
+                lost.append((task, Verdict(kind="terminal", run=never, status="error")))
         try:
             threads = await self._ctx.client.threads.search(limit=50)
         except Exception:
             logger.debug("threads.search failed (continuing)", exc_info=True)
-            return
+            return lost
         for th in threads or []:
             tid = parsing.extract_thread_id(th)
-            if not tid or tid in self._ctx.known_threads:
-                continue
-            self._ctx.known_threads.add(tid)
-            await self._ingest_thread_runs(tid)
+            if tid and tid not in self._ctx.known_threads and not self._is_launched(tid):
+                await self._ingest_unlinked(tid)
         self._caught_up = True
+        return lost
 
-    async def _ingest_thread_runs(self, thread_id: str) -> None:
-        """Mirror a freshly-discovered thread, unless it ended in an earlier session.
+    def _is_known(self, task_id: str) -> bool:
+        mirror = self._ctx.mirror
+        return mirror.get(task_id) is not None or mirror.was_let_go(task_id)
 
-        What the host already had when the watcher started, and has finished, is
-        known but not announced again on every boot. A thread that turns up later
-        and has already ended is a task that was over between two looks: it is
-        mirrored as running, and this cycle's poll reports how it ended.
+    def _is_launched(self, task_id: str) -> bool:
+        index = self._ctx.launch_index
+        return index is not None and index.get(task_id) is not None
+
+    async def _follow(self, record: LaunchRecord) -> MirroredTask | None:
+        """Mirror a task a chat started, once its run is there. One that is over already
+        is mirrored as running, and this cycle's poll reports how it ended. Returned only
+        when it has to be given up: no run will come for it."""
+        runs = await self._runs_of(record.task_id)
+        age = time.time() - record.at
+        if runs:
+            await self._mirror(record.task_id, runs[0], record)
+        elif (runs is not None and age >= NEVER_STARTED_SEC) or age > self._ctx.task_timeout:
+            return await self._mirror(record.task_id, {}, record)
+        return None
+
+    async def _ingest_unlinked(self, thread_id: str) -> None:
+        """Look at a thread no chat is known to have started.
+
+        It can be one whose chat has not said so yet, and then it is followed as soon as
+        it has. What is over is not announced: it ended in an earlier session, or its
+        chat will still say so.
         """
+        runs = await self._runs_of(thread_id)
+        over = bool(runs) and parsing.first_run_status(runs) not in parsing.NON_TERMINAL
+        if over and not self._caught_up:
+            self._ctx.known_threads.add(thread_id)
+        elif (not runs or self._ctx.launch_index is not None) and self._look_again(thread_id):
+            return
+        else:
+            self._ctx.known_threads.add(thread_id)
+            if runs and not over:
+                await self._mirror(thread_id, runs[0], None)
+
+    async def _runs_of(self, thread_id: str) -> list[dict] | None:
+        """A thread's runs, newest first; ``None`` when the host did not say."""
         assert self._ctx.client is not None
         try:
             runs = await self._ctx.client.runs.list(thread_id=thread_id, limit=5)
-        except Exception:  # noqa: BLE001 — the next poll rediscovers it
+        except Exception:  # noqa: BLE001 — the next cycle asks again
             logger.debug("listing runs on %s failed", thread_id, exc_info=True)
-            return
-        # The latest run (newest-first) decides whether this thread is live.
-        over = parsing.first_run_status(runs) not in parsing.NON_TERMINAL
-        if over and not self._caught_up:
-            return
-        for r in runs or []:
-            run_dict = r if isinstance(r, dict) else r.__dict__
-            run_id = run_dict.get("run_id")
-            status = "running" if over else run_dict.get("status") or "running"
-            if not run_id:
-                continue
-            # Use thread_id as the task_id (matches deepagents'
-            # AsyncSubAgentMiddleware convention — see middleware/async_subagents.py).
-            task_id = thread_id
-            if self._ctx.mirror.get(task_id) is not None:
-                continue
-            # We don't know the agent_name from runs.list alone; try thread
-            # metadata, then fall back to the run's assistant/graph id (e.g.
-            # "general-purpose" / "file-organizer") instead of an opaque label.
-            agent_name = (
-                await self._guess_agent_name(thread_id, run_dict)
-                or parsing.clean_agent_name(run_dict.get("assistant_id"))
-                or "background task"
-            )
-            now = time.time()
-            # Link back to the launching conversation when the orchestrator
-            # recorded it (improves bg-ask routing + lets us wake the master on
-            # the original thread at completion). The thread can be seen before
-            # the launching turn records it, so look again next cycle first.
-            rec = self._ctx.launch_index.get(task_id) if self._ctx.launch_index else None
-            if rec is None and self._wait_for_launch_record(thread_id):
-                return
-            self._ctx.link_attempts.pop(thread_id, None)
-            if over and rec is None:
-                return
-            instruction = parsing.run_instruction(run_dict) or await self._fetch_instruction(
-                thread_id, run_id
-            )
-            task = MirroredTask(
-                task_id=task_id,
-                agent_name=agent_name,
-                graph_id=run_dict.get("assistant_id") or "",
-                instruction=instruction,
-                status=status,
-                started_at=now,
-                last_update_at=now,
-                sub_thread_id=thread_id,
-                parent_thread_id=rec.parent_thread_id if rec else None,
-                origin=rec.origin if rec else None,
-            )
-            await self._ctx.mirror.upsert(task)
-            await self._ctx.emit_task(
-                task,
-                AsyncTaskStartedPayload(
-                    task_id=task_id,
-                    agent_name=agent_name,
-                    instruction_preview=instruction[:200],
-                    ts=now,
-                ),
-            )
+            return None
+        return [r if isinstance(r, dict) else r.__dict__ for r in runs or []]
 
-    def _wait_for_launch_record(self, thread_id: str) -> bool:
-        """Put an unlinked thread back for another look, a few cycles at most.
+    async def _mirror(self, thread_id: str, run: dict, record: LaunchRecord | None) -> MirroredTask:
+        """Put a task in the mirror and say that it started.
 
-        A task seen with no parent can't be addressed to its chat. Giving up
-        eventually is still right: one started outside any chat has no record to
-        wait for.
+        Its id is the thread's (deepagents' convention, see its async_subagents.py). The
+        run does not name its agent: thread metadata may, and the run's graph id does
+        ("general-purpose"), which is better than an opaque label.
         """
-        if self._ctx.launch_index is None:
-            return False
+        agent_name = (
+            (await self._guess_agent_name(thread_id) if run else None)
+            or parsing.clean_agent_name(run.get("assistant_id"))
+            or "background task"
+        )
+        instruction = parsing.run_instruction(run)
+        if run.get("run_id") and not instruction:
+            instruction = await self._fetch_instruction(thread_id, run["run_id"])
+        now = time.time()
+        status = run.get("status") or ""
+        task = MirroredTask(
+            task_id=thread_id,
+            agent_name=agent_name,
+            graph_id=run.get("assistant_id") or "",
+            instruction=instruction,
+            status=status if status in parsing.NON_TERMINAL else "running",
+            started_at=record.at if record else now,
+            last_update_at=now,
+            sub_thread_id=thread_id,
+            parent_thread_id=record.parent_thread_id if record else None,
+            origin=record.origin if record else None,
+        )
+        await self._ctx.mirror.upsert(task)
+        await self._ctx.emit_task(
+            task,
+            AsyncTaskStartedPayload(
+                task_id=thread_id,
+                agent_name=agent_name,
+                instruction_preview=instruction[:200],
+                ts=now,
+            ),
+        )
+        return task
+
+    def _look_again(self, thread_id: str) -> bool:
+        """Whether to leave an unlinked thread for another cycle, a few at most: one
+        started outside any chat has no record to wait for."""
         tries = self._ctx.link_attempts.get(thread_id, 0)
         if tries >= LINK_ATTEMPTS:
+            self._ctx.link_attempts.pop(thread_id, None)
             return False
         self._ctx.link_attempts[thread_id] = tries + 1
-        self._ctx.known_threads.discard(thread_id)
         return True
+
+    async def latest_instruction(self, task: MirroredTask) -> str | None:
+        """What a task was told last, ``""`` if that is unknown, or ``None`` when the
+        host did not answer."""
+        runs = await self._runs_of(task.sub_thread_id or "")
+        return None if runs is None else parsing.run_instruction(runs[0]) if runs else ""
 
     async def _fetch_instruction(self, thread_id: str, run_id: str) -> str:
         """The instruction from the full run, for when the listing left it out."""
@@ -167,7 +203,7 @@ class TaskPoller:
             return ""
         return parsing.run_instruction(run if isinstance(run, dict) else run.__dict__)
 
-    async def _guess_agent_name(self, thread_id: str, run_dict: dict) -> str | None:
+    async def _guess_agent_name(self, thread_id: str) -> str | None:
         # Try thread metadata first; some workflows stash agent name there.
         try:
             assert self._ctx.client is not None

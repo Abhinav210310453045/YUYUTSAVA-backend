@@ -204,7 +204,7 @@ class Commands:
                 "stop one with tr_command_stop or cancel_async_task."
             )
         task_id = _ID + uuid.uuid4().hex
-        self.launches.record(task_id, thread_id, lasting=lasting)
+        self.launches.record(task_id, thread_id, lasting=lasting, command=True)
         record = self.launches.get(task_id)
         assert record is not None  # noqa: S101 — recorded on the line before
         output = await asyncio.to_thread(Output, self._folder / f"{task_id}.txt")

@@ -30,12 +30,15 @@ class WatcherCase(unittest.IsolatedAsyncioTestCase):
 
     #: Replies the ask handler hands back, in order.
     replies: list[str] = ["approve"]
+    #: Whether a chat has said it started ``th-1``.
+    linked = True
 
     async def asyncSetUp(self) -> None:
         self.host = FakeHost()
         self.mirror = AsyncTaskMirror()
         self.index = LaunchIndex()
-        self.index.record("th-1", "T-parent", "cli")
+        if self.linked:
+            self.link()
         self.events: list[Any] = []
         self.asks: list[Any] = []
         self.completions: list[tuple] = []
@@ -64,6 +67,9 @@ class WatcherCase(unittest.IsolatedAsyncioTestCase):
             per_task_timeout_sec=3600.0,
         )
         self.watcher._ctx.client = self.host
+
+    def link(self) -> None:
+        self.index.record("th-1", "T-parent", "cli")
 
     async def ingest(self):
         """Discover the thread and return the task the mirror now holds."""
@@ -95,10 +101,11 @@ class Discovery(WatcherCase):
         self.assertEqual(self.host.called("runs.list"), before, "no second ingest")
 
     async def test_a_host_that_cannot_be_listed_is_not_fatal(self) -> None:
-        """The loop must survive a host hiccup and try again next cycle."""
+        """The loop must survive a host hiccup, and a chat's task needs no list."""
+        self.index.record("th-2", "T-parent", "cli")
         self.host.fail_on = "threads.search"
         await self.watcher._poller.discover_new_threads()
-        self.assertEqual(list(self.mirror.list_non_terminal()), [])
+        self.assertEqual([t.task_id for t in self.mirror.list_non_terminal()], ["th-1", "th-2"])
 
 
 class Interrupts(WatcherCase):

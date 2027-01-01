@@ -72,6 +72,8 @@ class BackgroundResults:
         self._store = store
         #: Shows the result to the person, who need not wait for the group.
         self._on_result = on_result
+        #: Tasks whose news is in an inbox.
+        self._brought: set[str] = set()
 
     async def __call__(self, task: MirroredTask, ok: bool, reply: str) -> None:
         record = self._launches.get(task.task_id)
@@ -81,6 +83,7 @@ class BackgroundResults:
         lines = [
             f"{MARK} Task {record.number} {how}. This is from YUYUTSAVA, not from the user.",
             f"What you asked it to do: {task.instruction}",
+            f"Its task_id, only for your tools: {task.task_id}",
             "Its reply:" if ok else "What went wrong:",
             await self._whole(record.parent_thread_id, reply),
         ]
@@ -113,8 +116,13 @@ class BackgroundResults:
     ) -> None:
         """Show it to the person, and put it in the conversation's inbox."""
         if self._on_result is not None:
-            self._on_result(record, task, ok, shown)
-        running = self._running(record)
+            try:
+                self._on_result(record, task, ok, shown)
+            except Exception:  # noqa: BLE001 — the agent hears it whatever the screen does
+                logger.warning("showing a background result failed", exc_info=True)
+        # No await from here to the inbox: two that end together must see each other.
+        self._brought.add(task.task_id)
+        running, due = self._others(record)
         if not ok:
             lines.append(
                 "Start it again only if a second try can work. Otherwise tell the user what "
@@ -123,6 +131,8 @@ class BackgroundResults:
         if running:
             names = ", ".join(str(n) for n in sorted(running))
             lines.append(f"Still running, started together with it: task {names}.")
+        elif due:
+            lines.append("What you started together with it is over too. You hear of it next.")
         else:
             lines.append(
                 "Nothing you started together with it is still running. Go on with what the "
@@ -130,7 +140,7 @@ class BackgroundResults:
             )
         self._inbox.put(
             record.parent_thread_id,
-            Arrival(_note("\n\n".join(lines)), wakes=not running or record.lasting),
+            Arrival(_note("\n\n".join(lines)), wakes=record.lasting or not (running or due)),
         )
         await self._mirror.mark_notified(task.task_id)
 
@@ -146,21 +156,30 @@ class BackgroundResults:
                     f"{MARK} The user stopped task {record.number}, which you asked to: "
                     f"{task.instruction}\n\nDo not start it again unless they ask you to."
                 ),
-                wakes=others and not self._running(record),
+                wakes=others and not any(self._others(record)),
             ),
         )
 
-    def _running(self, record: LaunchRecord) -> list[int]:
-        """The numbers of the tasks of the same group that are to end and have not."""
-        found = []
+    def _others(self, record: LaunchRecord) -> tuple[list[int], list[int]]:
+        """Of the same group: the numbers of the tasks that are to end and have not, and
+        of those that have, but whose news is still on its way here."""
+        running, due = [], []
         for other in self._launches.of(record.parent_thread_id, record.batch):
-            task = self._mirror.get(other.task_id)
-            # One the watcher has not seen yet was started a moment ago.
             if other.lasting or other.task_id == record.task_id:
                 continue
+            if self._mirror.was_let_go(other.task_id):
+                continue
+            task = self._mirror.get(other.task_id)
+            # One the watcher has not seen yet was started a moment ago.
             if task is None or not task.is_terminal():
-                found.append(other.number)
-        return found
+                running.append(other.number)
+            elif (
+                task.status != "cancelled"
+                and not task.notified
+                and (other.task_id not in self._brought)
+            ):
+                due.append(other.number)
+        return running, due
 
     async def _whole(self, thread_id: str, reply: str) -> str:
         if len(reply) <= WHOLE_CHARS or self._store is None:

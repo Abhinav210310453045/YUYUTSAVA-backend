@@ -1155,6 +1155,11 @@ async def build_async_subagents(  # noqa: PLR0913 — what the daemon shares wit
         await results.command_ended(task, command.exit_code, command.tail())
         await wake(task, command.exit_code == 0)
 
+    async def stopped(task: MirroredTask) -> None:
+        if (record := launch_index.get(task.task_id)) is not None:
+            results.stopped(record, task)
+            await wake(task, False)
+
     commands.emit, commands.on_end = tell, command_ended
     watcher = AsyncTaskHealthWatcher(
         mirror=mirror,
@@ -1170,6 +1175,7 @@ async def build_async_subagents(  # noqa: PLR0913 — what the daemon shares wit
         completion_sink=_completion_sink(task_queue, launch_index, results, inbox),
         commands=commands,
         launch_index=launch_index,
+        on_stopped=stopped,
     )
     await watcher.start()
     logger.info("  async watcher: running")

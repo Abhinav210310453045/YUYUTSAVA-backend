@@ -22,11 +22,7 @@ from typing import Any
 
 from yuyutsava.agents.task_runner.commands import Command, Commands
 from yuyutsava.ansi import DIM, RESET
-from yuyutsava.async_subagents.launch_index import (
-    LaunchIndex,
-    LaunchRecord,
-    parse_async_task_id,
-)
+from yuyutsava.async_subagents.launch_index import LaunchIndex, LaunchRecord
 from yuyutsava.async_subagents.mirror import AsyncTaskMirror, MirroredTask
 from yuyutsava.async_subagents.results import BackgroundResults
 from yuyutsava.async_subagents.watcher import AsyncTaskHealthWatcher
@@ -37,7 +33,6 @@ from yuyutsava.text import humanize_duration
 
 logger = logging.getLogger("yuyutsava.cli.background")
 
-_START_TOOL = "start_async_task"
 #: How often the host is asked. Someone is watching, so more often than the daemon does.
 _POLL_SEC = 0.7
 #: How many lines of a command's output `/tasks <number>` shows: the last ones.
@@ -161,11 +156,7 @@ class BackgroundWork:
 
     def noticed(self, event: Any, *, thread_id: str) -> None:
         """A turn's event. One that says a task was started links it to the chat."""
-        if getattr(event, "kind", "") != "tool_result" or event.data.get("name") != _START_TOOL:
-            return
-        said = event.data.get("full") or event.data.get("preview") or ""
-        if task_id := parse_async_task_id(said):
-            self.launches.record(task_id, thread_id, "cli")
+        self.launches.heard(event, thread_id, "cli")
 
     async def heard(self, event: ChannelEvent) -> None:
         """The watcher's progress. How a task ended comes through the results."""
@@ -226,7 +217,7 @@ class BackgroundWork:
 
     def _row(self, record: LaunchRecord, task: MirroredTask | None) -> TaskRow:
         if task is None:  # started a moment ago, the watcher looks again shortly
-            return TaskRow(record.number, "starting", "running", 0.0)
+            return TaskRow(record.number, "starting", "running", time.time() - record.at)
         ended = task.completed_at or time.time()
         command = self.commands.by_id(task.task_id) if self.commands is not None else None
         last = command.output.last_line() if command is not None else ""
@@ -246,12 +237,19 @@ class BackgroundWork:
         )
 
     def all_rows(self) -> list[TaskRow]:
-        """Every task of this chat, oldest first."""
-        return [self._row(r, self.mirror.get(r.task_id)) for r in self.launches.of(self.thread())]
+        """Every task of this chat that is still in the list, oldest first."""
+        return [self._row(record, task) for record, task in self._found()]
+
+    def _found(self) -> list[tuple[LaunchRecord, MirroredTask | None]]:
+        return [
+            (record, self.mirror.get(record.task_id))
+            for record in self.launches.of(self.thread())
+            if not self.mirror.was_let_go(record.task_id)
+        ]
 
     def rows(self) -> list[TaskRow]:
         """Those worth a place on screen: running, or finished with or after them."""
-        found = [(r, self.mirror.get(r.task_id)) for r in self.launches.of(self.thread())]
+        found = self._found()
         live = {r.batch for r, task in found if task is None or not task.is_terminal()}
         recent = time.time() - _KEEP_SEC
         return [
@@ -288,6 +286,8 @@ class BackgroundWork:
         )
         if record is None:
             return [f"  {DIM}usage: /tasks, /tasks <number>, /tasks stop <number>{RESET}"]
+        if self.mirror.was_let_go(record.task_id):
+            return [f"  {DIM}Task {record.number} is over and no longer kept.{RESET}"]
         return await (self._stop(record) if stop else self._shown(record))
 
     def _listed(self) -> list[str]:

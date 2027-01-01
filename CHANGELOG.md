@@ -472,6 +472,14 @@ The first release you can install without the source code.
   memory, MCP and all twelve providers.
 
 ### Fixed
+- **A background task is followed to its end, whatever happens in between.** One could stay
+  on "starting" for ever, its result never came back, and the agent kept waiting for it. The
+  same goes for a command that cannot start, and for old tasks in a very long chat.
+- **New instructions to a finished background task bring its new answer back.**
+- **The agent knows which of several background tasks is which.** It could give new
+  instructions to the wrong one.
+- **Stopping the last of several tasks in the app** lets the agent go on with the others'
+  results.
 - **Gemini 4 can finish an answer that contains the word "index".** The chat stopped with
   `TypeError: string indices must be integers`, because Google's library took Gemini 4 for a
   model from before Gemini 3. It is updated, with the shared LangChain core.

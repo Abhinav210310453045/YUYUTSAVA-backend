@@ -141,6 +141,44 @@ class ACommandInTheApp(unittest.IsolatedAsyncioTestCase):
         kinds = [call.args[0].payload.kind for call in channels.post_event.await_args_list]
         self.assertEqual((kinds[0], kinds[-1]), ("async_task_started", "async_task_completed"))
 
+    async def test_stopping_the_last_of_a_group_wakes_the_chat_for_the_others(self) -> None:
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        queue: asyncio.Queue = asyncio.Queue()
+        launches, inbox = LaunchIndex(), Inbox()
+        with (
+            mock.patch.dict("os.environ", {"YUYUTSAVA_HOME": tmp.name}),
+            mock.patch.object(bootstrap, "acquire_or_attach_host") as attach,
+            mock.patch.object(bootstrap, "register_host_cleanup"),
+            mock.patch("yuyutsava.async_subagents.watcher.health.get_client"),
+        ):
+            attach.return_value = SimpleNamespace(url="http://h", host=None)
+            subs = await bootstrap.build_async_subagents(
+                bg_subagent_list=[],
+                models=None,
+                checkpointer=None,
+                stores=BackgroundStores(),
+                channels=mock.AsyncMock(),
+                task_queue=queue,
+                launch_index=launches,
+                inbox=inbox,
+            )
+        self.addAsyncCleanup(subs.watcher.shutdown)
+        here = Path(tmp.name)
+        sleeps = executor.ready([sys.executable, "-c", "import time; time.sleep(60)"], here)
+        long = await subs.commands.start("T-chat", "sleep", sleeps, sandboxed=False)
+        quick = executor.ready([sys.executable, "-c", "print('built')"], here)
+        await subs.commands.start("T-chat", "make", quick, sandboxed=False)
+        while not inbox.waiting("T-chat"):
+            await asyncio.sleep(0.05)
+        self.assertTrue(queue.empty(), "the other still runs")
+        await subs.watcher.cancel_task(long.record.task_id)
+        woken = await asyncio.wait_for(queue.get(), 10)
+        self.assertEqual(woken.parent_thread_id, "T-chat")
+        told = [arrival.message.content for arrival in inbox.take("T-chat")]
+        self.assertIn("built", told[0])
+        self.assertIn("The user stopped task 1", told[1])
+
     async def test_cancel_in_tasks_stops_the_program_itself(self) -> None:
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)

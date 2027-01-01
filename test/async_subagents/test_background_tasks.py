@@ -130,10 +130,13 @@ class Addressing(WatcherCase):
 class OverAtOnce(WatcherCase):
     """A task can end between two looks, as one does whose model refuses it."""
 
+    linked = False
+
     async def test_it_is_still_reported(self) -> None:
         self.host.thread_ids = []
         await self.poll_all()
         self.host.thread_ids = ["th-1"]
+        self.link()
         self.host.run_status, self.host.run_error = "error", "ValueError: no such folder"
         await self.poll_all()
         self.assertEqual(self.payloads(), ["AsyncTaskStartedPayload", "AsyncTaskCompletedPayload"])

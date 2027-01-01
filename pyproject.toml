@@ -1,6 +1,6 @@
 [project]
 name = "yuyutsava"
-version = "1.0.0rc10"
+version = "1.0.0rc11"
 description = "An AI agent that works on your computer, from your terminal, with the models you choose"
 readme = "README.md"
 # Where every library is ready to install, on Windows, Linux and Apple-chip Macs. Below

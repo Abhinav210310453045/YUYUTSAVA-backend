@@ -32,7 +32,6 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from yuyutsava.async_subagents.launch_index import parse_async_task_id
 from yuyutsava.config.env import env_int
 from yuyutsava.config.execution import ExecutionSettings
 from yuyutsava.config.search import SearchConfig
@@ -265,21 +264,11 @@ class ConversationManager:
     def record_async_launch(self, ev: Any, *, thread_id: str, origin: str | None = None) -> None:
         """Link a bg task launched during a conversation turn to its thread.
 
-        Mirror of ``OrchestratorLoop._record_async_launch``: sniff the
-        ``start_async_task`` tool result (which carries the new task_id) out of
-        the event stream and record it in the shared ``LaunchIndex``, so the
-        watcher's completion sink wakes the master on this conversation's
-        thread instead of leaving the task un-notified. No-op when async
-        subagents are disabled or the event is anything else.
+        The watcher then follows it to its end and wakes the master on this
+        conversation's thread. No-op when async subagents are disabled.
         """
-        if self._launch_index is None or getattr(ev, "kind", "") != "tool_result":
-            return
-        if ev.data.get("name") != "start_async_task":
-            return
-
-        tid = parse_async_task_id(ev.data.get("full") or ev.data.get("preview") or "")
-        if tid:
-            self._launch_index.record(tid, thread_id, origin)
+        if self._launch_index is not None:
+            self._launch_index.heard(ev, thread_id, origin)
 
     # ------------------------------------------------------------------ #
     # Opening conversations                                                #
