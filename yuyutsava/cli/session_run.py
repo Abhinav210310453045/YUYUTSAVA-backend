@@ -29,6 +29,7 @@ from yuyutsava.cli.model_prompt import ModelPrompt
 from yuyutsava.cli.render import startup
 from yuyutsava.cli.render.notices import notice_mark
 from yuyutsava.cli.render.terminal_stream import astream_agent
+from yuyutsava.config.installation import installation
 from yuyutsava.conversation.recovery import recover_empty_turn, repair_before_turn
 from yuyutsava.conversation.repair import Cause, repair_orphan_tool_calls
 from yuyutsava.conversation.sessions import (
@@ -106,7 +107,7 @@ def _print_start_banner(session: Session, *, resuming: bool) -> None:
             workspace=Path(session.workspace),
             resuming=resuming,
             resume_cmd=(
-                f"uv run yuyutsava --verbose --workspace {session.workspace} --resume {session.id}"
+                f"{installation().run_command} --verbose --workspace {session.workspace} --resume {session.id}"
             ),
             # A one-shot run has no prompt to type a slash command at.
             hint=None,

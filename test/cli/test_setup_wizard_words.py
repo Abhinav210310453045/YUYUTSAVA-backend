@@ -18,53 +18,15 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
 
+from test.support.prompter import ESC, Script
 from yuyutsava.cli.setup_wizard.flow import Services, SetupWizard
-from yuyutsava.cli.setup_wizard.prompter import Option
 from yuyutsava.llm.config.detect import Finding
 from yuyutsava.llm.config.leftovers import Leftover
 from yuyutsava.llm.config.store import ConfigStore
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 
 TRANSCRIPT = Path(__file__).parent / "fixtures" / "setup_wizard_transcript.txt"
-
-
-class _Recorder:
-    """Answers from a script, and writes down everything it is shown."""
-
-    def __init__(self, *answers: Any) -> None:
-        self.answers = list(answers)
-        self.lines: list[str] = []
-        self.questions: list[str] = []
-
-    def _next(self, question: str, options: list[Option] = ()) -> Any:
-        self.questions.append(question)
-        self.lines.append(f"? {question}")
-        for number, option in enumerate(options, 1):
-            hint = f"   — {option.hint}" if option.hint else ""
-            self.lines.append(f"    {number}. {option.label}{hint}")
-        answer = self.answers.pop(0)
-        return answer(options) if callable(answer) else answer
-
-    def say(self, text: str = "", *, tone: str = "") -> None:
-        self.lines.append(text)
-
-    def choose(self, question, options, *, default=None):
-        return self._next(question, list(options))
-
-    def choose_many(self, question, options, *, chosen=()):
-        return self._next(question, list(options))
-
-    def ask(self, question, *, default=""):
-        answer = self._next(f"{question} [{default}]" if default else question)
-        return answer or default
-
-    def secret(self, question):
-        return self._next(f"{question} (hidden as you type)")
-
-    def confirm(self, question, *, default=True):
-        return self._next(f"{question} [{'yes' if default else 'no'}]")
 
 
 def _lists(access) -> Discovery:
@@ -115,38 +77,38 @@ FOUND = [
 ]
 
 
-def _run() -> _Recorder:
-    script = _Recorder(
-        lambda options: [options[0].value, options[1].value],  # both found
-        True,  # save the OpenRouter key
-        True,  # connect another provider too
-        "groq",  # which provider
-        "gsk-1",  # its key
-        False,  # not one more
-        lambda options: options[0].value,  # the model: what is used today
-        False,  # not for everything
-        ["triage"],  # one job on another model
-        lambda options: next(o.value for o in options if "lite" in o.label),
-        False,  # leave the .env as it is
+def _wizard(script: Script, home: str) -> SetupWizard:
+    return SetupWizard(
+        script,
+        Services(
+            store=ConfigStore(Path(home, "models.toml"), Path(home, "secrets.toml")),
+            detect=lambda: list(FOUND),
+            discover=_lists,
+            environ={"OPENROUTER_API_KEY": "sk-or-1"},
+            leftovers=lambda: [
+                Leftover("LLM_PROVIDER", "setting", (Path("~/project/.env"),)),
+                Leftover("VERTEX_MODEL", "setting", (Path("~/project/.env"),)),
+            ],
+        ),
     )
-    with tempfile.TemporaryDirectory() as tmp:
-        store = ConfigStore(Path(tmp, "models.toml"), Path(tmp, "secrets.toml"))
-        wizard = SetupWizard(
-            script,
-            Services(
-                store=store,
-                detect=lambda: list(FOUND),
-                discover=_lists,
-                environ={"OPENROUTER_API_KEY": "sk-or-1"},
-                leftovers=lambda: [
-                    Leftover("LLM_PROVIDER", "setting", (Path("~/project/.env"),)),
-                    Leftover("VERTEX_MODEL", "setting", (Path("~/project/.env"),)),
-                ],
-            ),
-        )
-        assert wizard.setup()
-    script.lines = [line.replace(tmp, "<home>") for line in script.lines]
-    return script
+
+
+def _run() -> Script:
+    """Four people, one after another: a key found here, a login found here, one typed by
+    hand after a change of mind, and one whose computer keeps chats in a database."""
+    everyone = Script()
+    for who, answers in (
+        ("A key this computer has", (FOUND[1], True, lambda options: options[0].value)),
+        ("What it uses today", (FOUND[0], lambda options: options[0].value)),
+        ("Typed by hand, after going back", ("Anthropic", ESC, "groq", "gsk-1", "", "llama-x")),
+    ):
+        script = Script(*answers)
+        with tempfile.TemporaryDirectory() as home:
+            assert _wizard(script, home).setup()
+            lines = [line.replace(home, "<home>") for line in script.lines]
+        everyone.questions += script.questions
+        everyone.lines += [f"=== {who} ===", *lines, ""]
+    return everyone
 
 
 class WhatTheWizardSays(unittest.TestCase):
@@ -167,11 +129,11 @@ class WhatTheWizardSays(unittest.TestCase):
             r"\buse which\b|\breference\b|\balias\b|models\.toml decides|\bdaemon\b|"
             r"\b(orchestrator|tier_light|tier_standard|tier_heavy|compaction)\b(?!\))"
         )
-        offenders = [line for line in lines if internal.search(line) and "   — " not in line]
+        offenders = [line for line in lines if internal.search(line)]
         self.assertEqual(offenders, [])
         # A model is offered by its name and provider, never as "<provider>/<id>".
-        choices = [line for line in lines if re.match(r"    \d+\. ", line)]
-        self.assertFalse([c for c in choices if re.match(r"    \d+\. (vertex|groq)/", c)])
+        choices = [line for line in lines if re.match(r"    \S", line)]
+        self.assertFalse([c for c in choices if re.match(r"    (vertex|groq)/", c)])
 
 
 if __name__ == "__main__":

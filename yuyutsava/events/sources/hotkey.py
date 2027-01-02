@@ -27,6 +27,7 @@ import asyncio
 import logging
 from typing import Any
 
+from yuyutsava.config.installation import installation
 from yuyutsava.events.registry import register_source
 from yuyutsava.events.source import EventSource, SourceContext
 
@@ -46,7 +47,10 @@ class HotkeySource(EventSource):
         try:
             from pynput import keyboard  # noqa: PLC0415 — heavy (~100 ms); needs a display on Linux
         except ImportError:
-            logger.error("pynput is not installed; hotkey source disabled")
+            logger.warning(
+                "Hotkeys are off: they need one more part of YUYUTSAVA. Add it with: %s",
+                installation().add_command("hotkeys"),
+            )
             await ctx.cancelled.wait()
             return
 

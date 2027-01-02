@@ -1,6 +1,6 @@
 # Contributing to YUYUTSAVA
 
-Thanks for your interest. This is an alpha project whose internals still move,
+Thanks for your interest. The internals still move,
 so the most useful contributions right now are bug reports with reproductions,
 and small focused pull requests.
 
@@ -42,26 +42,38 @@ npm run dev
 
 ## Branching and pull requests
 
-`main` is the only long-lived branch. It is protected, always releasable, and
-every change reaches it through a pull request.
+`main` is the only long-lived branch. It is always releasable, and every change
+reaches it through a pull request.
+
+Versions follow [Semantic Versioning](https://semver.org/), `MAJOR.MINOR.PATCH`,
+and a branch is named after the version it will ship as:
+
+| Change | Number | Branch | Example |
+|---|---|---|---|
+| A big new release, or something users rely on changes | first | `release/2.0.0` | 1.4.2 → 2.0.0 |
+| A new feature | second | `feature/1.1.0-<name>` | 1.0.0 → 1.1.0 |
+| A fix for that feature | third | `fix/1.1.1-<name>` | 1.1.0 → 1.1.1 |
 
 ```
-main ────●────●────●────●───────  protected, squash-merged, tagged
-          ↖    ↖    ↖    ↖
-        feat/  fix/  docs/ chore/     short-lived, one PR each
+main      ──●───────────────●─────────●──   tagged v1.0.0, v1.1.1, v1.1.2
+             ╲             ╱ ╲       ╱
+feature/1.1.0 ●───●───────●   ╲     ╱
+                   ╲     ╱     ╲   ╱
+fix/1.1.1           ●───●       ●─●         fix/1.1.2
 ```
 
-**Branch names** use a type prefix:
+- **A fix before the feature has merged** starts from the feature branch and
+  merges back into it. The feature then ships as the highest number it reached, so
+  a number may be skipped in public. That is normal.
+- **A fix after release** starts from `main`.
+- **Two features at once** take the next two free numbers. If the later one is
+  ready first, the other is renumbered before it merges: versions only go up.
+- **Changes users don't see** (docs, tests, tooling) use `docs/<name>` or
+  `chore/<name>`. They take no number and ship with the next release.
 
-| Prefix | For |
-|---|---|
-| `feat/` | A new capability |
-| `fix/` | A bug fix |
-| `docs/` | Documentation only |
-| `refactor/` | Behaviour-preserving restructuring |
-| `perf/` | Performance work |
-| `test/` | Tests only |
-| `chore/` | Build, deps, tooling |
+What users rely on, and what therefore needs a new first number to break: the
+`yuyutsava` commands and their options, the files in `~/.yuyutsava`, and saved chats.
+Python modules are not a public API.
 
 **One logical change per PR.** A PR that adds a feature, renames a module and
 bumps a dependency is three PRs. Large mechanical changes (a reformat, a
@@ -82,6 +94,24 @@ Write it for someone reading `git log` in a year.
 **In the PR body, say why.** What was wrong or missing, what you changed, and
 how you verified it. If you could not verify something, say that too — an
 honest "untested on Windows" is far more useful than silence.
+
+---
+
+## Making a release
+
+Only the owner releases. Numbers on PyPI are final: a bad release is hidden there
+("yanked") and fixed by the next patch, never replaced.
+
+1. On the branch, set the version everywhere it is written:
+   `python scripts/set_version.py 1.1.0`
+2. In `CHANGELOG.md`, move what is under `[Unreleased]` to `[1.1.0] - <date>`.
+3. Check the build: `python scripts/build_release.py`
+4. For a larger change, publish a test release first (`1.1.0rc1`). Nobody gets one
+   unless they ask for it by number.
+5. Merge into `main`, then tag that commit `v1.1.0` and push the tag.
+6. The tag starts [release.yml](.github/workflows/release.yml): tests, build, a clean
+   install on macOS, Windows and Linux. It then waits for the owner's approval in
+   GitHub before it publishes.
 
 ---
 
@@ -205,7 +235,8 @@ Being upfront so you are not surprised:
   into an unrelated PR.
 - **No type checker runs.** Neither package is type-checked in CI, and some
   builders still take `Any` (carried in the code review).
-- **Interfaces are unstable.** This is alpha. Expect things to move.
+- **The inside still moves.** The commands, the settings files, the `/v1` API and saved
+  chats are stable through 1.x. Python imports are not an interface.
 - **The code review is honest about the debt.** Start at
   [docs/code-review/v0.1.0/00-executive-summary.md](docs/code-review/v0.1.0/00-executive-summary.md)
   and the carried items in

@@ -55,11 +55,8 @@ def build_gemini(target: ModelTarget, settings: dict[str, Any], **route: Any) ->
     *route* is AI Studio's ``api_key``, or Vertex's ``vertexai``, ``project``,
     ``location`` and ``credentials``.
     """
-    install = "'yuyutsava[google]'"
-    mod = require("langchain_google_genai", provider="Gemini", install=install)
-    converter = require(
-        "langchain_google_genai._function_utils", provider="Gemini", install=install
-    )
+    mod = require("langchain_google_genai", provider="Gemini", extra="google")
+    converter = require("langchain_google_genai._function_utils", provider="Gemini", extra="google")
     cls = loop_pinned(
         retrying(
             parts_safe(

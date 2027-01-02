@@ -50,7 +50,7 @@ from yuyutsava.text import flatten_content
 
 logger = logging.getLogger("yuyutsava.async_subagents.check_guard_policy")
 
-_CHECK_TOOL = "check_async_task"
+_CHECK_TOOL, _UPDATE_TOOL = "check_async_task", "update_async_task"
 _TERMINAL = frozenset({"success", "error", "cancelled", "timeout"})
 
 
@@ -69,6 +69,9 @@ class CheckAsyncTaskGuardPolicy(Policy):
     # ------------------------------------------------------------------
 
     async def before_tool(self, call: ToolCall) -> ToolDecision:
+        if call.resolved_tool == _UPDATE_TOOL:  # it will have a new answer
+            self._terminal.pop((call.args.get("task_id") or "").strip(), None)
+            return None
         task_id = self._task_id(call)
         if task_id and task_id in self._terminal:
             return Raw(self._cached_command(call, task_id))

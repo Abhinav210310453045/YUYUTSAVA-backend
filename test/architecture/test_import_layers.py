@@ -43,6 +43,7 @@ LAYERS: dict[str, int] = {
     "ansi": 0,
     "text": 0,
     "wav": 0,
+    "installed": 0,
     # L1 — foundations
     "storage.paths": 1,
     "storage.ids": 1,
@@ -73,12 +74,13 @@ LAYERS: dict[str, int] = {
     "config.checks": 2,
     # Starts the containers those probes look for.
     "setup": 2,
+    # The gateway every tool call goes through; knows files and rules, no agent.
+    "permissions": 2,
     # L3 — agent capabilities
     "policy": 3,
     "context": 3,
     "mcp": 3,
-    "docker_sandbox": 3,
-    "consent": 3,
+    "sandbox": 3,
     # L4 — agent assembly
     "core": 4,
     "agents": 4,
@@ -89,6 +91,7 @@ LAYERS: dict[str, int] = {
     "cli": 5,
     "daemon": 5,
     "channels": 5,
+    "launch": 5,
 }
 
 #: Upward imports that exist today, as (importer unit, imported unit). Shrinks only.

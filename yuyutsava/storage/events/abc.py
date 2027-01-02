@@ -6,16 +6,13 @@ artifacts twin (:mod:`yuyutsava.context.artifacts`) and memory
 (:mod:`yuyutsava.memory.store`) patterns.
 
 Every method is ``async`` so the two backends share one signature and a
-Postgres call never blocks the event loop. The sole exception is
-:meth:`ConsentGrantStore.list_cached`, which the synchronous
-``yuyutsava.consent.store.ConsentStore`` Protocol pins — it returns a cache
-filled at boot by :meth:`ConsentGrantStore.load`.
+Postgres call never blocks the event loop.
 """
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from yuyutsava.storage.models import (
     ConsentRule,
@@ -23,9 +20,6 @@ from yuyutsava.storage.models import (
     EventRecord,
     Proposal,
 )
-
-if TYPE_CHECKING:
-    from yuyutsava.storage.models import Grant
 
 
 class EventStore(ABC):
@@ -128,23 +122,6 @@ class PrefsBackend(ABC):
 
     @abstractmethod
     async def list(self) -> dict[str, Any]: ...
-
-
-class ConsentGrantStore(ABC):
-    """``consent_grants`` — the unified consent allowlist.
-
-    ``load`` fills the boot cache returned by the synchronous ``list_cached``
-    so the facade can satisfy the sync ``ConsentStore`` Protocol.
-    """
-
-    @abstractmethod
-    async def put(self, grant: "Grant") -> None: ...
-
-    @abstractmethod
-    async def delete(self, grant_id: str) -> None: ...
-
-    @abstractmethod
-    async def load(self) -> list["Grant"]: ...
 
 
 class PendingAskStore(ABC):

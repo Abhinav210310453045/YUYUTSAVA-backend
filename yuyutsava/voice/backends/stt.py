@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from yuyutsava.config.env import env_float
-from yuyutsava.voice.optional import INSTALL_HINT, require
+from yuyutsava.voice.optional import install_hint, require
 
 logger = logging.getLogger("yuyutsava.voice.backends.stt")
 
@@ -95,7 +95,7 @@ class FasterWhisperSTT(STT):
 
     def _load(self):
         if self._model is None:
-            whisper = require("faster_whisper", f"faster-whisper not installed — {INSTALL_HINT}")
+            whisper = require("faster_whisper", f"faster-whisper not installed — {install_hint()}")
             self._model = whisper.WhisperModel(self._model_size, device="cpu", compute_type="int8")
         return self._model
 
@@ -172,7 +172,7 @@ class GroqWhisperSTT(STT):
         self._model = model
 
     async def transcribe(self, wav_path: Path) -> str:
-        Groq = require("groq", "groq package not installed — run: uv pip install groq").Groq  # noqa: N806
+        Groq = require("groq", f"groq package not installed — {install_hint()}").Groq  # noqa: N806
 
         loop = asyncio.get_running_loop()
 

@@ -90,7 +90,10 @@ class WhatTheWizardNeeds(unittest.TestCase):
             for var in found.vars:
                 if var.question and var.type != "password" and not var.secret:
                     with self.subTest(key=var.key):
-                        self.assertTrue(var.check, f"{var.key} is asked but never verified")
+                        for answer in var.options or [var.default or "1"]:
+                            self.assertTrue(
+                                var.check_for(answer), f"{var.key}={answer} is never verified"
+                            )
 
 
 class TheWebLayerStillHasIt(unittest.TestCase):

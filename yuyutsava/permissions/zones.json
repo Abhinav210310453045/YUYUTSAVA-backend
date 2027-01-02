@@ -1,0 +1,151 @@
+{
+  "version": 1,
+  "about": "The zones every path is put in. A path in several gets the strictest answer. Yours go in ~/.yuyutsava/access/zones.json, in the same form; they can add places or be stricter, never looser.",
+  "zones": {
+    "scratch": {
+      "name": "the scratch folder",
+      "read": "allow",
+      "change": "allow",
+      "delete": "allow"
+    },
+    "project": {
+      "name": "the project",
+      "read": "allow",
+      "change": "allow",
+      "delete": "ask"
+    },
+    "added": {
+      "name": "a folder you added",
+      "read": "ask",
+      "change": "ask",
+      "delete": "ask"
+    },
+    "outside": {
+      "name": "outside the project",
+      "read": "ask",
+      "change": "ask",
+      "delete": "ask"
+    },
+    "runs_later": {
+      "name": "a file other programs run",
+      "read": "allow",
+      "change": "ask",
+      "delete": "ask",
+      "folders": [
+        "~/Library/LaunchAgents",
+        "~/.config/autostart",
+        "~/.config/systemd",
+        "~/.config/fish",
+        "~/.local/bin",
+        "~/bin"
+      ],
+      "names": [
+        ".git",
+        ".husky",
+        ".vscode",
+        ".idea",
+        ".cursor",
+        ".claude",
+        ".codex",
+        ".gemini",
+        ".agents",
+        ".envrc",
+        ".mcp.json",
+        ".gitmodules",
+        ".bashrc",
+        ".bash_profile",
+        ".bash_login",
+        ".bash_logout",
+        ".profile",
+        ".zshrc",
+        ".zshenv",
+        ".zprofile",
+        ".zlogin",
+        ".zlogout",
+        ".gitconfig",
+        "authorized_keys"
+      ]
+    },
+    "private": {
+      "name": "private",
+      "read": "ask_every_time",
+      "change": "ask_every_time",
+      "delete": "ask_every_time",
+      "folders": [
+        "~/.ssh",
+        "~/.aws",
+        "~/.azure",
+        "~/.gnupg",
+        "~/.kube",
+        "~/.okta",
+        "~/.password-store",
+        "~/.terraform.d",
+        "~/.docker/config.json",
+        "~/.config/gcloud",
+        "~/.config/gh",
+        "~/.config/google-chrome",
+        "~/.config/chromium",
+        "~/.config/BraveSoftware",
+        "~/.config/microsoft-edge",
+        "~/.mozilla",
+        "~/.local/share/keyrings",
+        "~/.npmrc",
+        "~/Library/Keychains",
+        "~/Library/Cookies",
+        "~/Library/Messages",
+        "~/Library/Mail",
+        "~/Library/Safari",
+        "~/Library/Application Support/Google/Chrome",
+        "~/Library/Application Support/Firefox",
+        "~/Library/Application Support/BraveSoftware",
+        "~/Library/Application Support/Microsoft Edge",
+        "~/Library/Application Support/Arc",
+        "~/Library/Application Support/com.apple.TCC",
+        "~/AppData/Local/Google/Chrome/User Data",
+        "~/AppData/Local/Microsoft/Edge/User Data",
+        "~/AppData/Roaming/Mozilla",
+        "~/AppData/Roaming/Microsoft/Credentials",
+        "~/AppData/Local/Microsoft/Credentials"
+      ],
+      "names": [
+        ".env",
+        ".env.*",
+        ".netrc",
+        "_netrc",
+        ".pypirc",
+        ".git-credentials",
+        ".vault-token",
+        "id_rsa",
+        "id_dsa",
+        "id_ecdsa",
+        "id_ed25519",
+        "*.pem",
+        "*.p12",
+        "*.pfx",
+        "*.keystore",
+        "secrets.toml",
+        "credentials.json",
+        "service-account*.json",
+        "service_account*.json"
+      ],
+      "except": [
+        ".env.example",
+        ".env.sample",
+        ".env.template",
+        ".env.dist"
+      ]
+    },
+    "own": {
+      "name": "YUYUTSAVA's own settings",
+      "read": "never",
+      "change": "never",
+      "delete": "never"
+    },
+    "system": {
+      "name": "a system folder",
+      "read": "never",
+      "change": "never",
+      "delete": "never"
+    }
+  }
+}

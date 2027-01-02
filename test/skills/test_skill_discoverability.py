@@ -18,9 +18,12 @@ Run:  .venv/bin/python -m pytest test/skills/test_skill_discoverability.py
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import unittest
+from unittest import mock
 
 from yuyutsava.agents.prompts import tool_discovery_section
+from yuyutsava.platform import host_profile
 from yuyutsava.policy.builtin.tool_filter import should_suppress
 from yuyutsava.retrieval.hit import Hit
 from yuyutsava.skills import injector as skill_injector
@@ -155,9 +158,16 @@ class RecallIsObservable(unittest.TestCase):
         self.assertEqual(asyncio.run(inj.build_block("x")), "")
 
 
+def _on(family: str):
+    """The registry's host, whatever this machine is: CI runs these on Linux."""
+    host = dataclasses.replace(host_profile(), os_family=family)
+    return mock.patch("yuyutsava.skills.registry.host_profile", return_value=host)
+
+
 class MacosPack(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.enterClassContext(_on("macos"))
         cls.registry = SkillRegistry()
         cls.metas = {s.name: s for s in cls.registry.scan(agent="cli")}
 
@@ -166,6 +176,12 @@ class MacosPack(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIn(name, self.metas)
                 self.assertEqual(self.metas[name].scope, "bundled")
+
+    def test_none_is_offered_on_another_system(self):
+        for family in ("linux", "windows"):
+            with self.subTest(family), _on(family):
+                names = {s.name for s in SkillRegistry().scan(agent="cli")}
+                self.assertEqual(names & set(PACK), set())
 
     def test_all_are_tagged_macos_only(self):
         # Untagged, a Chrome-on-macOS playbook would surface on Windows.

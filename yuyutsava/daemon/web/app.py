@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-import os
 import time
 from typing import Awaitable, Callable
 
@@ -23,9 +22,12 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from yuyutsava.config.env import env_flag
+from yuyutsava.config.installation import product_version
 from yuyutsava.daemon.web.app_deps import AppDeps
 from yuyutsava.daemon.web.auth import (
+    LOCAL_ORIGINS,
     AuthSettings,
+    allowed_origins,
     install_auth_middleware,
     is_loopback_host,
 )
@@ -68,6 +70,9 @@ from yuyutsava.daemon.web.routers import (
 )
 from yuyutsava.daemon.web.routers import (
     models as models_router,
+)
+from yuyutsava.daemon.web.routers import (
+    permissions as permissions_router,
 )
 from yuyutsava.daemon.web.routers import (
     proposals as proposals_router,
@@ -126,11 +131,10 @@ ReloadCallback = Callable[[], Awaitable[None]] | None
 def _cors_kwargs() -> dict:
     """Explicit origins from ``YUYUTSAVA_CORS_ORIGINS`` (comma-separated),
     falling back to the historical loopback-only regex."""
-    raw = os.environ.get("YUYUTSAVA_CORS_ORIGINS", "").strip()
-    origins = [o.strip() for o in raw.split(",") if o.strip()]
+    origins = allowed_origins()
     if origins:
-        return {"allow_origins": origins}
-    return {"allow_origin_regex": r"http://(localhost|127\.0\.0\.1)(:\d+)?"}
+        return {"allow_origins": list(origins)}
+    return {"allow_origin_regex": LOCAL_ORIGINS}
 
 
 def _checked_auth(host: str, auth: AuthSettings | None) -> AuthSettings:
@@ -212,6 +216,7 @@ def _mount_routers(app: FastAPI) -> None:
         artifacts_router.router,
         attachments_router.router,
         mcp_router.router,
+        permissions_router.router,
         models_router.router,
         setup_router.router,
     ]
@@ -243,7 +248,7 @@ def create_app(
 
     app = FastAPI(
         title="YUYUTSAVA daemon",
-        version="0.2.0",
+        version=product_version(),
         description=(
             "HTTP API for the YUYUTSAVA daemon. Proposals, consent "
             "rules, decisions, skills, tasks, and live event stream. "

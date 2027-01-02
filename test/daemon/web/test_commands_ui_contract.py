@@ -20,7 +20,7 @@ from yuyutsava.cli.commands.chat_repl import SLASH_COMMANDS
 JS = Path(__file__).resolve().parents[3] / "electron-app/src/renderer/conversations/commands.js"
 
 #: Views the app has and a terminal does not.
-APP_ONLY = {"/tasks", "/todos", "/artifacts", "/inbox", "/history", "/settings"}
+APP_ONLY = {"/todos", "/artifacts", "/inbox", "/history", "/settings"}
 
 #: What only means something in a terminal, or has a control of its own in the app.
 TERMINAL_ONLY = {

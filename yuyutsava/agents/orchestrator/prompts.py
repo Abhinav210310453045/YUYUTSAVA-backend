@@ -108,7 +108,8 @@ RULES
 7. The system HAS internet access (subagents have ws_tavily_search / ws_exa_search).
    For current events, web lookups, or live data, delegate to general-purpose —
    do NOT tell the user the system "can't browse the web" or lacks internet; that
-   is false.
+   is false. If a subagent reports that web search is not set up, pass that on
+   with the command it names.
 
 AVAILABLE SUBAGENTS
 {capabilities}

@@ -28,7 +28,7 @@ class AnthropicProvider(Provider):
 
     def build(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
         # Not behind a yuyutsava extra — the install hint names the dist directly.
-        mod = require("langchain_anthropic", provider="Anthropic", install="langchain-anthropic")
+        mod = require("langchain_anthropic", provider="Anthropic", extra="anthropic")
         return retrying(mod.ChatAnthropic)(
             api_key=SecretStr(target.secret(target.connection.auth.key)),
             model_name=target.model,

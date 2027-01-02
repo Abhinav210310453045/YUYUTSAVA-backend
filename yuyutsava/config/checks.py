@@ -15,13 +15,24 @@ only do so when ``live=True``. The wizard says so before it offers.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
+import sqlite3
 import subprocess
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import httpx
+
+from yuyutsava.config.installation import (
+    complete_python_command,
+    installation,
+    sqlite_problem,
+)
+from yuyutsava.storage.paths import state_dir
 
 #: How long any one probe may take. Long enough for a cold container, short
 #: enough that a wizard with five of them does not feel hung.
@@ -43,6 +54,8 @@ class Check:
     fix: str = ""
     #: Something worth knowing that is not a failure.
     note: str = ""
+    #: What to say when it works, where "X works" is not how a person would put it.
+    good: str = ""
 
     @property
     def ok(self) -> bool:
@@ -81,6 +94,32 @@ def check_docker() -> Check:
     )
 
 
+def check_sqlite(folder: str = "") -> Check:
+    """Whether chats can be kept in files here: the folder, and Python's own SQLite."""
+    where = Path(folder) if folder else state_dir()
+    name = "Keeping chats on this computer"
+    if problem := sqlite_problem():
+        return Check(name, problem=problem, fix=f"This fixes it: {complete_python_command()}")
+    probe = where / f".check-{uuid.uuid4().hex}.db"
+    try:
+        where.mkdir(parents=True, exist_ok=True)
+        with contextlib.closing(sqlite3.connect(probe)) as db:
+            db.execute("CREATE VIRTUAL TABLE t USING fts5(x)")
+            db.execute("INSERT INTO t VALUES ('hello')")
+            db.commit()
+    except (OSError, sqlite3.Error) as exc:
+        return Check(
+            name,
+            problem=f"nothing can be saved in {where} ({exc})",
+            fix="Check that you may write there and that the disk is not full. To use another "
+            "folder, set YUYUTSAVA_HOME to it before you start YUYUTSAVA.",
+        )
+    finally:
+        with contextlib.suppress(OSError):
+            probe.unlink(missing_ok=True)
+    return Check(name, good=f"Your chats and memory are kept on this computer, in {where}")
+
+
 def check_postgres(dsn: str = "") -> Check:
     """Whether the configured Postgres answers a query, not just a connection."""
     from yuyutsava.storage.backend import StorageSettings  # noqa: PLC0415 — psycopg is heavy
@@ -96,7 +135,7 @@ def check_postgres(dsn: str = "") -> Check:
         return Check(
             name,
             problem="the psycopg driver is not installed",
-            fix="Reinstall with `python scripts/install.py`, which includes it.",
+            fix=f"Install YUYUTSAVA again: {installation().repair_command()}",
         )
     try:
         with psycopg.connect(target, connect_timeout=int(TIMEOUT)) as connection:
@@ -108,9 +147,8 @@ def check_postgres(dsn: str = "") -> Check:
         return Check(
             name,
             problem=f"it is not answering ({reason.rsplit(': ', 1)[-1]})",
-            fix="Start it with `docker compose up -d postgres` in the YUYUTSAVA checkout "
-            "(the container is called yuyutsava-db), or switch to SQLite with "
-            "`yuyutsava config set YUYUTSAVA_STORAGE_BACKEND sqlite`.",
+            fix="Start it with `yuyutsava setup --section storage`, or keep your chats on this "
+            "computer instead: `yuyutsava config set YUYUTSAVA_STORAGE_BACKEND sqlite`.",
         )
     return Check(name)
 
@@ -125,8 +163,8 @@ def check_kroki(url: str = "") -> Check:
         return Check(
             name,
             problem=f"it is not reachable ({type(exc).__name__})",
-            fix="Start it with `docker compose -f docker-compose.kroki.yml up -d` in the "
-            "YUYUTSAVA checkout, or point YUYUTSAVA_KROKI_URL at a Kroki you already run.",
+            fix="Start it with `yuyutsava setup --section diagrams`, or point "
+            "YUYUTSAVA_KROKI_URL at a Kroki you already run.",
         )
     if answer.status_code == 200:
         return Check(name)
@@ -147,9 +185,8 @@ def check_langfuse(host: str = "") -> Check:
         return Check(
             name,
             problem=f"it is not reachable ({type(exc).__name__})",
-            fix="Start it with `docker compose --profile langfuse up -d` in the YUYUTSAVA "
-            "checkout. It takes host port 3000, which most frontend dev servers also "
-            "want — remap it in docker-compose.yml if something else needs 3000.",
+            fix="Start it with `yuyutsava setup --section observability`. It takes port "
+            "3000 on this computer, which most frontend dev servers also want.",
         )
     if answer.status_code < 400:
         return Check(name)
@@ -171,7 +208,7 @@ def _key_shaped(name: str, value: str, prefix: str, where: str) -> Check:
             fix=f"Check you pasted the whole key from {where}.",
             note="Only the shape was checked; nothing was sent.",
         )
-    return Check(name, note="Only the shape was checked; nothing was sent.")
+    return Check(name, good=f"That looks like a {name} key. Your first search will show")
 
 
 def check_tavily(key: str = "", *, live: bool = False) -> Check:
@@ -236,6 +273,7 @@ def check_exa(key: str = "", *, live: bool = False) -> Check:
 #: Every probe by the name a :class:`~yuyutsava.config.catalog.ConfigVar` gives.
 PROBES: dict[str, Callable[..., Check]] = {
     "docker": check_docker,
+    "sqlite": check_sqlite,
     "postgres": check_postgres,
     "kroki": check_kroki,
     "langfuse": check_langfuse,
@@ -245,6 +283,10 @@ PROBES: dict[str, Callable[..., Check]] = {
 
 #: The probes that can spend money or a credit, and so are never run unasked.
 COSTS_A_CREDIT = frozenset({"tavily", "exa"})
+
+
+#: The probes that ask something over a connection, and so can take a while.
+WAITS = frozenset({"docker", "postgres", "kroki", "langfuse"})
 
 
 def run(name: str, **options: object) -> Check:

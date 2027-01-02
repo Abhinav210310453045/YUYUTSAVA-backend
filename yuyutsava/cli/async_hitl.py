@@ -1,21 +1,7 @@
-"""How the chat REPL answers background-subagent asks.
+"""How a terminal chat answers what a running daemon asks.
 
-:class:`CliRemoteHitl` is the preferred path: a running daemon owns the async
-host, and the REPL observes and answers over its API. :class:`CliHitlBridge` is
-the fallback, when the CLI hosts its own ``AsyncSubagentHost``, the ``AsyncTaskHealthWatcher``
-needs the same two callables the daemon's ``ChannelRouter`` provides:
-
-  * an ``ask_handler(AskPrompt) -> str`` that blocks until the user replies, and
-  * an ``event_sink(ChannelEvent) -> None`` that records progress for display.
-
-The daemon path lives in ``ChannelRouter``. For the CLI we provide a thin
-``CliHitlBridge`` that wraps stdin/stdout. Background-task asks are printed
-inline; progress events are queued for the REPL to drain between user turns.
-
-Why between turns? The user is typically composing input when bg events
-arrive — flushing them mid-keystroke would corrupt their line. ``drain()``
-returns the queue and the REPL prints them just before redrawing the prompt.
-Asks are urgent enough to flush immediately (they block on stdin anyway).
+:class:`CliRemoteHitl` follows the daemon's events and answers over its API. The daemon
+owns the question, so one answered in the app is gone here too.
 """
 
 from __future__ import annotations
@@ -24,22 +10,10 @@ import asyncio
 import contextlib
 import logging
 import sys
-import time
-from collections import deque
-from typing import Any, Deque
+from typing import Any
 
-from yuyutsava.cli import bg_labels as bg
-from yuyutsava.cli.ask_prompt import AskView, permission_keys, prompt_for_ask
-from yuyutsava.consent import is_permission_ask
-from yuyutsava.ports.channels import (
-    AskPrompt,
-    AsyncTaskAwaitingUserPayload,
-    AsyncTaskCompletedPayload,
-    AsyncTaskProgressPayload,
-    AsyncTaskStartedPayload,
-    ChannelEvent,
-)
-from yuyutsava.text import humanize_duration
+from yuyutsava.cli.ask_prompt import permission_keys
+from yuyutsava.permissions.answers import is_permission_ask
 
 logger = logging.getLogger("yuyutsava.cli.async_hitl")
 
@@ -182,98 +156,3 @@ class CliRemoteHitl:
     def _print(self, line: str) -> None:
         with contextlib.suppress(Exception):
             print(line, file=self._out, flush=True)
-
-
-class CliHitlBridge:
-    """Stdin/stdout bridge for Mode 1 async-subagent HITL.
-
-    Thread-safe with respect to the REPL: ``post_event`` is called from the
-    watcher's asyncio task, ``drain()`` is called from the REPL between turns.
-    Both share an ``asyncio.Lock`` over the queue.
-    """
-
-    def __init__(self) -> None:
-        self._queue: Deque[ChannelEvent] = deque()
-        self._lock = asyncio.Lock()
-        self._started: dict[str, float] = {}  # task_id -> start ts (for elapsed)
-
-    # ------------------------------------------------------------------
-    # Watcher → bridge
-    # ------------------------------------------------------------------
-
-    async def post_event(self, ev: ChannelEvent) -> None:
-        # Track start times so progress lines can show elapsed.
-        p = ev.payload
-        if isinstance(p, AsyncTaskStartedPayload):
-            self._started[p.task_id] = p.ts or time.time()
-        async with self._lock:
-            self._queue.append(ev)
-
-    async def post_ask(self, ask: AskPrompt) -> str:
-        """Block on stdin for a single ask.
-
-        Queued events are flushed first, so what the background task was doing
-        is visible right above the question about it.
-        """
-        await self._flush_to_stderr()
-        return await prompt_for_ask(
-            AskView(
-                title=ask.title or "Background task question",
-                body=ask.body or "",
-                options=ask.options or [],
-                agent_path=ask.agent_path or "",
-                ask_id=ask.ask_id or "",
-            )
-        )
-
-    # ------------------------------------------------------------------
-    # REPL → bridge
-    # ------------------------------------------------------------------
-
-    async def drain(self) -> list[ChannelEvent]:
-        """Pop all queued events. Called by the REPL between turns."""
-        async with self._lock:
-            out = list(self._queue)
-            self._queue.clear()
-        return out
-
-    async def render_between_turns(self) -> None:
-        """Convenience: drain + print each event as a colored stderr banner."""
-        evs = await self.drain()
-        for ev in evs:
-            self._print_event(ev)
-
-    # ------------------------------------------------------------------
-    # Internals
-    # ------------------------------------------------------------------
-
-    async def _flush_to_stderr(self) -> None:
-        async with self._lock:
-            evs = list(self._queue)
-            self._queue.clear()
-        for ev in evs:
-            self._print_event(ev)
-
-    def _print_event(self, ev: ChannelEvent) -> None:
-        p = ev.payload
-        if isinstance(p, AsyncTaskStartedPayload):
-            line = f"{bg.started()} {p.agent_name}  task={p.task_id[:8]}  {p.instruction_preview}"
-        elif isinstance(p, AsyncTaskProgressPayload):
-            line = f"{bg.progress()} {p.agent_name}  task={p.task_id[:8]}  {p.kind_hint}: {p.text}"
-        elif isinstance(p, AsyncTaskAwaitingUserPayload):
-            line = (
-                f"{bg.awaiting_user()} {p.agent_name}  task={p.task_id[:8]}  "
-                f"ask={p.ask_id[:8]}  {p.title}"
-            )
-        elif isinstance(p, AsyncTaskCompletedPayload):
-            elapsed = humanize_duration(p.duration_sec)
-            summary = (p.summary or "").replace("\n", " ")[:100]
-            line = (
-                f"{bg.done(ok=p.ok)} {p.agent_name}  task={p.task_id[:8]}  "
-                f"elapsed={elapsed}  {summary}"
-            )
-        else:
-            # Ignore non-async-task events (token/log/etc.) — the REPL has its
-            # own streaming display for those.
-            return
-        print(line, file=sys.stderr, flush=True)

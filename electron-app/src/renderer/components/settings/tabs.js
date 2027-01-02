@@ -34,6 +34,11 @@ export const TABS = [
     about: 'What YUYUTSAVA remembers, and what it pays attention to.',
     groups: ['Memory & Embeddings', 'Context'],
   },
+  {
+    value: 'permissions',
+    label: 'Permissions',
+    about: 'What your agents may do without asking you.',
+  },
   { value: 'usage', label: 'Usage', about: 'How much your agents have used.' },
   {
     value: 'system',
@@ -47,30 +52,6 @@ const HOMES = new Map(TABS.flatMap((tab) => (tab.groups || []).map((g) => [g, ta
 export const tabOfGroup = (name) => HOMES.get(name) || 'system'
 
 export const tabNamed = (value) => TABS.find((tab) => tab.value === value) || TABS[0]
-
-const GROUP_TEXT = {
-  Notifications: {
-    title: 'Telegram alerts',
-    about: 'Hear from YUYUTSAVA when you are away from this computer.',
-  },
-  'Model Routing': {
-    title: 'Automatic model choice',
-    about: 'Sends simple requests to a cheaper model.',
-  },
-  Voice: { title: 'Speech', about: 'How it hears you and how it sounds.' },
-  Search: { title: 'Web search', about: 'Keys for the search services.' },
-  Diagrams: { title: 'Diagrams', about: 'The service that draws them.' },
-  'Memory & Embeddings': { title: 'Memory', about: 'Lets it recall earlier work across chats.' },
-  Context: {
-    title: 'Long chats',
-    about: 'How a long chat is kept within what a model can read.',
-  },
-  Daemon: { title: 'Service settings', about: 'How the background service runs.' },
-  'Execution & Docker': { title: 'Running commands', about: 'Where agents run commands.' },
-  Storage: { title: 'Storage', about: 'Where your chats and memory are kept.' },
-  Resources: { title: 'Busy computer', about: 'When to hold back heavy work.' },
-  Observability: { title: 'Tracing', about: 'Keeps a record of each run in Langfuse.' },
-}
 
 // Fields that read better apart from the rest of their catalog group.
 const CARVED = [
@@ -90,19 +71,10 @@ const CARVED = [
 ]
 const CARVED_KEYS = new Set(CARVED.flatMap((part) => part.keys))
 
-// Fine tuning most people never touch: on the tab one click away, in a popup.
-const TUNING = /^YUYUTSAVA_CONTEXT_|^YUYUTSAVA_EMBED_|^EMBED_/
-const TUNING_KEYS = new Set([
-  'YUYUTSAVA_MEMORY_TOP_K',
-  'YUYUTSAVA_STT_MIN_CONFIDENCE',
-  'YUYUTSAVA_MIC_TUNE_LOG',
-  'WAKE_THRESHOLD',
-])
-const isTuning = (v) => TUNING_KEYS.has(v.key) || TUNING.test(v.key)
-
+// The catalog marks fine tuning most people never touch: one click away, in a popup.
 const shown = (vars) => ({
-  vars: vars.filter((v) => !isTuning(v)),
-  more: vars.filter(isTuning),
+  vars: vars.filter((v) => !v.advanced),
+  more: vars.filter((v) => v.advanced),
 })
 
 // The order a tab lists its groups in, not the catalog's.
@@ -121,27 +93,12 @@ export function sectionsFor(tab, groups = []) {
     .filter((group) => tabOfGroup(group.name) === tab)
     .sort(byTabOrder(tabNamed(tab).groups || []))
     .map((group) => ({
-      title: group.name,
-      ...GROUP_TEXT[group.name],
+      title: group.title || group.name,
+      about: group.about,
       ...shown(group.vars.filter((v) => !CARVED_KEYS.has(v.key))),
     }))
   return [...carved, ...rest].filter((section) => section.vars.length || section.more.length)
 }
-
-const OPTION_WORDS = {
-  faster_whisper: 'Faster Whisper, on this computer',
-  groq: 'Groq, online',
-  piper: 'Piper, on this computer',
-  elevenlabs: 'ElevenLabs, online',
-  local: 'On this computer',
-  docker: 'In a Docker sandbox',
-  bridge: 'Allow network access',
-  none: 'No network access',
-  sqlite: 'A file on this computer',
-  postgres: 'Postgres',
-}
-
-export const optionWords = (option) => OPTION_WORDS[option] || option
 
 const ON = new Set(['1', 'true', 'yes', 'on'])
 

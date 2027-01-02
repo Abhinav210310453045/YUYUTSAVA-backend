@@ -16,16 +16,11 @@ import contextlib
 import unittest
 from unittest import mock
 
+from test.support.permissions import a_question
 from yuyutsava.cli.commands import chat_repl
 from yuyutsava.cli.commands.chat_repl import make_ask_handler
 
-_PAYLOAD = {
-    "type": "task_runner_permission",
-    "operation": "delete",
-    "paths": ["/ws/Archives/sample.zip"],
-    "zone": "workspace",
-    "risk_level": "MEDIUM",
-}
+_PAYLOAD = a_question("tr_delete_file", path="Archives/sample.zip")
 
 
 class _NoPauseRenderer:

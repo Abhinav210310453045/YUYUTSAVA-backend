@@ -87,8 +87,8 @@ class SetupService:
         needed: dict[str, list[str]] = {}
         for group in config_groups():
             for var in group.vars:
-                if var.service:
-                    needed.setdefault(var.service, []).append(var.key)
+                for service in var.every_service:
+                    needed.setdefault(service, []).append(var.key)
         return [
             {
                 "name": name,

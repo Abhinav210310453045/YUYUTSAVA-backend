@@ -8,6 +8,7 @@ from langchain_core.tools import BaseTool
 
 from yuyutsava.agents.task_runner.agent import TaskRunnerAgent
 from yuyutsava.agents.task_runner.tools.ask import make_ask_tools
+from yuyutsava.agents.task_runner.tools.commands import make_command_tools
 from yuyutsava.agents.task_runner.tools.files import make_files_tools
 from yuyutsava.agents.task_runner.tools.host import make_host_tools
 from yuyutsava.agents.task_runner.tools.search import make_search_tools
@@ -21,6 +22,7 @@ def bind_tools(
     *,
     agent_name: str = "agent",
     exec_backend: Any | None = None,
+    background: bool = False,
 ) -> list[BaseTool]:
     """Return the TaskRunner tools bound to *agent*, the gateway they go through.
 
@@ -32,18 +34,21 @@ def bind_tools(
     by the HITL machinery to append ``/<agent_name>`` to ``agent_path`` in every
     interrupt payload — so the UI knows which subagent is asking.
 
-    ``exec_backend`` (an ``agents.task_runner.exec_backend.ExecBackend``) decides
-    WHERE sandbox commands and scripts run. It is installed on *agent*, so
-    everything bound to the same agent runs its commands in the same place (the
-    Docker bundle's container, for instance).
+    ``exec_backend`` (a ``yuyutsava.sandbox.ExecBackend``) replaces the sandbox
+    that *agent* came with, for everything bound to it.
+
+    ``background`` is for the main agent of a chat that can have commands in the
+    background (``agent.commands``): it gets the tools to follow them.
     """
     if exec_backend is not None:
         agent.exec_backend = exec_backend
-    ctx = ToolContext(agent=agent, workspace_root=agent.workspace_root, agent_name=agent_name)
+    background = background and agent.commands is not None
+    ctx = ToolContext(agent, agent.workspace_root, agent_name, background)
     return [
         *make_files_tools(ctx),
         *make_search_tools(ctx),
         *make_shell_tools(ctx),
+        *(make_command_tools(ctx) if background else []),
         *make_ask_tools(ctx),
         *make_web_tools(ctx),
         *make_host_tools(ctx),

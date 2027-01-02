@@ -22,7 +22,6 @@ from langchain_core.messages import BaseMessage, HumanMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from yuyutsava.agents.orchestrator.agent import OrchestratorDeps
-from yuyutsava.async_subagents.launch_index import parse_async_task_id
 from yuyutsava.core.engine import build_orchestrator
 from yuyutsava.core.streaming import StreamEvent, astream_agent_iter
 from yuyutsava.daemon.channels import ChannelRouter
@@ -141,6 +140,8 @@ class LoopServices:
     model_router: object | None = None  # yuyutsava.core.model_router.ModelRouter
     admission: object | None = None  # yuyutsava.daemon.resources.AdmissionController
     launch_index: object | None = None  # yuyutsava.async_subagents.launch_index.LaunchIndex
+    #: ``policy.builtin.inbox.Inbox``: what each conversation has yet to hear.
+    inbox: Any | None = None
     turns: object | None = None  # yuyutsava.daemon.turn_registry.TurnRegistry
 
 
@@ -178,6 +179,7 @@ class OrchestratorLoop:
         self._model_router = model_router
         self._admission = admission
         self._launch_index = launch_index
+        self._inbox = services.inbox
 
     async def run(self, stop_event: asyncio.Event) -> None:
         while not stop_event.is_set():
@@ -337,20 +339,10 @@ class OrchestratorLoop:
         )
 
     def _record_async_launch(self, ev: StreamEvent, *, thread_id: str, origin: str | None) -> None:
-        """Record ``start_async_task`` launches so the watcher can wake us later.
-
-        The orchestrator already streams the tool result (which carries the new
-        ``task_id``); we sniff it out and link it to this thread + origin in the
-        shared ``LaunchIndex``. No-op when async subagents are disabled.
-        """
-        if self._launch_index is None or ev.kind != "tool_result":
-            return
-        if ev.data.get("name") != "start_async_task":
-            return
-        text = ev.data.get("full") or ev.data.get("preview") or ""
-        tid = parse_async_task_id(text)
-        if tid:
-            self._launch_index.record(tid, thread_id, origin)
+        """Link the background tasks a turn starts to its thread and origin, so the watcher
+        can wake us there. No-op when async subagents are disabled."""
+        if self._launch_index is not None:
+            self._launch_index.heard(ev, thread_id, origin)
 
     def _select_models(self, task: OrchestratorTask):
         """Resolve (master model, deps) for one task via the ModelRouter.
@@ -399,8 +391,25 @@ class OrchestratorLoop:
     ) -> None:
         model = model if model is not None else self._model
         deps = deps if deps is not None else self._deps
+        message: Any = self._task_message(task, deps)
+        chat = self._chat_awaiting_reply(task, thread_id)
+        if task.kind == "subagent_completed" and self._inbox is not None:
+            # What came back is waiting in the conversation's inbox, whole. If the user
+            # wrote meanwhile, their turn took it, and there is nothing to report twice.
+            message = [arrival.message for arrival in self._inbox.take(thread_id)]
+            if not message:
+                await self._finish_done(
+                    task, deps, task_id=task_id, thread_id=thread_id, final_text=""
+                )
+                return
+        elif chat is not None:
+            # The chat's person didn't write this: it stays out of their history.
+            message = HumanMessage(
+                content=message,
+                id=str(uuid.uuid4()),
+                additional_kwargs=internal_kwargs("a background task finished"),
+            )
         graph = await self._build_graph(model, deps, task_id=task_id, thread_id=thread_id)
-        message = self._task_message(task, deps)
         await self._channels.post_event(
             ChannelEvent(
                 payload=LogPayload(text=f"{_doing(task)}\n"),
@@ -408,23 +417,23 @@ class OrchestratorLoop:
                 session_id=thread_id,
             )
         )
-        chat = self._chat_awaiting_reply(task, thread_id)
-        if chat is not None:
-            # The chat's person didn't write this: it stays out of their history.
-            message = HumanMessage(
-                content=message,
-                id=str(uuid.uuid4()),
-                additional_kwargs=internal_kwargs("a background task finished"),
+        told = {m.id for m in message} if isinstance(message, list) else set()
+        try:
+            final_text, cancelled = await self._stream(
+                graph,
+                message,
+                task_id=task_id,
+                thread_id=thread_id,
+                resume=resume,
+                origin=origin,
+                chat=chat,
             )
-        final_text, cancelled = await self._stream(
-            graph,
-            message,
-            task_id=task_id,
-            thread_id=thread_id,
-            resume=resume,
-            origin=origin,
-            chat=chat,
-        )
+        except BaseException:
+            if told:  # not heard: it goes along with whatever the user says next
+                self._inbox.settle(thread_id, set())
+            raise
+        if told:
+            self._inbox.settle(thread_id, told)
         if cancelled:
             await self._finish_cancelled(task, task_id=task_id, thread_id=thread_id)
         else:
@@ -487,7 +496,7 @@ class OrchestratorLoop:
     async def _stream(
         self,
         graph: Any,
-        message: str | BaseMessage,
+        message: str | BaseMessage | list[BaseMessage],
         *,
         task_id: str,
         thread_id: str,
@@ -531,7 +540,7 @@ class OrchestratorLoop:
     async def _stream_events(
         self,
         graph: Any,
-        message: str | BaseMessage,
+        message: str | BaseMessage | list[BaseMessage],
         task_id: str,
         thread_id: str,
         resume: bool,
@@ -627,6 +636,8 @@ class OrchestratorLoop:
                 )
             except Exception:
                 logger.exception("memory: task_outcome write failed")
+        if not final_text and task.kind == "subagent_completed":
+            return  # the user's own turn told them
         await self._channels.post_event(
             ChannelEvent(
                 payload=TimelinePayload(

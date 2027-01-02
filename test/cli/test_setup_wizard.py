@@ -7,6 +7,8 @@ fails — runs here.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import tempfile
 import unittest
@@ -15,71 +17,16 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+from test.support.prompter import ESC, Script
+from yuyutsava.cli.render.ansi_wrap import strip_ansi
 from yuyutsava.cli.setup_wizard.flow import Services, SetupWizard
-from yuyutsava.cli.setup_wizard.prompter import Option, TerminalPrompter
+from yuyutsava.cli.setup_wizard.prompter import GoBack, Option, TerminalPrompter
 from yuyutsava.llm.config.detect import Finding
 from yuyutsava.llm.config.leftovers import Leftover
 from yuyutsava.llm.config.loader import load_text
 from yuyutsava.llm.config.store import ConfigStore
 from yuyutsava.llm.discovery import Availability, DiscoveredModel, Discovery
 from yuyutsava.platform.user_presence import PresenceNotConfirmed
-
-
-def FIRST_OPTION(options):  # noqa: N802 — reads as the script step it is
-    return options[0].value
-
-
-class Script:
-    """A :class:`Prompter` that answers from a list, in order, and records what it was told.
-
-    A step is a value to return, an option label to pick, or a function of the
-    options. Running out of answers, or a label no option has, fails the test.
-    """
-
-    def __init__(self, *answers: Any) -> None:
-        self.answers = list(answers)
-        self.said: list[str] = []
-        self.questions: list[str] = []
-
-    def _next(self, question: str) -> Any:
-        self.questions.append(question)
-        if not self.answers:
-            raise AssertionError(f"no answer scripted for: {question}")
-        return self.answers.pop(0)
-
-    def _pick(self, answer: Any, options: list[Option]) -> Any:
-        if callable(answer):
-            return answer(options)
-        for option in options:
-            if answer in (option.value, option.label):
-                return option.value
-        raise AssertionError(f"{answer!r} is not one of {[o.label for o in options]}")
-
-    def say(self, text: str = "", *, tone: str = "") -> None:
-        self.said.append(text)
-
-    def choose(self, question, options, *, default=None):
-        return self._pick(self._next(question), list(options))
-
-    def choose_many(self, question, options, *, chosen=()):
-        answer = self._next(question)
-        return (
-            answer(list(options))
-            if callable(answer)
-            else [self._pick(a, list(options)) for a in answer]
-        )
-
-    def ask(self, question, *, default=""):
-        return self._next(question) or default
-
-    def secret(self, question):
-        return self._next(question)
-
-    def confirm(self, question, *, default=True):
-        answer = self._next(question)
-        if not isinstance(answer, bool):
-            raise AssertionError(f"{question!r} wants yes or no, the script says {answer!r}")
-        return answer
 
 
 def _lists(*ids: str, problem: str = "") -> Callable[[Any], Discovery]:
@@ -102,9 +49,8 @@ class _Wizard(unittest.TestCase):
         self._tmp.cleanup()
 
     def wizard(
-        self, script, *, found=(), discover=_lists("m1"), environ=None, leftovers=()
+        self, script, *, found=(), discover=_lists("m1"), environ=None, leftovers=(), missing=""
     ) -> SetupWizard:
-        self.removed: list[str] = []
         return SetupWizard(
             script,
             Services(
@@ -112,10 +58,8 @@ class _Wizard(unittest.TestCase):
                 detect=lambda: list(found),
                 discover=discover,
                 environ=environ or {},
+                missing=lambda kind: missing if kind == "vertex" else "",
                 leftovers=lambda: list(leftovers),
-                remove_leftovers=lambda items: (
-                    self.removed.extend(i.name for i in items) or [self.dir / ".env"]
-                ),
             ),
         )
 
@@ -137,28 +81,54 @@ GROQ_FOUND = Finding(
 
 
 class AFirstRunWithASetupFound(_Wizard):
-    def test_imports_it_keeps_its_key_and_makes_its_model_the_default(self) -> None:
-        script = Script(
-            lambda options: [options[0].value],  # use what was found
-            True,  # keep the key in secrets.toml
-            False,  # no provider by hand
-            False,  # no other provider
-            "groq/llama-3.3-70b-versatile",  # the default
-            True,  # for every task
-        )
+    def found(self, *answers: Any, **more: Any) -> Script:
+        script = Script("Groq", *answers)
         written = self.wizard(
             script,
             found=[GROQ_FOUND],
             discover=_lists("llama-3.3-70b-versatile", "llama-3.1-8b-instant"),
             environ={"GROQ_API_KEY": "gsk-1"},
+            **more,
         ).setup()
         self.assertTrue(written)
+        self.assertEqual(script.answers, [])
+        return script
+
+    def test_is_three_answers_provider_key_and_model(self) -> None:
+        script = self.found(True, "groq/llama-3.3-70b-versatile")
         config = self.config()
+        self.assertEqual(len(script.questions), 3)
         self.assertEqual(config.defaults.model, "groq/llama-3.3-70b-versatile")
         self.assertEqual(config.providers["groq"].auth.key, "secret:groq")
         self.assertIn('groq = "gsk-1"', self.secrets())
         self.assertEqual(config.tasks, {})
-        self.assertTrue(any("2 ready" in line for line in script.said))
+        self.assertIn("2 ready", script.screen)
+
+    def test_what_is_on_the_computer_comes_first_in_the_list(self) -> None:
+        script = self.found(True, "groq/llama-3.3-70b-versatile")
+        first = script.lines[script.lines.index(f"? {script.questions[0]}") + 1]
+        self.assertIn("found on this computer", first)
+
+    def test_a_key_is_not_copied_without_a_yes(self) -> None:
+        self.found(False, "groq/llama-3.3-70b-versatile")
+        self.assertEqual(self.config().providers["groq"].auth.key, "env:GROQ_API_KEY")
+        self.assertEqual(self.secrets(), "")
+
+    def test_what_it_did_not_ask_is_named_with_its_command(self) -> None:
+        script = self.found(True, "groq/llama-3.3-70b-versatile")
+        self.assertIn("`yuyutsava models add`", script.screen)
+
+    def test_leftovers_are_named_and_nothing_is_removed(self) -> None:
+        left = (
+            Leftover("LLM_PROVIDER", "setting", (Path("/p/.env"),)),
+            Leftover("GROQ_MODEL", "setting", ()),  # the shell's: nothing to tidy
+        )
+        script = self.found(True, "groq/llama-3.3-70b-versatile", leftovers=left)
+        self.assertIn(
+            "LLM_PROVIDER in /p/.env", script.screen.replace(str(Path("/p/.env")), "/p/.env")
+        )
+        self.assertIn("`yuyutsava models clean-env`", script.screen)
+        self.assertNotIn("GROQ_MODEL", script.screen)
 
 
 class WhenAKeyChangeIsRefused(_Wizard):
@@ -174,14 +144,7 @@ class WhenAKeyChangeIsRefused(_Wizard):
         self.store = ConfigStore(
             self.dir / "models.toml", self.dir / "secrets.toml", presence=lambda: refused
         )
-        script = Script(
-            lambda options: [options[0].value],  # use what was found
-            True,  # keep the key in secrets.toml — refused
-            False,  # no provider by hand
-            False,  # no other provider
-            "groq/llama-3.3-70b-versatile",  # the default
-            True,  # for every task
-        )
+        script = Script("Groq", True, "groq/llama-3.3-70b-versatile")
         written = self.wizard(
             script,
             found=[GROQ_FOUND],
@@ -191,44 +154,7 @@ class WhenAKeyChangeIsRefused(_Wizard):
         self.assertTrue(written)
         self.assertEqual(self.config().providers["groq"].auth.key, "env:GROQ_API_KEY")
         self.assertEqual(self.secrets(), "")
-        self.assertTrue(any("keeps reading it from GROQ_API_KEY" in line for line in script.said))
-
-
-class TidyingTheEnvironment(_Wizard):
-    LEFTOVERS = (
-        Leftover("LLM_PROVIDER", "setting", (Path("/p/.env"),)),
-        Leftover("GROQ_MODEL", "setting", ()),  # the shell's: not offered
-    )
-
-    def set_up(self, remove: bool) -> Script:
-        script = Script(
-            lambda options: [options[0].value],  # use what was found
-            True,  # keep the key in secrets.toml
-            False,  # no provider by hand
-            False,  # no other provider
-            "groq/llama-3.3-70b-versatile",  # the default
-            True,  # for every task
-            remove,  # remove the leftovers?
-        )
-        written = self.wizard(
-            script,
-            found=[GROQ_FOUND],
-            discover=_lists("llama-3.3-70b-versatile"),
-            environ={"GROQ_API_KEY": "gsk-1"},
-            leftovers=self.LEFTOVERS,
-        ).setup()
-        self.assertTrue(written)
-        return script
-
-    def test_offers_what_models_toml_replaced_once_it_is_written(self) -> None:
-        script = self.set_up(True)
-        self.assertEqual(self.removed, ["LLM_PROVIDER"])
-        self.assertTrue(any("/p/.env" in line and "LLM_PROVIDER" in line for line in script.said))
-        self.assertFalse(any("GROQ_MODEL" in line for line in script.said))
-
-    def test_leaves_them_when_told_to(self) -> None:
-        self.set_up(False)
-        self.assertEqual(self.removed, [])
+        self.assertIn("keeps reading it from GROQ_API_KEY", script.screen)
 
 
 class SettingsTheModelRunsWithToday(_Wizard):
@@ -246,7 +172,7 @@ class SettingsTheModelRunsWithToday(_Wizard):
             model="gemini-3.5-flash",
             model_settings={"thinking": {"budget": 1024}},
         )
-        script = Script(lambda options: [options[0].value], False, False, FIRST_OPTION, True)
+        script = Script(found, lambda options: options[0].value)
         self.assertTrue(self.wizard(script, found=[found]).setup())
         config = self.config()
         self.assertEqual(config.defaults.model, "gemini-3.5-flash")
@@ -255,39 +181,30 @@ class SettingsTheModelRunsWithToday(_Wizard):
 
 class AProviderByHand(_Wizard):
     def test_a_google_region_that_is_not_listed_is_typed(self) -> None:
-        script = Script(
-            "Google Vertex AI", "p-1", "", " Asia-South1", "adc", False, "vertex/m1", True
-        )
+        script = Script("Google Vertex AI", "p-1", "", " Asia-South1", "adc", "vertex/m1")
         self.wizard(script).setup()
         (vertex,) = self.config().providers.values()
         self.assertEqual(vertex.location, "asia-south1")
 
     def test_asks_only_what_the_type_needs_and_keeps_a_failed_login_on_request(self) -> None:
         script = Script(
-            "Google Vertex AI",  # which provider — named for you: no name is asked
+            "Google Vertex AI",  # named for you: no name is asked
             "p-1",  # project
             "global",  # location, from the list
             "adc",  # login
             "keep",  # the login check failed: keep it anyway
-            False,  # no other provider
-            "",  # the default: type one
+            "",  # the model: type one
             "gemini-3.5-flash",
-            False,  # not for every task
-            ["triage"],
-            "",  # the model for triage: type one
-            "gemini-3.5-flash-lite",
         )
-        written = self.wizard(script, discover=_lists(problem="no gcloud login")).setup()
-        self.assertTrue(written)
+        self.assertTrue(self.wizard(script, discover=_lists(problem="no gcloud login")).setup())
         config = self.config()
         vertex = config.providers["vertex"]
         self.assertEqual(
             (vertex.project, vertex.location, vertex.auth.method), ("p-1", "global", "adc")
         )
         self.assertEqual(config.defaults.model, "vertex/gemini-3.5-flash")
-        self.assertEqual(config.tasks, {"triage": "vertex/gemini-3.5-flash-lite"})
         self.assertFalse(any(q.startswith("Name") for q in script.questions))
-        self.assertTrue(any("no gcloud login" in line for line in script.said))
+        self.assertIn("no gcloud login", script.screen)
 
     def test_a_typed_key_goes_to_secrets_and_the_login_check_can_use_it(self) -> None:
         seen = {}
@@ -296,23 +213,56 @@ class AProviderByHand(_Wizard):
             seen["key"] = access.secret("secret:anthropic")
             return _lists("claude-haiku-4-5")(access)
 
-        script = Script("Anthropic", "sk-ant-1", False, "anthropic/claude-haiku-4-5", True)
+        script = Script("Anthropic", "sk-ant-1", "anthropic/claude-haiku-4-5")
         self.assertTrue(self.wizard(script, discover=discover).setup())
         self.assertEqual(seen["key"], "sk-ant-1")
         self.assertEqual(self.config().providers["anthropic"].auth.key, "secret:anthropic")
         self.assertNotIn("sk-ant-1", self.store.read().text)
 
+    def test_enter_without_a_key_asks_again_and_checks_nothing(self) -> None:
+        script = Script("Groq", "", "gsk-1", "groq/m1")
+        self.assertTrue(self.wizard(script).setup())
+        self.assertIn("Nothing was pasted", script.screen)
+        self.assertEqual(script.screen.count("Checking your login"), 1)
+
+    def test_every_model_it_lists_can_be_chosen(self) -> None:
+        many = [f"m{n}" for n in range(300)]
+        script = Script("Groq", "gsk-1", "groq/m299")
+        self.assertTrue(self.wizard(script, discover=_lists(*many)).setup())
+        self.assertEqual(self.config().defaults.model, "groq/m299")
+
+    def test_one_this_install_cannot_use_yet_says_what_to_add_before_asking_for_keys(self) -> None:
+        script = Script("Google Vertex AI", "Anthropic", "sk-1", "anthropic/m1")
+        add = 'uv tool install --force "yuyutsava[vertex]"'
+        self.assertTrue(self.wizard(script, missing=add).setup())
+        self.assertIn(f"    {add}", script.said)
+        self.assertEqual(set(self.config().providers), {"anthropic"})
+        self.assertFalse([q for q in script.questions if "project" in q.lower()])
+
     def test_a_dropped_provider_leaves_nothing_to_write(self) -> None:
-        script = Script("Groq", "gsk-x", "drop", False)
+        script = Script("Groq", "gsk-x", "drop")
         self.assertFalse(self.wizard(script, discover=_lists(problem="401")).setup())
         self.assertFalse((self.dir / "models.toml").exists())
         self.assertNotIn("gsk-x", self.secrets())  # its key goes with it
 
 
+class GoingBack(_Wizard):
+    def test_from_the_key_to_the_provider(self) -> None:
+        script = Script("Groq", ESC, "Anthropic", "sk-1", "anthropic/m1")
+        self.assertTrue(self.wizard(script).setup())
+        self.assertEqual(set(self.config().providers), {"anthropic"})
+
+    def test_from_the_model_to_the_provider_and_the_key_goes_too(self) -> None:
+        script = Script("Groq", "gsk-x", ESC, "Anthropic", "sk-1", "anthropic/m1")
+        self.assertTrue(self.wizard(script).setup())
+        self.assertEqual(set(self.config().providers), {"anthropic"})
+        self.assertNotIn("gsk-x", self.secrets())
+
+
 class LeavingEarly(_Wizard):
     def test_writes_no_models_toml(self) -> None:
         class Interrupted(Script):
-            def choose(self, question, options, *, default=None):
+            def choose(self, *_args: Any, **_options: Any) -> Any:
                 raise KeyboardInterrupt
 
         with self.assertRaises(KeyboardInterrupt):
@@ -368,11 +318,23 @@ class TheTerminalPrompter(unittest.TestCase):
             self._answers("\r", lambda ui: ui.ask("where?", default="global")), "global"
         )
 
-    def test_choose_many_reads_numbers(self) -> None:
-        options = [Option("a", "first"), Option("b", "second"), Option("c", "third")]
-        self.assertEqual(
-            self._answers("1,3\r", lambda ui: ui.choose_many("which?", options)), ["a", "c"]
-        )
+    def test_esc_goes_back_only_where_there_is_somewhere_to_go(self) -> None:
+        options = [Option("a", "first"), Option("b", "second")]
+        for ask in (
+            lambda ui: ui.choose("which?", options, back=True),
+            lambda ui: ui.ask("where?", back=True),
+            lambda ui: ui.secret("key", back=True),
+        ):
+            with self.assertRaises(GoBack):
+                self._answers("\x1b", ask)
+        self.assertEqual(self._answers("\x1b\r", lambda ui: ui.choose("which?", options)), "a")
+
+    def test_an_answered_list_leaves_one_line_that_says_the_answer(self) -> None:
+        options = [Option("a", "On this computer"), Option("b", "In a Postgres database")]
+        with contextlib.redirect_stderr(io.StringIO()) as shown:
+            self._answers("\x1b[B\r", lambda ui: ui.choose("where?", options, name="Storage"))
+        said = strip_ansi(shown.getvalue()).strip()
+        self.assertEqual(said, "Storage: In a Postgres database")
 
     def test_a_secret_is_read(self) -> None:
         self.assertEqual(self._answers("sk-1\r", lambda ui: ui.secret("key")), "sk-1")

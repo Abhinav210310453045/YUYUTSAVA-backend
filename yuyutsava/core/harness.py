@@ -1,4 +1,12 @@
-"""deepagents' harness, as this system builds it: without deepagents' own summarizer.
+"""deepagents' harness, as this system builds it.
+
+Two things deepagents puts on every graph are left out: its own summarizer
+(below), and the ``general-purpose`` helper it adds when a graph names none.
+That helper gets none of this system's policies: it held the raw ``execute`` and
+file tools with nothing in front of them, and it was there even with subagents
+switched off.
+
+## The summarizer
 
 ``create_deep_agent`` puts its ``SummarizationMiddleware`` on every graph it
 builds — the master, the general-purpose subagent and each declared subagent.
@@ -17,7 +25,7 @@ owner's decision 2026-10-02, revisitable). What goes with deepagents' copy: its
 ``write_file``/``edit_file`` arguments.
 
 deepagents excludes middleware through a **harness profile**, looked up by the
-provider of the model a graph is built on. :func:`exclude_deepagents_summarizer`
+provider of the model a graph is built on. :func:`leave_out_deepagents_extras`
 registers the exclusion under that provider before each build;
 ``test/framework_contract/test_summarizer_exclusion_contract.py`` proves it
 takes effect for every provider type this system builds.
@@ -37,7 +45,11 @@ import logging
 import threading
 from typing import Any
 
-from deepagents import HarnessProfile, register_harness_profile
+from deepagents import (
+    GeneralPurposeSubagentProfile,
+    HarnessProfile,
+    register_harness_profile,
+)
 
 # The functions deepagents itself uses to find a pre-built model's profile, so the
 # key registered here is the key it looks up, and the suffix read is the one it
@@ -60,8 +72,10 @@ logger = logging.getLogger("yuyutsava.core.harness")
 _lock = threading.Lock()
 
 
-def exclude_deepagents_summarizer(model: Any) -> None:
-    """Make every deepagents graph built on *model*'s provider leave out its summarizer.
+def leave_out_deepagents_extras(model: Any) -> bool:
+    """Make every deepagents graph built on *model*'s provider leave out both extras.
+
+    ``False`` when the provider cannot be told, and so nothing could be left out.
 
     Merged by deepagents into whatever that provider already has, and into any
     model-level profile it ships (Claude's, for one). Registered once per
@@ -77,12 +91,18 @@ def exclude_deepagents_summarizer(model: Any) -> None:
             "deepagents' summarizer",
             type(model).__name__,
         )
-        return
+        return False
     with _lock:
         registered = _get_harness_profile(provider)
-        if registered is not None and _SUMMARIZER in registered.excluded_middleware:
-            return
-        register_harness_profile(provider, HarnessProfile(excluded_middleware={_SUMMARIZER}))
+        if registered is None or _SUMMARIZER not in registered.excluded_middleware:
+            register_harness_profile(
+                provider,
+                HarnessProfile(
+                    excluded_middleware={_SUMMARIZER},
+                    general_purpose_subagent=GeneralPurposeSubagentProfile(enabled=False),
+                ),
+            )
+    return True
 
 
 def prompt_suffix(model: Any) -> str:
@@ -92,7 +112,7 @@ def prompt_suffix(model: Any) -> str:
     profile is registered, deepagents warns on every lookup that matches none,
     and a model a turn switched to has had no build to register it.
     """
-    exclude_deepagents_summarizer(model)
+    leave_out_deepagents_extras(model)
     return _harness_profile_for_model(model, None).system_prompt_suffix or ""
 
 
@@ -118,4 +138,4 @@ def retarget_prompt(system_message: Any, built: Any, model: Any) -> Any:
     return SystemMessage(content_blocks=blocks)
 
 
-__all__ = ["exclude_deepagents_summarizer", "prompt_suffix", "retarget_prompt"]
+__all__ = ["leave_out_deepagents_extras", "prompt_suffix", "retarget_prompt"]

@@ -48,7 +48,7 @@ from langgraph.errors import GraphBubbleUp
 
 from yuyutsava.policy.ask import LangGraphAskUser
 from yuyutsava.policy.base import Policy
-from yuyutsava.policy.types import Denied, ModelCall, Raw, ToolCall, Turn, Usage
+from yuyutsava.policy.types import Arrivals, Denied, ModelCall, Raw, ToolCall, Turn, Usage
 from yuyutsava.ports.ask import AskUser
 from yuyutsava.run_context import thread_id_from_runtime
 from yuyutsava.text import thinking_count
@@ -130,6 +130,7 @@ class LangChainPolicyAdapter(AgentMiddleware):  # type: ignore[misc]
             state=getattr(request, "state", None) or {},
             resolved_tool=resolved if isinstance(resolved, str) else None,
             ask=self._ask,
+            metadata=getattr(tool, "metadata", None) or {},
         )
 
     def _failure(self, call: ToolCall, exc: Exception) -> ToolMessage:
@@ -276,7 +277,13 @@ class LangChainPolicyAdapter(AgentMiddleware):  # type: ignore[misc]
         if not directives:
             return None
 
-        return {"messages": [SystemMessage(content=d.text) for d in directives]}
+        messages: list[Any] = []
+        for found in directives:
+            if isinstance(found, Arrivals):
+                messages.extend(found.messages)
+            else:
+                messages.append(SystemMessage(content=found.text))
+        return {"messages": messages}
 
     async def abefore_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:
         return await self._observe("before_model", state)

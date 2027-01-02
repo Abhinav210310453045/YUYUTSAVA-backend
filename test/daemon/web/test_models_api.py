@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 import httpx
+from google.auth.credentials import AnonymousCredentials
 
 from yuyutsava.daemon.web.app import create_app
 from yuyutsava.daemon.web.app_deps import AppDeps
@@ -81,7 +82,12 @@ class _Api(unittest.IsolatedAsyncioTestCase):
         # folder's .env, never the checkout's own.
         for patch in (
             mock.patch.dict(os.environ, {}, clear=True),
-            mock.patch("yuyutsava.llm.config.leftovers.find_dotenv", return_value=""),
+            mock.patch("yuyutsava.config.env_file.find_dotenv", return_value=""),
+            # Nor their Google login, which is found by account, not by environment.
+            mock.patch(
+                "yuyutsava.llm.providers.vertex.google_credentials",
+                return_value=AnonymousCredentials(),
+            ),
         ):
             patch.start()
             self.addCleanup(patch.stop)

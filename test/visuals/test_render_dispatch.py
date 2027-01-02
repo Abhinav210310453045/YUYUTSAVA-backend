@@ -14,6 +14,7 @@ import sys
 import unittest
 from unittest import mock
 
+from yuyutsava.config.installation import installation
 from yuyutsava.visuals import render as r
 from yuyutsava.visuals.render import KINDS
 from yuyutsava.visuals.types import VisualError
@@ -93,7 +94,7 @@ class BadRequestsAreToldWhy(unittest.TestCase):
         with mock.patch.object(r, "_load", side_effect=ImportError("No module named 'matplotlib'")):
             with self.assertRaises(VisualError) as caught:
                 r.render("chart", {})
-        self.assertIn("'visuals' extra", str(caught.exception))
+        self.assertIn(installation().add_command("visuals"), str(caught.exception))
         self.assertIn("matplotlib", str(caught.exception))
 
 

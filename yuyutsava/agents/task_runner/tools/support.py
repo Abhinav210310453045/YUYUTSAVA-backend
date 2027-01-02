@@ -4,10 +4,11 @@ built from, path resolution, and the validation-error shape."""
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from yuyutsava.permissions.describe import absolute
 
 
 @dataclass(frozen=True)
@@ -21,22 +22,19 @@ class ToolContext:
     agent: Any
     workspace_root: Path
     agent_name: str
+    #: Whether its commands may go on in the background: the main agent of a chat.
+    background: bool = False
 
 
 def resolve_path(raw: str, workspace_root: Path) -> str:
-    """Normalize a tr_* path argument.
+    """Normalize a tr_* path argument, exactly as the permission gateway reads it.
 
     Contract: tr_* tools take REAL absolute paths. Relative paths are
     resolved against workspace_root explicitly (not against process cwd).
     Non-existent absolute paths surface as clean FileNotFoundError downstream
     rather than being silently rewritten.
     """
-    if not raw:
-        return raw
-    expanded = os.path.expanduser(raw)
-    if not os.path.isabs(expanded):
-        expanded = str(workspace_root.resolve() / expanded)
-    return os.path.normpath(expanded)
+    return absolute(raw, workspace_root.resolve())
 
 
 def validation_error_json(exc: Exception) -> str:

@@ -19,9 +19,10 @@ MODELS_URL = "https://api.mistral.ai/v1/models"
 
 class MistralProvider(Provider):
     types: ClassVar[tuple[str, ...]] = ("mistral",)
+    needs: ClassVar[tuple[str, str] | None] = ("langchain_mistralai", "mistral")
 
     def build(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
-        mod = require("langchain_mistralai", provider="Mistral", install="'yuyutsava[mistral]'")
+        mod = require("langchain_mistralai", provider="Mistral", extra="mistral")
         return retrying(mod.ChatMistralAI)(
             api_key=SecretStr(target.secret(target.connection.auth.key)),
             model_name=target.model,

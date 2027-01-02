@@ -56,8 +56,8 @@ class OneCopy(unittest.TestCase):
         ]
         self.assertEqual(found, [])
 
-    def test_both_former_owners_use_it(self) -> None:
-        for rel in ("cli/async_hitl.py", "async_subagents/mirror.py"):
+    def test_both_places_that_show_it_use_it(self) -> None:
+        for rel in ("cli/background.py", "async_subagents/mirror.py"):
             with self.subTest(module=rel):
                 self.assertIn("humanize_duration(", (ROOT / rel).read_text())
 

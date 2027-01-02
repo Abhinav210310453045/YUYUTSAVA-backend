@@ -14,10 +14,12 @@ from unittest import mock
 
 from test.async_subagents.test_watcher_behaviour import WatcherCase
 from yuyutsava.async_subagents.host import MAX_BACKGROUND_TASKS, AsyncSubagentHost
+from yuyutsava.async_subagents.host_lock import HostAttachment
 from yuyutsava.async_subagents.mirror import MAX_FINISHED, AsyncTaskMirror, MirroredTask
 from yuyutsava.async_subagents.watcher.polling import LINK_ATTEMPTS
 from yuyutsava.core import async_host
 from yuyutsava.core.deps import MasterDeps
+from yuyutsava.policy.builtin.inbox import Inbox
 
 
 class SeveralTasks(WatcherCase):
@@ -47,6 +49,7 @@ class SeveralTasks(WatcherCase):
         self.host.per_thread["th-2"] = {"run_status": "success", "status": "idle"}
         await asyncio.wait_for(self.watcher._poll_known_tasks(), timeout=1)
         self.assertEqual(self.mirror.get("th-2").status, "success", "the other task finished")
+        await asyncio.sleep(0)  # the asking is a task of its own; let it start
         self.assertEqual(self.mirror.get("th-1").status, "awaiting_user")
 
         answer.set()
@@ -127,10 +130,13 @@ class Addressing(WatcherCase):
 class OverAtOnce(WatcherCase):
     """A task can end between two looks, as one does whose model refuses it."""
 
+    linked = False
+
     async def test_it_is_still_reported(self) -> None:
         self.host.thread_ids = []
         await self.poll_all()
         self.host.thread_ids = ["th-1"]
+        self.link()
         self.host.run_status, self.host.run_error = "error", "ValueError: no such folder"
         await self.poll_all()
         self.assertEqual(self.payloads(), ["AsyncTaskStartedPayload", "AsyncTaskCompletedPayload"])
@@ -286,10 +292,6 @@ class Switch(unittest.IsolatedAsyncioTestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    async def _wanted(self, *, mirror=None, running=None) -> bool:
-        with mock.patch.object(async_host, "running_host_url", return_value=running):
-            return await async_host.background_wanted(mirror)
-
     def test_on_unless_switched_off(self) -> None:
         for value, expected in (
             (None, True),
@@ -302,24 +304,37 @@ class Switch(unittest.IsolatedAsyncioTestCase):
             self._flag(value)
             self.assertEqual(async_host.async_subagents_enabled(), expected, repr(value))
 
-    async def test_inside_the_daemon_it_follows_the_switch(self) -> None:
+    def test_the_daemon_and_a_chat_have_them_and_a_one_off_command_does_not(self) -> None:
+        """A chat had them only when the daemon ran, though the setting said they were on:
+        its agent then took the subagent that makes everybody wait."""
         self._flag(None)
-        self.assertTrue(await self._wanted(mirror=AsyncTaskMirror()))
+        self.assertTrue(async_host.background_wanted(AsyncTaskMirror(), None))
+        self.assertTrue(async_host.background_wanted(None, Inbox()))
+        self.assertFalse(async_host.background_wanted(None, None))
         self._flag("0")
-        self.assertFalse(await self._wanted(mirror=AsyncTaskMirror()))
+        self.assertFalse(async_host.background_wanted(AsyncTaskMirror(), Inbox()))
 
-    async def test_a_terminal_chat_uses_a_host_the_daemon_is_running(self) -> None:
-        self._flag(None)
-        self.assertTrue(await self._wanted(running="http://127.0.0.1:1"))
+    async def test_a_chats_host_is_its_own_and_the_daemons_is_shared(self) -> None:
+        used: list[str] = []
 
-    async def test_a_terminal_chat_alone_does_not_start_one(self) -> None:
-        """It would own the host the app then attaches to, and take it away on exit."""
-        self._flag(None)
-        self.assertFalse(await self._wanted())
+        def host(name: str):
+            def start(*, factory: object) -> HostAttachment:
+                used.append(name)
+                return HostAttachment(url="http://h", host=None, lock=None)
 
-    async def test_asking_for_it_outright_still_works_from_a_terminal(self) -> None:
-        self._flag("1")
-        self.assertTrue(await self._wanted())
+            return start
+
+        with (
+            mock.patch.object(async_host, "private_host", host("private")),
+            mock.patch.object(async_host, "acquire_or_attach_host", host("shared")),
+            mock.patch.object(async_host, "chat_model"),
+        ):
+            for mirror in (None, AsyncTaskMirror()):
+                made = await async_host.start_background(
+                    None, None, [], async_host.BackgroundStores(), None, mirror=mirror
+                )
+                self.assertEqual(made.host_url, "http://h")
+        self.assertEqual(used, ["private", "shared"])
 
 
 class HostFailure(unittest.IsolatedAsyncioTestCase):
@@ -350,6 +365,7 @@ class HostFailure(unittest.IsolatedAsyncioTestCase):
                 channels=None,
                 task_queue=asyncio.Queue(),
                 launch_index=LaunchIndex(),
+                inbox=Inbox(),
             )
         self.assertTrue(subs.enabled)
         self.assertFalse(subs.available, "background delegation isn't offered")

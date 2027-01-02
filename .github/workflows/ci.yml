@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # The release workflow runs these same checks first.
+  workflow_call:
 
 # A new push to a PR cancels the previous run for that PR.
 concurrency:
@@ -21,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
 
@@ -69,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
 
@@ -115,7 +117,21 @@ jobs:
       # yuyutsava/platform/ is the one place OS-specific code lives, and the
       # maintainer cannot run every OS; this is the contract it keeps on each.
       - name: Platform contract tests
-        run: uv run --frozen --no-sync pytest test/platform
+        run: >
+          uv run --frozen --no-sync pytest test/platform
+          test/agents/task_runner/test_commands.py
+
+      # The sandbox is the system's own, so only a real one shows it holds. Linux
+      # needs bubblewrap, which Ubuntu forbids until told otherwise. Windows has
+      # none: there the tests check that every command asks.
+      - name: Let bubblewrap work
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Breaking out of the sandbox
+        run: uv run --frozen --no-sync pytest test/sandbox test/permissions -rs
 
       # The installer probes the host before it does any work -- a cloud-synced
       # checkout, long paths off, no disk. Those probes are the most OS-specific
@@ -124,6 +140,88 @@ jobs:
       # only for something fatal, so a runner's own warnings don't fail the job.
       - name: Installer host checks
         run: python scripts/install.py --doctor
+
+  # What a user gets: the package with its exact libraries, installed and started, not
+  # only asked for its version. Voice is for one Python, the same on every system.
+  install:
+    name: Install and start (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Any library that has to be compiled fails here, not on a user's machine.
+      CC: "false"
+      CXX: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Build the package
+        run: >
+          uv run --no-project --python 3.12 --with tomlkit --with packaging
+          python scripts/build_release.py
+
+      - name: On every Python it supports
+        run: uv run --no-project --python 3.12 python scripts/check_install.py dist/*.whl
+
+      - name: With voice
+        run: >
+          uv run --no-project --python 3.12
+          python scripts/check_install.py dist/*.whl --python 3.11 --extra voice
+
+  # Where the user's Python is too old or too new: it has to get its own, once
+  # (yuyutsava/launch.py). Nothing that fits is on this computer when it starts.
+  own-python:
+    name: Any other Python (${{ matrix.os }}, ${{ matrix.with }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        with: [uv, pip, pipx]
+    defaults:
+      run:
+        shell: bash
+    env:
+      CC: "false"
+      CXX: "false"
+      UV_PYTHON_PREFERENCE: only-managed
+      UV_PYTHON_INSTALL_DIR: ${{ github.workspace }}/../pythons
+      CHECK: uv run --no-project --python 3.10 python scripts/check_install.py
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Build the package
+        env:
+          UV_PYTHON_INSTALL_DIR: ${{ github.workspace }}/../for-building
+        run: >
+          uv run --no-project --python 3.12 --with tomlkit --with packaging
+          python scripts/build_release.py
+
+      - name: Too new, and then too old
+        run: |
+          uv python install 3.10 3.15
+          if uv python find ">=3.11,<3.15"; then echo "this step proves nothing"; exit 1; fi
+          $CHECK dist/*.whl --with ${{ matrix.with }} --python 3.15
+          $CHECK dist/*.whl --with ${{ matrix.with }} --python 3.10
+
+      - name: The oldest that pip installs it on
+        if: matrix.with == 'pip'
+        run: $CHECK dist/*.whl --with pip --python 3.9
+
+      - name: Voice, on a Python it doesn't work on
+        if: matrix.with == 'uv'
+        run: $CHECK dist/*.whl --extra voice --python 3.13 --python 3.15
 
   lint:
     name: Lint
@@ -220,7 +318,7 @@ jobs:
           # (/Users/me, /Users/x, /Users/you, /Users/username, /home/user...).
           if git ls-files -z \
              | xargs -0 grep -nIE '(/Users/|/home/)[a-z][a-z0-9._-]{2,}' 2>/dev/null \
-             | grep -vE '(/Users/|/home/)(me|you|x|user|username|youruser|example|someone|dev|runner)([^a-z0-9._-]|$)'; then
+             | grep -vE '(/Users/|/home/)(me|you|x|user|username|youruser|example|someone|dev|runner|admin|ana)([^a-z0-9._-]|$)'; then
             echo "::error::a real home-directory path looks committed (see above)"
             fail=1
           fi

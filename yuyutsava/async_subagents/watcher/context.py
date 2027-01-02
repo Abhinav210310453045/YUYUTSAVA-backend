@@ -64,10 +64,16 @@ class WatcherContext:
     link_attempts: dict[str, int] = field(default_factory=dict)
 
     async def emit_task(self, task: MirroredTask, payload: Any) -> None:
-        """Report on a task, addressed so a client can follow one task or one chat."""
-        await self.emit(
-            ChannelEvent(payload=payload, task_id=task.task_id, session_id=task.parent_thread_id)
-        )
+        """Report on a task, addressed so a client can follow one task or one chat.
+        A screen that cannot be told never costs the task its result."""
+        try:
+            await self.emit(
+                ChannelEvent(
+                    payload=payload, task_id=task.task_id, session_id=task.parent_thread_id
+                )
+            )
+        except Exception:  # noqa: BLE001 — any front may be behind it
+            logger.warning("showing background task %s failed", task.task_id, exc_info=True)
 
     async def notify_complete(self, task: MirroredTask, ok: bool, summary: str) -> None:
         """Hand a finished task to the completion sink, exactly once.

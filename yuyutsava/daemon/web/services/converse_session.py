@@ -690,6 +690,8 @@ class FrameDeps:
     decisions: Any | None
     start_turn: Callable[..., bool]
     hold_files: Callable[[dict[str, str]], None]
+    tell_meanwhile: Callable[..., None]
+    take_back: Callable[[str], None]
     reject_busy: Callable[[], Awaitable[None]]
     ensure_voice: Callable[[], Any]
     voice_of: Callable[[], Any]
@@ -730,6 +732,7 @@ class ConverseFrames:
             "model_choice": self._on_model_choice,
             "interrupt": self._on_interrupt,
             "user_text": self._on_user_text,
+            "take_back": self._on_take_back,
             "files": self._on_files,
             "retry": self._on_retry,
             "audio": self._on_audio,
@@ -780,8 +783,16 @@ class ConverseFrames:
         context = (msg.get("context") or "").strip()
         if context:
             text = f"<selection-context>\n{context}\n</selection-context>\n\n{text}"
+        if meanwhile := str(msg.get("meanwhile") or ""):
+            # Added to a running turn. The view keeps it until told that it was read.
+            self._d.tell_meanwhile(text, meanwhile)
+            return
         if not self._d.start_turn(text, spoken=False, files=files):
             await self._d.reject_busy()
+
+    async def _on_take_back(self, msg: dict[str, Any]) -> None:
+        """What was added to a running turn is not wanted after all, if still unread."""
+        self._d.take_back(str(msg.get("id") or ""))
 
     async def _on_files(self, msg: dict[str, Any]) -> None:
         """The files that go with the next thing said aloud, in place of any before."""

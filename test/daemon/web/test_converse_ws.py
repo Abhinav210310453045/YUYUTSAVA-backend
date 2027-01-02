@@ -98,3 +98,34 @@ def test_interrupt_cancels_turn():
         # cancellation surfaces a log then turn_end (no 'final')
         assert frames[-1]["type"] == "turn_end"
         assert all(f["type"] != "final" for f in frames)
+
+
+def test_what_is_added_to_a_running_turn_is_read_by_it():
+    app, manager = _make_app()
+    with TestClient(app) as client, client.websocket_connect("/ws/converse") as ws:
+        assert ws.receive_json()["type"] == "hello"
+        ws.send_json({"type": "user_text", "text": "reads on"})
+        ws.send_json({"type": "user_text", "text": "in blue", "meanwhile": "m-1"})
+        frames = collect_until(ws, "turn_end")
+        said = [f for f in frames if f["type"] == "said_meanwhile"]
+        assert [f["id"] for f in said] == ["m-1"]
+        assert frames[-1]["status"] == "done", "nothing was stopped"
+        assert manager.turn_texts == ["reads on"], "and it is no second turn"
+
+
+def test_what_a_turn_did_not_read_is_left_to_the_view_to_send():
+    app, manager = _make_app()
+    with TestClient(app) as client, client.websocket_connect("/ws/converse") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "user_text", "text": "be slow"})
+        ws.send_json({"type": "user_text", "text": "never mind", "meanwhile": "m-1"})
+        ws.send_json({"type": "user_text", "text": "in blue", "meanwhile": "m-2"})
+        ws.send_json({"type": "take_back", "id": "m-1"})
+        ws.send_json({"type": "ping"})
+        collect_until(ws, "pong")
+        waiting = [a.message.id for a in manager.inbox.waiting("cli-123")]
+        ws.send_json({"type": "interrupt"})
+        frames = collect_until(ws, "turn_end")
+        assert waiting == ["m-2"]
+        assert not [f for f in frames if f["type"] == "said_meanwhile"]
+        assert manager.inbox.waiting("cli-123") == [], "or it would be heard twice"

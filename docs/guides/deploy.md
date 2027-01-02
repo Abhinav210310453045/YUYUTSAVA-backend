@@ -38,12 +38,9 @@ With a Postgres of your own, create a database, and make sure its user may run
 yuyutsava setup --section storage
 ```
 
-It asks which storage to use, checks that the database answers, and offers to
-start the container if it doesn't. For a database somewhere else, set its address:
-
-```bash
-yuyutsava config set YUYUTSAVA_PG_DSN postgresql://user:password@host:5432/yuyutsava
-```
+Choose **In a Postgres database**. It checks that the database answers. If it doesn't, choose
+**Start it for me** for the one in Docker, or **I have one somewhere else** and give its
+address, like `postgresql://user:password@host:5432/yuyutsava`.
 
 The tables are created on the first start. Chats, memory and TODOs are not copied
 from SQLite: the server starts empty, and your files stay where they are.
@@ -89,6 +86,13 @@ Every request then needs a token. One is made on the next start and kept in
 `~/.yuyutsava/api_token`; set `YUYUTSAVA_API_TOKEN` to choose your own. Put it behind
 something that adds HTTPS: the token and your chats are otherwise readable on the
 network.
+
+If that HTTPS runs on the same machine, tell YUYUTSAVA the name people type. Other
+names are refused, and everyone who comes in under this one needs the token:
+
+```bash
+yuyutsava config set YUYUTSAVA_ALLOWED_HOSTS yuyutsava.example.com
+```
 
 ## Optional services
 

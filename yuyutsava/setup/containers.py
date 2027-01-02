@@ -19,13 +19,20 @@ start is not finished until the service's own probe in
 :mod:`yuyutsava.config.checks` says it works — the same probe the wizard and
 ``yuyutsava config check`` use, so "started" and "works" cannot disagree.
 
-**The repo's own compose files.** The service names, ports and profiles here
+**The project's own compose files.** The service names, ports and profiles here
 are the ones in ``docker-compose.yml`` and ``docker-compose.kroki.yml``; they
-are not restated, they are referenced.
+are not restated, they are referenced. A checkout has them at its root, and
+``scripts/build_release.py`` puts the same files in the package.
+
+**One set of data.** Compose names its volumes after the folder the files are in,
+so an installed copy names the project itself: an upgrade that moves the package
+must not start an empty database beside the old one. A checkout keeps the name
+its folder has always given it.
 """
 
 from __future__ import annotations
 
+import os
 import subprocess
 import time
 from collections.abc import Callable
@@ -34,10 +41,24 @@ from pathlib import Path
 
 from yuyutsava.config import checks
 from yuyutsava.config.checks import Check
+from yuyutsava.config.installation import checkout_root
+from yuyutsava.config.source import active_source
 from yuyutsava.platform.docker_app import launch_command, launch_docker_desktop
 
-#: The checkout, where the compose files are.
-REPO = Path(__file__).resolve().parents[2]
+#: Where the compose files are in an installed copy.
+PACKAGED = Path(__file__).resolve().parents[1] / "_docker"
+
+#: The compose project of an installed copy. Changing it loses sight of the
+#: databases of everyone who has one.
+PROJECT = "yuyutsava"
+
+COMPOSE_FILE = "docker-compose.yml"
+
+
+def compose_root() -> Path:
+    """The folder the compose files are in."""
+    return checkout_root() or PACKAGED
+
 
 #: How long to wait for a service to become usable. A first start pulls images.
 READY_TIMEOUT = 180.0
@@ -54,7 +75,7 @@ class Service:
     """One thing YUYUTSAVA can start for you, as the compose files define it."""
 
     name: str
-    #: The compose file, relative to the checkout; empty means the default one.
+    #: The compose file's name; empty means the default one.
     compose_file: str
     #: What ``docker compose up -d`` is told to start.
     services: tuple[str, ...]
@@ -69,7 +90,9 @@ class Service:
     def up_command(self) -> list[str]:
         """The exact command that starts it."""
         command = ["docker", "compose"]
-        if self.compose_file:
+        if checkout_root() is None:  # runs from any folder, so it names both in full
+            command += ["-p", PROJECT, "-f", str(PACKAGED / (self.compose_file or COMPOSE_FILE))]
+        elif self.compose_file:
             command += ["-f", self.compose_file]
         if self.profile:
             command += ["--profile", self.profile]
@@ -126,7 +149,7 @@ class DockerContainers:
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._say = progress or (lambda _line: None)
-        self._repo = repo or REPO
+        self._repo = repo or compose_root()
         self._now = now
         self._sleep = sleep
 
@@ -187,6 +210,7 @@ class DockerContainers:
             done = subprocess.run(
                 found.up_command,
                 cwd=self._repo,
+                env={**active_source().values(), **os.environ},
                 capture_output=True,
                 text=True,
                 timeout=START_TIMEOUT,

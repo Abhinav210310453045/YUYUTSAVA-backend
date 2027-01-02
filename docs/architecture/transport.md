@@ -311,10 +311,12 @@ that means grabbing stdin back from the renderer:
 |---|---|
 | [`cli/commands/chat_repl.py:345-407`](../../yuyutsava/cli/commands/chat_repl.py#L345-L407) | `make_ask_handler` — `renderer.pause()`, then `input("> ")` in an executor, retried 3× |
 | [`cli/render/terminal_stream.py:178,205,237`](../../yuyutsava/cli/render/terminal_stream.py#L178) | one-shot path — `await asyncio.to_thread(input, "  Allow? [y/N]: ")` |
-| [`cli/async_hitl.py:249`](../../yuyutsava/cli/async_hitl.py#L249) | `CliHitlBridge.post_ask` — same executor pattern |
+| [`cli/background.py`](../../yuyutsava/cli/background.py) | `BackgroundWork.ask` — a background task's question, through `prompt_for_ask` |
 
 This is why `--no-permission-check` exists: automated pipelines have no stdin to prompt
-on ([`cli/cli.py:193-201`](../../yuyutsava/cli/cli.py#L193-L201)).
+on. It hands the stack a policy that approves what would ask (`gateway_policy` in
+[`core/agent_stack.py`](../../yuyutsava/core/agent_stack.py)). Without it, a permission
+nobody can answer is a no, and a question is answered "use your best judgement".
 
 ### 6.3 From keystroke to model — no wire
 
@@ -375,24 +377,11 @@ so piped output stays byte-identical.
 
 ### 6.5 The one place the CLI does open a socket
 
-Background-subagent approvals. If a daemon is running, the REPL discovers it and attaches
-over HTTP+SSE — for **approvals only**, never for tokens:
-
-```python
-# yuyutsava/cli/commands/chat_repl.py:746-758
-if bundle.async_host_url is not None:
-    from yuyutsava.daemon.singleton import read_daemon_discovery
-    disco = read_daemon_discovery()
-    daemon_web = disco.get("web_url") if isinstance(disco, dict) else None
-    if daemon_web:
-        from yuyutsava.cli.async_hitl import CliRemoteHitl
-        from yuyutsava.cli.remote_attach import CliAttachClient
-        cli_remote = CliRemoteHitl(
-            CliAttachClient(base_url=_loopback_url(str(daemon_web)),
-                            label="yuyutsava-chat")
-        )
-        await cli_remote.start()
-```
+The daemon's own approvals. If one is running, the REPL discovers it and attaches over
+HTTP+SSE — for **approvals only**, never for tokens (`BackgroundApprovals.open` in
+[`cli/background_approvals.py`](../../yuyutsava/cli/background_approvals.py)). The chat's
+own background tasks run on a host of its own and ask in the chat itself
+([`cli/background.py`](../../yuyutsava/cli/background.py)).
 
 The SSE reader is hand-rolled over `httpx` (no `sse_starlette` on the client side):
 
@@ -1263,8 +1252,7 @@ path never starts a second one.
 | MCP stdio servers | full bidirectional JSON-RPC | [`mcp/loader.py:173`](../../yuyutsava/mcp/loader.py#L173) |
 | Wake-word mic source | NDJSON on child stdout, 8 s heartbeat | [`events/sources/voice.py:91-153`](../../yuyutsava/events/sources/voice.py#L91-L153) |
 | Webcam source | same NDJSON pattern | [`events/sources/webcam.py:101-165`](../../yuyutsava/events/sources/webcam.py#L101-L165) |
-| Docker sandbox exec (deepagents `execute`) | `stdin/stdout/stderr = PIPE` + `communicate()` | [`docker_sandbox/backend.py`](../../yuyutsava/docker_sandbox/backend.py) `aexecute` |
-| Docker sandbox exec (`tr_execute_in_sandbox` / `tr_run_python`) | argv `docker exec -w <cwd> … sh -c` / `python3` via loop-agnostic `platform.run_capture` — no stdin | [`agents/task_runner/exec_backend.py`](../../yuyutsava/agents/task_runner/exec_backend.py) |
+| Sandboxed commands (`tr_execute_in_sandbox` / `tr_run_python`) | argv through loop-agnostic `platform.run_capture`, stdin closed; the way to allowed websites is a per-command proxy, over `docker exec -i` in Docker | [`sandbox/`](../../yuyutsava/sandbox/) |
 | Generic capture helper | stdout/stderr PIPE, one-shot | [`platform/process.py:185-190`](../../yuyutsava/platform/process.py#L185-L190) |
 | Daemon → Electron/vite UI | **deliberately not piped** — DEVNULL, own session | [`platform/process.py:106-143`](../../yuyutsava/platform/process.py#L106-L143) |
 | Task runner exec | `create_subprocess_exec` with explicit argv | [`agents/task_runner/executor.py:92,192`](../../yuyutsava/agents/task_runner/executor.py#L92) |
@@ -1317,7 +1305,7 @@ Where no push transport exists, the UI polls on a timer. There is no long-pollin
 |---|---|---|
 | TODO board list | [`todos/TodosPanel.jsx:254`](../../electron-app/src/renderer/components/todos/TodosPanel.jsx#L254) | 5 s (paused while a card is open) |
 | Sessions list | [`sessions/SessionsPanel.jsx:142`](../../electron-app/src/renderer/components/sessions/SessionsPanel.jsx#L142) | 5 s |
-| Background-task transcript | [`background-tasks/TaskDetail.jsx:139`](../../electron-app/src/renderer/components/background-tasks/TaskDetail.jsx#L139) | 1.5 s, only while live |
+| Background-task transcript | [`tasks/useTaskTranscript.js:60`](../../electron-app/src/renderer/components/tasks/useTaskTranscript.js#L60) | 1.5 s, only while live |
 | Daemon status (via IPC) | [`settings/SettingsPanel.jsx:101`](../../electron-app/src/renderer/components/settings/SettingsPanel.jsx#L101) | 3 s |
 | Tray status (main process) | [`main/index.js:199`](../../electron-app/src/main/index.js#L199) → `GET /health` | 4 s |
 

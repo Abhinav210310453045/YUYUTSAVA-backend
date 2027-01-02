@@ -19,6 +19,9 @@
 | Loopback (`127.*`, `localhost`, `::1`) | No auth (Electron unchanged) |
 | Non-loopback (e.g. tailnet) | `Authorization: Bearer <token>` on every request |
 
+- On every bind, a request from a web page of another origin, or under a host name that is
+  not this computer's, is refused with `403 foreign_page` or `unknown_host`
+  (`YUYUTSAVA_ALLOWED_HOSTS` adds names).
 - Token source: `YUYUTSAVA_API_TOKEN` env; auto-generated to
   `~/.yuyutsava/api_token` (0600) on first non-loopback boot when unset.
 - `GET /health` and `GET /v1/health` are always public (reachability probe
@@ -66,7 +69,7 @@ Keyset (cursor) pagination, newest-first, on the three list endpoints:
 ```json
 {
   "name": "yuyutsava",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "api_version": "v1",
   "capabilities": {
     "model_routing": true,      // YUYUTSAVA_MODEL_ROUTING=1 → tasks carry complexity/model
@@ -238,6 +241,10 @@ Request: `{"decision": "approve" | "approve_remember" | "modify" | "skip" | "ski
 #### `POST /v1/ask/{ask_id}/respond`
 Request: `{"response": "approve"}` — free text; for option asks send one of
 the offered options. Empty/whitespace defaults to `"reject"`.
+A permission question (`interrupt_value.type` is `"permission"`) offers `approve`,
+`session`, `project` and `reject` in `choices`. To allow several of its `server_tools`
+or `items`, answer with JSON as the text: `{"answer": "session", "pick": ["get_issue"]}`.
+Anything unclear is a no.
 `200 {"ok": true}` · `409 conflict` when the ask is gone.
 
 ### History
@@ -414,6 +421,13 @@ and retry, nothing was persisted.
 #### `GET /v1/rules` — bare array of active consent rules
 `[{"rule_id": "01J...", "topic_glob": "fs.*", "match_json": "{}", "decision": "auto_approve | auto_skip", "created_ts": ..., "expires_ts": null}]`
 #### `DELETE /v1/rules/{rule_id}` — `200 {"deleted": 1}`
+
+### Permissions
+
+#### `GET /v1/permissions` — `{project, level, sandboxed, sandbox, files: [{scope, about, rules, folders, problem}]}`
+#### `PUT /v1/permissions/level` — `{"level": "standard" | "careful" | "read_only"}` for the daemon's folder
+#### `DELETE /v1/permissions/{rule_id}` — take one back · `404` unknown
+Nothing here allows an action: that is only ever the answer to a question.
 
 ### Skills
 

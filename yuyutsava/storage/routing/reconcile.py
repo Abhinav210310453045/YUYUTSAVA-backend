@@ -108,22 +108,6 @@ EVENT_TABLE_SPECS: tuple[TableSpec, ...] = (
         jsonb=frozenset({"value_json"}),
         ts_cols=frozenset({"updated_ts"}),
     ),
-    TableSpec(
-        "consent_grants",
-        ("grant_id",),
-        (
-            "grant_id",
-            "domain",
-            "subject_key",
-            "decision",
-            "scope",
-            "scope_ref",
-            "created_ts",
-            "expires_ts",
-        ),
-        order=4,
-        ts_cols=frozenset({"created_ts", "expires_ts"}),
-    ),
 )
 
 

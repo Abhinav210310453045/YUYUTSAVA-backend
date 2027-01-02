@@ -33,6 +33,7 @@ EXPECTED = {
     "/last",
     "/expand",
     "/asks",
+    "/tasks",
     "/approve",
     "/reject",
     "/reply",
@@ -42,6 +43,7 @@ EXPECTED = {
     "/think",
     "/usage",
     "/context",
+    "/permissions",
     "/skills",
 }
 

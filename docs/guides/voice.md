@@ -41,7 +41,9 @@ python scripts/install.py     # the one way in; voice is on by default
 ```
 
 The installer pins the interpreter to `.python-version`, which the voice extra
-needs: its `onnxruntime<1.20` pin has no 3.13 wheel. A hand-rolled `uv sync
+needs: its `onnxruntime<1.20` pin has no 3.13 wheel, and on Linux openWakeWord's
+`tflite-runtime` stops at 3.11. An installed YUYUTSAVA sees to that itself: after
+`uv tool install --force "yuyutsava[voice]"` it gets a 3.11 of its own if yours is another. A hand-rolled `uv sync
 --extra voice` on the machine's newest Python is how that bites.
 
 Voice providers are **config-driven, not hardcoded** (Settings → "Voice" group):
@@ -162,7 +164,7 @@ IP (e.g. `http://100.x.y.z:7654`) and the bearer token if the daemon requires on
 - `config_schema.py` Voice group: `depends_key` gating (only the active provider's
   fields show); `WAKE_WORDS` marked hot-apply.
 - Electron `components/settings/WakeWordsEditor.jsx` — chip add/remove + presets +
-  custom; hot-applies via the voice events source, Save persists to `.env`.
+  custom; hot-applies via the voice events source, Save writes `settings.toml`.
 - Mobile `components/WakeWordsEditor.tsx` + `fetchEventsConfig`/`setVoiceWakeWords`
   → a "Voice — wake words" card in Settings.
 
@@ -242,7 +244,7 @@ Run these in order. Each row is a pass/fail check.
 5. **Replay:** tap **▶** on an assistant bubble → it replays.
 6. **Wake words (Settings):** the **Voice — wake words** card lists current words;
    add/remove → hot-applies on the daemon. (TTS/STT provider switches are **not**
-   editable from the phone — they live in the host's `.env`.)
+   editable from the phone — they live in the host's settings.)
 
 ---
 
@@ -302,8 +304,8 @@ Audio blobs live at `~/.yuyutsava/blobs/voice/<thread_id>/*.wav`.
    overlay** (foreground screen only); **not yet device-verified**.
 3. **Provider switches need a daemon restart** (the daemon reads `*_from_env` per
    new voice connection, but its `os.environ` only changes on restart; Save writes
-   `.env`, it doesn't mutate the live process). **Only wake words hot-apply.**
-4. **Mobile can't edit the host's `.env`** remotely → only wake words are editable
+   `settings.toml`, it doesn't mutate the live process). **Only wake words hot-apply.**
+4. **Mobile can't edit the host's settings** remotely → only wake words are editable
    from the phone; TTS/STT provider changes are desktop-only.
 5. **One shared agent bundle** per daemon for all conversations (isolated by
    `thread_id`); fine for single-user, worth idle-evicting later for memory.

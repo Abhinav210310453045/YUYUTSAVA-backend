@@ -20,10 +20,12 @@ reporter's is a statement about the parts, not work any one part does.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import json
 import logging
 import time
-from collections.abc import Callable
-from typing import Literal
+from collections.abc import Awaitable, Callable
+from typing import Any, Literal, Protocol
 
 from langgraph_sdk import get_client
 
@@ -49,6 +51,39 @@ CancelOutcome = Literal["cancelled", "finished", "unknown"]
 ContinueOutcome = Literal["started", "running", "unknown", "failed"]
 
 
+#: How much of a command's output a task view shows: its end.
+_SHOWN_BYTES = 200_000
+
+
+def _as_transcript(command: Any) -> list[dict]:
+    """A command as the one step it is, in the shape of a tool call and its result."""
+    text, _, _ = command.output.read(command.output.end - _SHOWN_BYTES)
+    ran = {"stdout": text, "stderr": command.note, "exit_code": command.exit_code or 0}
+    return [
+        {
+            "role": "tool_call",
+            "tool_name": "tr_execute",
+            "tool_args": json.dumps({"command": command.text}, ensure_ascii=False),
+            "text": "",
+        },
+        {
+            "role": "tool_result",
+            "tool_name": "tr_execute",
+            "text": json.dumps({"status": "success", "result": ran}, ensure_ascii=False),
+        },
+    ]
+
+
+class CommandTable(Protocol):
+    """The background commands (``agents.task_runner.commands.Commands``)."""
+
+    def by_id(self, task_id: str) -> Any | None: ...
+
+    async def stop(self, command: Any) -> bool: ...
+
+    async def aclose(self) -> None: ...
+
+
 class AsyncTaskHealthWatcher:
     """Polls a background-subagent host and acts on what it reports."""
 
@@ -65,7 +100,14 @@ class AsyncTaskHealthWatcher:
         headers: dict[str, str] | None = None,
         completion_sink: CompletionSink | None = None,
         launch_index: LaunchIndex | None = None,
+        commands: CommandTable | None = None,
+        on_stopped: Callable[[MirroredTask], Awaitable[None]] | None = None,
     ) -> None:
+        """*commands* are the background commands in the same mirror. They are no runs of
+        the host's, but whoever shows, stops or reads a task asks here for either.
+        *on_stopped* is told of a task the user stopped."""
+        self._on_stopped = on_stopped
+        self._commands = commands
         self._ctx = WatcherContext(
             mirror=mirror,
             ask=ask_handler,
@@ -101,6 +143,8 @@ class AsyncTaskHealthWatcher:
         self._loop_task = asyncio.create_task(self._run_loop(), name="async-task-watcher")
 
     async def shutdown(self) -> None:
+        if self._commands is not None:
+            await self._commands.aclose()
         self._stop.set()
         self._stop_listening()
         if self._loop_task is not None:
@@ -138,8 +182,7 @@ class AsyncTaskHealthWatcher:
         try:
             while not self._stop.is_set():
                 try:
-                    await self._poller.discover_new_threads()
-                    await self._poll_known_tasks()
+                    await self._cycle()
                 except Exception:
                     logger.exception("watcher cycle failed")
                 try:
@@ -149,6 +192,21 @@ class AsyncTaskHealthWatcher:
         finally:
             logger.debug("watcher loop exiting")
 
+    async def _cycle(self) -> None:
+        for task_id in self._ctx.launch_index.take_updated() if self._ctx.launch_index else []:
+            await self._alone(task_id, self._has_more_to_do(task_id))
+        for task, verdict in await self._poller.discover_new_threads():
+            await self._alone(task.task_id, self._act(task, verdict))
+        await self._poll_known_tasks()
+
+    @staticmethod
+    async def _alone(task_id: str, step: Awaitable[None]) -> None:
+        """Take a step for one task; what goes wrong in it is no reason to skip the rest."""
+        try:
+            await step
+        except Exception:
+            logger.exception("looking after background task %s failed", task_id)
+
     # ------------------------------------------------------------------
     # Routing
     # ------------------------------------------------------------------
@@ -156,23 +214,50 @@ class AsyncTaskHealthWatcher:
     async def _poll_known_tasks(self) -> None:
         """Ask the poller about every live task, and act on what it says."""
         for task in self._ctx.mirror.list_non_terminal():
-            if task.task_id in self._asking:
-                continue
-            verdict = await self._poller.classify(task)
-            if verdict is None:
-                continue
-            if verdict.kind == "timeout":
-                await self._terminal.enforce_timeout(task)
-            elif verdict.kind == "interrupted":
-                self._ask_aside(task, verdict)
-            elif verdict.kind == "terminal":
-                if verdict.status == "error":
-                    # A run that errored on an orphaned tool_call leaves the
-                    # thread wedged: every later read fails validation. Patch
-                    # it with the thread already in hand, then report the
-                    # error normally.
-                    await self._terminal.heal_orphaned_tool_calls(task, verdict.thread)
-                await self._terminal.report(task, verdict.run, verdict.status)
+            if task.task_id not in self._asking:
+                await self._alone(task.task_id, self._look_after(task))
+
+    async def _look_after(self, task: MirroredTask) -> None:
+        verdict = await self._poller.classify(task)
+        if verdict is not None:
+            await self._act(task, verdict)
+
+    async def _act(self, task: MirroredTask, verdict: Verdict) -> None:
+        if verdict.kind == "timeout":
+            await self._terminal.enforce_timeout(task)
+        elif verdict.kind == "interrupted":
+            self._ask_aside(task, verdict)
+        elif verdict.kind == "terminal":
+            if verdict.status == "error" and verdict.thread is not None:
+                # A run that errored on an orphaned tool_call leaves the
+                # thread wedged: every later read fails validation. Patch
+                # it with the thread already in hand, then report the
+                # error normally.
+                await self._terminal.heal_orphaned_tool_calls(task, verdict.thread)
+            await self._terminal.report(task, verdict.run, verdict.status, verdict.thread)
+
+    async def _has_more_to_do(self, task_id: str) -> None:
+        """The agent gave a task new instructions. One that was finished runs again, and
+        its new answer is brought back like the first."""
+        task = self._ctx.mirror.get(task_id)
+        if task is None:
+            await self._ctx.mirror.expect_again(task_id)
+        elif task.is_terminal():
+            with contextlib.suppress(Exception):  # at worst its old steps are shown again
+                await self._poller.skip_what_was_reported(task)
+            await self._runs_again(task, await self._poller.latest_instruction(task) or "")
+
+    async def _runs_again(self, task: MirroredTask, instruction: str = "") -> None:
+        again = await self._ctx.mirror.start_again(task.task_id, instruction) or task
+        await self._ctx.emit_task(
+            again,
+            AsyncTaskStartedPayload(
+                task_id=again.task_id,
+                agent_name=again.agent_name,
+                instruction_preview=again.instruction[:200],
+                ts=time.time(),
+            ),
+        )
 
     def _ask_aside(self, task: MirroredTask, verdict: Verdict) -> None:
         asking = asyncio.create_task(
@@ -209,11 +294,17 @@ class AsyncTaskHealthWatcher:
         if task.is_terminal():
             return "finished"
         await self._ctx.mirror.mark_notified(task_id)
-        asking = self._asking.get(task_id)
-        if asking is not None:
-            await cancel_and_reap(asking, what="background task question")
-        await self._cancel_runs(task)
-        await self._terminal.report(task, {}, "cancelled")
+        command = self._commands.by_id(task_id) if self._commands is not None else None
+        if command is not None:
+            await self._commands.stop(command)
+        else:
+            asking = self._asking.get(task_id)
+            if asking is not None:
+                await cancel_and_reap(asking, what="background task question")
+            await self._cancel_runs(task)
+            await self._terminal.report(task, {}, "cancelled")
+        if self._on_stopped is not None:
+            await self._on_stopped(task)
         return "cancelled"
 
     async def continue_task(self, task_id: str, model: str = "") -> ContinueOutcome:
@@ -239,16 +330,7 @@ class AsyncTaskHealthWatcher:
         except Exception:  # noqa: BLE001 — told to the user, who can start it afresh
             logger.exception("could not continue background task %s", task_id)
             return "failed"
-        await self._ctx.mirror.start_again(task_id)
-        await self._ctx.emit_task(
-            task,
-            AsyncTaskStartedPayload(
-                task_id=task_id,
-                agent_name=task.agent_name,
-                instruction_preview=task.instruction[:200],
-                ts=time.time(),
-            ),
-        )
+        await self._runs_again(task)
         return "started"
 
     async def resume_interrupt(self, task_id: str, interrupt_id: str | None, reply: str) -> bool:
@@ -256,7 +338,10 @@ class AsyncTaskHealthWatcher:
         return await self._interrupts.resume(task_id, interrupt_id, reply)
 
     async def get_task_transcript(self, task_id: str) -> list[dict] | None:
-        """The sub-thread's messages, for the UI's per-task log view."""
+        """The sub-thread's messages, or a command's output, for the per-task log view."""
+        command = self._commands.by_id(task_id) if self._commands is not None else None
+        if command is not None:
+            return _as_transcript(command)
         return await self._poller.get_task_transcript(task_id)
 
 

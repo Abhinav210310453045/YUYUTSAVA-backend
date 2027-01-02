@@ -68,7 +68,6 @@ RESEARCH_PROFILE = AgentProfile(
     todo_scope="capture",
     agent_memory_namespace="research",
     skill_injector_scope="research",
-    permission=Requirement.NEVER,
     budget=Requirement.ALWAYS,
 )
 

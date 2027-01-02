@@ -104,9 +104,11 @@ def _hermetic():
     state dir), so the snapshot used to hash the developer's own ``~/.yuyutsava``.
     ``host_profile`` is imported by name into many modules, so every binding of
     it is swapped — including the defining module's, for modules first imported
-    during the capture.
+    during the capture. The prompt also says what is peculiar about this
+    computer's sandbox; the snapshot has one with nothing to say.
     """
     from yuyutsava.platform import hostprofile
+    from yuyutsava.sandbox import Status
 
     real = hostprofile.host_profile
     pinned = dataclasses.replace(real(), **_PINNED_HOST)
@@ -118,6 +120,10 @@ def _hermetic():
     with (
         tempfile.TemporaryDirectory() as home,
         mock.patch.dict(os.environ, {"YUYUTSAVA_HOME": home, **_FAKE_PROVIDER_ENV}),
+        mock.patch(
+            "yuyutsava.sandbox.run.status",
+            return_value=Status("seatbelt", "Pretended.", writes_project=True),
+        ),
     ):
         for module in bound:
             module.host_profile = fake
@@ -537,14 +543,11 @@ def fingerprint_cli(**overrides: Any) -> dict[str, Any]:
 
 def capture_cli(
     *,
-    execution_mode: str = "local",
-    docker_settings: Any = None,
     local_settings: Any = None,
     **overrides: Any,
 ) -> tuple[Any, dict[str, Any]]:
     """Build the CLI agent offline: its ``AgentBundle`` and the captured
-    ``create_deep_agent`` kwargs. Docker mode needs ``DockerSandboxBackend``
-    patched on ``engine`` by the caller — this never starts a container."""
+    ``create_deep_agent`` kwargs."""
     from test.support.targets import anthropic_target
     from yuyutsava.agents.general_purpose.agent import GeneralPurposeAgent
     from yuyutsava.agents.task_runner.agent import TaskRunnerAgent
@@ -565,7 +568,6 @@ def capture_cli(
     )
     deps, rest = _split_overrides(
         overrides,
-        permission_check=True,
         search_config=search,
         subagents=[gp],
         board=_board(),
@@ -577,8 +579,6 @@ def capture_cli(
             ws,
             anthropic_target(),
             deps=deps,
-            execution_mode=execution_mode,
-            docker_settings=docker_settings,
             local_settings=local_settings or LocalSettings(),
             **rest,
         )
@@ -594,7 +594,6 @@ def fingerprint_tinker(**overrides: Any) -> dict[str, Any]:
     card_ws.mkdir(parents=True, exist_ok=True)
     deps, rest = _split_overrides(
         overrides,
-        permission_check=True,
         search_config=SearchConfig(tavily_api_key="dummy", exa_api_key="dummy"),
         board=_board(),
         visual_store=_visuals(),

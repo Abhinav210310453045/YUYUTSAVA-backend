@@ -19,7 +19,7 @@ from unittest import mock
 from yuyutsava.cli import cli
 
 #: Every command a user can type. Pinned so removing one is a deliberate act.
-EXPECTED = {"chat", "daemon", "attach", "prefs", "models", "setup", "config"}
+EXPECTED = {"chat", "daemon", "attach", "prefs", "models", "setup", "config", "permissions"}
 
 
 class TheSubcommandSurface(unittest.TestCase):

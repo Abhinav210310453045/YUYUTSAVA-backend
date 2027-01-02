@@ -1,0 +1,149 @@
+name: Release
+
+# A version tag starts it; what it does and when is in CONTRIBUTING.md (Making a
+# release). Nothing is published until the owner approves the `pypi` environment.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+rc[0-9]+"]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Build the wheel, from the tested versions
+        run: >
+          uv run --no-project --python 3.12 --with tomlkit --with packaging
+          python scripts/build_release.py --tag "$GITHUB_REF_NAME"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel
+          path: dist/*.whl
+          if-no-files-found: error
+
+  # The way a user installs it, on a machine that has never seen the repository.
+  install:
+    name: Clean install (${{ matrix.os }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Any library that has to be compiled fails here, not on a user's machine.
+      CC: "false"
+      CXX: "false"
+      UV_FIND_LINKS: ${{ github.workspace }}/wheel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: checkout
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheel
+          path: wheel
+
+      # The scripts users run, finding this wheel where PyPI will have it later.
+      # The second run is what updating does.
+      - name: Install it (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: |
+          YUYUTSAVA_VERSION="${GITHUB_REF_NAME#v}" sh checkout/install.sh
+          sh checkout/install.sh
+
+      - name: Install it (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:YUYUTSAVA_VERSION = $env:GITHUB_REF_NAME.Substring(1)
+          & .\checkout\install.ps1
+          $env:YUYUTSAVA_VERSION = ""
+          & .\checkout\install.ps1
+
+      - name: Put the command on this job's PATH
+        run: uv tool dir --bin >> "$GITHUB_PATH"
+
+      - name: It starts, and knows its version
+        working-directory: ${{ runner.temp }}
+        run: |
+          test "$(yuyutsava --version | tr -d '\r')" = "yuyutsava ${GITHUB_REF_NAME#v}"
+          yuyutsava --help > /dev/null
+          yuyutsava config set YUYUTSAVA_REPL_SMOOTH 0
+          yuyutsava config get YUYUTSAVA_REPL_SMOOTH | grep "settings.toml"
+          test ! -e ~/.yuyutsava/.env
+
+      - name: Its libraries are the tested ones
+        run: |
+          tool="$(uv tool dir)/yuyutsava"
+          python="$tool/bin/python"
+          [ -e "$python" ] || python="$tool/Scripts/python.exe"
+          uv run --no-project --python 3.12 --with tomlkit --with packaging \
+            python checkout/scripts/build_release.py --compare "$python"
+
+  publish:
+    name: Publish to PyPI
+    needs: install
+    runs-on: ubuntu-latest
+    # The owner approves this environment in GitHub before the job starts.
+    environment:
+      name: pypi
+      url: https://pypi.org/project/yuyutsava/
+    permissions:
+      id-token: write # PyPI trusted publishing: no password or token is stored
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheel
+          path: dist
+
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  notes:
+    name: GitHub release
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheel
+          path: dist
+
+      - name: Create it, with this version's changelog
+        run: |
+          uv run --no-project --python 3.12 --with tomlkit --with packaging \
+            python scripts/build_release.py --tag "$GITHUB_REF_NAME" --notes > notes.md
+          case "$GITHUB_REF_NAME" in *rc*) kind=--prerelease ;; *) kind=--latest ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/*.whl \
+            --title "YUYUTSAVA ${GITHUB_REF_NAME#v}" --notes-file notes.md "$kind"

@@ -21,7 +21,7 @@ import unittest
 from unittest.mock import patch
 
 from yuyutsava.config.checks import Check
-from yuyutsava.setup.containers import SERVICES, DockerContainers
+from yuyutsava.setup.containers import PACKAGED, SERVICES, DockerContainers
 
 
 def _done(code: int = 0, out: str = "", err: str = "") -> subprocess.CompletedProcess[str]:
@@ -51,6 +51,16 @@ class TheCommands(_Containers):
             "docker compose -f docker-compose.kroki.yml up -d kroki",
         )
         self.assertEqual(containers.command("langfuse"), "docker compose --profile langfuse up -d")
+
+    def test_an_installed_copy_uses_its_own_files_from_any_folder(self) -> None:
+        # The project is named too: compose would otherwise take it from the folder,
+        # and lose sight of the databases when an upgrade moved it.
+        with patch("yuyutsava.setup.containers.checkout_root", return_value=None):
+            command = self.containers().command("postgres")
+        self.assertEqual(
+            command,
+            f"docker compose -p yuyutsava -f {PACKAGED / 'docker-compose.yml'} up -d postgres",
+        )
 
     def test_every_service_names_the_probe_that_proves_it_works(self) -> None:
         from yuyutsava.config.checks import PROBES

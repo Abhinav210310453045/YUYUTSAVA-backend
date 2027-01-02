@@ -74,6 +74,19 @@ def has_line_reader() -> bool:
     return _reader is not None
 
 
+#: Held while a question is on screen. The chat's agent and its background tasks can ask
+#: at the same moment, and a second question must not take the answer meant for the first.
+_one_question: asyncio.Lock | None = None
+
+
+def one_question() -> asyncio.Lock:
+    """Hold it from showing a question until its answer is read."""
+    global _one_question
+    if _one_question is None:
+        _one_question = asyncio.Lock()
+    return _one_question
+
+
 async def read_line(prompt: str) -> str | None:
     """One line of user input, stripped, or ``None`` if it cannot be read."""
     reader = _reader

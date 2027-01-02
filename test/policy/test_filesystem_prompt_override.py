@@ -100,13 +100,11 @@ def _render_prompt(mcp_tools: list | None = None, mcp_connectors: str = "") -> d
             deps=MasterDeps(
                 board=fake_board(),
                 visual_store=visuals,
-                permission_check=True,
                 search_config=search_config,
                 subagents=[general_purpose],
                 mcp_tools=mcp_tools,
                 mcp_connectors=mcp_connectors,
             ),
-            execution_mode="local",
             local_settings=LocalSettings(),
         )
         # ``ainvoke``, not ``invoke``: LangChain picks the sync or async

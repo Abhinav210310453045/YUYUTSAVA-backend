@@ -237,7 +237,14 @@ DOMAINS: tuple[PersistedDomain, ...] = (
     PersistedDomain("todo_note_chunks", None, BOTH, PurgeMode.KEEP),
     PersistedDomain("skills", None, BOTH, PurgeMode.KEEP),
     PersistedDomain("consent_rules", None, BOTH, PurgeMode.KEEP),
-    PersistedDomain("consent_grants", None, BOTH, PurgeMode.KEEP),
+    PersistedDomain(
+        "consent_grants",
+        None,
+        BOTH,
+        PurgeMode.KEEP,
+        note="No longer read or written: saved permissions are the JSON files of "
+        "yuyutsava.permissions.store. The table stays so older databases open.",
+    ),
     PersistedDomain("user_prefs", None, BOTH, PurgeMode.KEEP),
     PersistedDomain("tool_call_counters", None, BOTH, PurgeMode.KEEP),
     PersistedDomain(

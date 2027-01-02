@@ -34,6 +34,7 @@ from yuyutsava.core.model_choice import ModelChooser
 from yuyutsava.core.stores import build_master_stores, standalone_board
 from yuyutsava.llm.selection import TaskModels
 from yuyutsava.llm.target import ModelTarget
+from yuyutsava.permissions import Gateway
 from yuyutsava.skills.registry import SkillRegistry
 from yuyutsava.storage.paths import WorkspaceLayout
 
@@ -72,7 +73,7 @@ async def build_tinker_stack(
 
     # The general-purpose subagent works inside the SAME card workspace, so a
     # delegated research/build step lands its files on the card. It and the
-    # tinker master share one gateway, on the daemon's policy and consent.
+    # tinker master share one gateway.
     card_ws = card_workspace.resolve()
     card_layout = WorkspaceLayout.for_workspace(card_ws)
     # Materialize <card>/.yuyutsava (sync mkdir → off-loop; see storage.paths).
@@ -81,10 +82,10 @@ async def build_tinker_stack(
         wiring.visual_store if wiring.visual_store is not None else stores.factory.visuals()
     )
     task_runner = TaskRunnerAgent(
-        workspace_root=card_ws,
-        sandbox_root=card_layout.sandbox,
-        policy=wiring.policy,
-        consent=wiring.consent,
+        card_ws,
+        card_layout.sandbox,
+        gateway=Gateway(card_ws, layout=card_layout),
+        longest_command=bash_timeout_sec,
     )
     general_purpose = GeneralPurposeAgent(
         task_runner=task_runner,
@@ -132,8 +133,6 @@ async def build_tinker_stack(
         card_ws,
         settings,
         deps=MasterDeps(
-            bash_timeout_sec=bash_timeout_sec,
-            permission_check=True,
             search_config=search_config,
             checkpointer=checkpointer,
             subagents=[general_purpose],

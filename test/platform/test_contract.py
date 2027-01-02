@@ -165,6 +165,72 @@ class RunCaptureIsLoopAgnostic(unittest.TestCase):
             asyncio.run(run_capture([PY, "-c", "import time; time.sleep(60)"], timeout=0.5))
         self.assertLess(time.monotonic() - started, 10, "the timeout did not stop the wait")
 
+    def _background(self, pidfile: Path, *, detached: bool) -> list[str]:
+        """A command that starts a 60 s program and then waits for it."""
+        child = (
+            f"import os,time; open({str(pidfile)!r},'w').write(str(os.getpid())); time.sleep(60)"
+        )
+        parent = (
+            "import subprocess,sys,time; "
+            f"subprocess.Popen([sys.executable,'-c',{child!r}],start_new_session={detached}); "
+        )
+        return [PY, "-c", parent]
+
+    def _pid(self, pidfile: Path) -> int:
+        self.assertTrue(_wait_until(lambda: pidfile.exists() and pidfile.read_text()))
+        return int(pidfile.read_text())
+
+    def test_a_timeout_stops_what_the_command_started(self) -> None:
+        """It used to kill the shell only, wait for the rest, and leave them running."""
+        for detached in (False, True):
+            with self.subTest(own_session=detached), tempfile.TemporaryDirectory() as tmp:
+                pidfile = Path(tmp) / "pid"
+                argv = self._background(pidfile, detached=detached)
+                argv[-1] += "time.sleep(60)"
+                started = time.monotonic()
+                with self.assertRaises(asyncio.TimeoutError):
+                    asyncio.run(run_capture(argv, timeout=3))
+                self.assertLess(time.monotonic() - started, 15)
+                self.assertTrue(_wait_until(lambda: not pid_alive(self._pid(pidfile))))
+
+    def test_a_background_part_does_not_hold_a_finished_command(self) -> None:
+        for stop in (False, True):
+            with self.subTest(stop_leftovers=stop), tempfile.TemporaryDirectory() as tmp:
+                pidfile = Path(tmp) / "pid"
+                argv = self._background(pidfile, detached=False)
+                argv[-1] += "time.sleep(2); print('done')"
+                started = time.monotonic()
+                out, _, rc = asyncio.run(run_capture(argv, timeout=50, stop_leftovers=stop))
+                self.assertLess(time.monotonic() - started, 30)
+                self.assertEqual((out.decode().strip(), rc), ("done", 0))
+                left = self._pid(pidfile)
+                self.assertEqual(pid_alive(left), not stop)
+                kill_tree(left, timeout=2)
+
+    def test_cancelling_stops_the_command(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pidfile = Path(tmp) / "pid"
+            code = f"import os,time; open({str(pidfile)!r},'w').write(str(os.getpid())); time.sleep(60)"
+
+            async def _cancelled() -> None:
+                task = asyncio.ensure_future(run_capture([PY, "-c", code]))
+                while not (pidfile.exists() and pidfile.read_text()):
+                    await asyncio.sleep(0.05)
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+
+            if sys.platform == "win32":
+                self.skipTest("a worker thread cannot be cancelled")
+            asyncio.run(_cancelled())
+            self.assertTrue(_wait_until(lambda: not pid_alive(self._pid(pidfile))))
+
+    def test_the_command_cannot_read_what_the_user_types(self) -> None:
+        out, _, _ = asyncio.run(
+            run_capture([PY, "-c", "import sys; print(repr(sys.stdin.read()))"], timeout=20)
+        )
+        self.assertEqual(out.decode().strip(), "''")
+
 
 class TheHostProfileDescribesThisHost(unittest.TestCase):
     def setUp(self) -> None:

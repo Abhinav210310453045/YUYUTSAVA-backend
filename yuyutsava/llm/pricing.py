@@ -68,7 +68,7 @@ def _read_json(path: Path) -> dict:
     if not path.exists():
         return {}
     try:
-        obj = json.loads(path.read_text())
+        obj = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise _UnreadableFile(str(exc)) from exc
     if not isinstance(obj, dict):

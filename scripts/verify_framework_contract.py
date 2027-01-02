@@ -155,7 +155,6 @@ def main() -> int:
             "override still keyed on spec['name'] (silent-failure seam)",
             contract.test_general_purpose_auto_add_still_name_keyed,
         ),
-        ("docker backend satisfies protocol", contract.test_docker_backend_satisfies_protocol),
         ("backend= accepts a protocol instance", contract.test_backend_accepts_protocol_instance),
         (
             "no build path reintroduced a backend factory",
@@ -196,6 +195,14 @@ def main() -> int:
         (
             "Gemini 3 function calls get a thought signature on Vertex (genai)",
             genai_vertex.test_gemini_3_function_calls_without_a_signature_get_one,
+        ),
+        (
+            "genai knows a Gemini after 3 as a later one",
+            genai_vertex.test_a_later_gemini_is_not_taken_for_an_old_one,
+        ),
+        (
+            "a reply of text and blocks joins, whatever it says",
+            genai_vertex.test_a_reply_of_text_and_blocks_joins_whatever_it_says,
         ),
         (
             "genai converts a JSON Schema type list",

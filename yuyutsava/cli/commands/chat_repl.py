@@ -27,6 +27,8 @@ import os
 import sys
 import time
 import traceback
+import uuid
+from collections import deque
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
@@ -39,11 +41,15 @@ from prompt_toolkit.history import FileHistory
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.patch_stdout import patch_stdout
 
+from yuyutsava.aio.tasks import cancel_and_reap
 from yuyutsava.ansi import BOLD, CHROME, CLEAR_SCREEN, DIM, RED, RESET, YELLOW, YOU
+from yuyutsava.async_subagents.launch_index import LaunchIndex
 from yuyutsava.cli.attach import TerminalFiles
+from yuyutsava.cli.background import BackgroundWork
 from yuyutsava.cli.background_approvals import BackgroundApprovals
 from yuyutsava.cli.commands.options import ChatOptions
-from yuyutsava.cli.line_reader import read_line
+from yuyutsava.cli.commands.permissions import chat_permissions
+from yuyutsava.cli.line_reader import one_question, read_line
 from yuyutsava.cli.model_command import ModelCommand
 from yuyutsava.cli.model_prompt import ModelPrompt
 from yuyutsava.cli.render import panels, reports, startup
@@ -65,7 +71,6 @@ from yuyutsava.cli.tooling import cleanup_local_sandbox
 from yuyutsava.cli.usage import format_usage, session_usage
 from yuyutsava.config.env import env_flag
 from yuyutsava.config.logs import silence_plumbing_loggers
-from yuyutsava.consent import decision_token as _decision_token
 from yuyutsava.conversation import ConversationService
 from yuyutsava.core.agent_stack import build_agent_stack
 from yuyutsava.core.app_context import open_events_store
@@ -74,8 +79,13 @@ from yuyutsava.llm.config.store import ConfigStore
 from yuyutsava.llm.desk import model_desk
 from yuyutsava.llm.failures import describe_model_failure
 from yuyutsava.llm.health import model_health
-from yuyutsava.llm.quirks.attached_files import FilePointer
+from yuyutsava.llm.quirks.attached_files import FilePointer, message_with_files
 from yuyutsava.llm.quirks.retrying import add_wait_listener
+from yuyutsava.permissions.answers import decision_token as _decision_token
+from yuyutsava.permissions.answers import permission_keys
+from yuyutsava.platform.process import before_going
+from yuyutsava.policy.builtin.inbox import Arrival, Inbox
+from yuyutsava.policy.interrupt_format import body_for_interrupt, options_for_interrupt
 from yuyutsava.prefs.runtime import UNDISABLEABLE, RuntimeSettings
 from yuyutsava.skills.injector import add_recall_listener
 from yuyutsava.storage.paths import models_config_path, secrets_path, state_dir
@@ -85,6 +95,7 @@ from yuyutsava.storage.sessions import (
     build_checkpointer,
     session_store_for,
 )
+from yuyutsava.text import flatten_content
 
 logger = logging.getLogger("yuyutsava.cli.commands.chat_repl")
 
@@ -115,7 +126,7 @@ def quieten_chat_loggers(*, debug_plumbing: bool, verbose: bool) -> None:
             "yuyutsava.task_runner",
             "yuyutsava.agents.task_runner.tools",
             "yuyutsava.discovery.tool_registry",
-            "yuyutsava.policy.builtin.command_safety",
+            "yuyutsava.permissions.gateway",
             # Startup chatter folded into the banner status line instead:
             # "pg pool: open", "pg migrations: at vN", "Langfuse not active".
             # REPL-scoped on purpose — the daemon keeps these lines.
@@ -150,7 +161,7 @@ def quieten_chat_loggers(*, debug_plumbing: bool, verbose: bool) -> None:
                 logging.getLogger(_name).setLevel(logging.CRITICAL)
 
 
-async def run_one_turn(
+async def run_one_turn(  # noqa: PLR0913 — one turn and everything around it
     convo: Any,
     text: str,
     *,
@@ -159,10 +170,12 @@ async def run_one_turn(
     dashboard: "ChatDashboard | None",
     retry: bool = False,
     files: tuple[FilePointer, ...] = (),
+    background: BackgroundWork | None = None,
 ) -> bool:
     """Run one turn and fail soft. False when it did not finish.
 
     ``retry`` sends nothing: the model runs again on the history (``/retry``).
+    ``background`` is told of the tasks the turn starts.
 
     The renderer is the terminal's output adapter and ``ask_handler`` its HITL
     bridge; everything else here is about not ending the session over a turn.
@@ -170,6 +183,12 @@ async def run_one_turn(
     a turn that was cancelled or never reached the model.
     """
     prompt = ModelPrompt(convo.thread_id, renderer=renderer)
+
+    async def on_event(event: Any) -> None:
+        if background is not None:
+            background.noticed(event, thread_id=convo.thread_id)
+        await prompt.on_event(event)
+
     try:
         renderer.begin_turn()
         if dashboard is not None:
@@ -179,7 +198,7 @@ async def run_one_turn(
         await convo.run_turn(
             text,
             files=files,
-            on_event=prompt.on_event,
+            on_event=on_event,
             ask_handler=ask_handler,
             run_name="cli-chat",
             keep_full_payloads=True,
@@ -412,6 +431,11 @@ SLASH_COMMANDS: tuple[SlashCommand, ...] = (
     SlashCommand("/ring", "list recent tool calls/results with their [#n] indices"),
     SlashCommand("/last", "print the last k captured payloads in full (default 1)", usage="[k]"),
     SlashCommand("/expand", "print the full body of the [#n] entry", usage="<n>"),
+    SlashCommand(
+        "/tasks",
+        "what works in the background: /tasks 2 shows one, /tasks stop 2 stops it",
+        group=1,
+    ),
     SlashCommand("/asks", "list pending background approvals", group=1),
     SlashCommand("/approve", "approve a pending background ask", usage="[id]", group=1),
     SlashCommand("/reject", "reject a pending background ask", usage="[id]", group=1),
@@ -420,6 +444,11 @@ SLASH_COMMANDS: tuple[SlashCommand, ...] = (
     SlashCommand("/subagents", "dedicated subagents: /subagents off face-watcher", group=2),
     SlashCommand("/model", "this chat's model: /model to list, /model <n|name> to switch", group=2),
     SlashCommand("/think", "how hard this chat thinks: /think to list, /think <level>", group=2),
+    SlashCommand(
+        "/permissions",
+        "what this chat may do: /permissions remove <id>, /permissions level careful",
+        group=2,
+    ),
     SlashCommand("/usage", "tokens and estimated cost for this session", group=2),
     SlashCommand("/context", "what is in the context window right now, by segment", group=2),
     SlashCommand("/skills", "skills recalled this turn, and all available ones", group=2),
@@ -470,56 +499,53 @@ def make_ask_handler(renderer: "ChatRenderer", console: Any = None):
         )
         itype = payload.get("type", "")
 
-        with renderer.pause():
-            print(file=sys.stderr)
-            if itype == "user_question":
-                if console is not None:
-                    panels.print_ask_panel(console, payload)
-                else:
-                    print(f"{YELLOW}? {panels.headline(payload)}{RESET}", file=sys.stderr)
-                    body = payload.get("body") or payload.get("question") or ""
-                    if body:
-                        print(f"  {body}", file=sys.stderr)
-                answer = await read_line("answer> ")
-                if answer is None:
-                    return "reject"
-                return answer.strip() or "no response"
+        async with one_question():
+            with renderer.pause():
+                return await _asked(payload, itype)
 
+    async def _asked(payload: dict[str, Any], itype: str) -> str:
+        print(file=sys.stderr)
+        if itype == "user_question":
             if console is not None:
                 panels.print_ask_panel(console, payload)
             else:
-                print(f"{YELLOW}▣ {panels.headline(payload)}{RESET}", file=sys.stderr)
-                reports.print_permission_payload(payload)
-                # Offer the allowlist scopes for every task-runner operation type
-                # (matches the daemon's options_for_interrupt). [s]ession /
-                # [p]roject remember the op for the whole workspace so it isn't
-                # re-asked per file/subfolder.
-                print(f"  {DIM}{panels.options_hint(itype)}{RESET}", file=sys.stderr)
+                print(f"{YELLOW}? {panels.headline(payload)}{RESET}", file=sys.stderr)
+                body = payload.get("body") or payload.get("question") or ""
+                if body:
+                    print(f"  {body}", file=sys.stderr)
+            answer = await read_line("answer> ")
+            if answer is None:
+                return "reject"
+            return answer.strip() or "no response"
 
-            # Re-prompt on a blank / unrecognized line instead of silently
-            # rejecting: with several parallel asks under prompt_toolkit, a stray
-            # buffered line could otherwise be misread as a rejection. Explicit
-            # reject words and EOF/Ctrl-C still reject; retries are capped so a
-            # closed stdin can't spin forever.
-            for _ in range(3):
-                raw = await read_line("approve/reject> ")
-                if raw is None:
-                    return "reject"
-                raw = raw.strip()
-                if not raw:
-                    continue
-                token = _decision_token(raw)
-                if token is not None:
-                    return token
-                # The same hint the card printed, not a second spelling of
-                # it: the hardcoded one offered [s]ession and [p]roject for
-                # every interrupt type, including the ones that cannot store
-                # a grant, so it taught keys that do nothing.
-                print(
-                    f"  {DIM}please answer: {panels.options_hint(itype)}{RESET}",
-                    file=sys.stderr,
-                )
-            return "reject"
+        # Only what this question offers: a key that would save nothing
+        # must not be taught.
+        keys = permission_keys(options_for_interrupt(payload))
+        if console is not None:
+            panels.print_ask_panel(console, payload)
+        else:
+            print(f"{YELLOW}▣ {panels.headline(payload)}{RESET}", file=sys.stderr)
+            for line in body_for_interrupt(payload).splitlines():
+                print(f"  {line}", file=sys.stderr)
+            print(f"  {DIM}{keys}{RESET}", file=sys.stderr)
+
+        # Re-prompt on a blank / unrecognized line instead of silently
+        # rejecting: with several parallel asks under prompt_toolkit, a stray
+        # buffered line could otherwise be misread as a rejection. Explicit
+        # reject words and EOF/Ctrl-C still reject; retries are capped so a
+        # closed stdin can't spin forever.
+        for _ in range(3):
+            raw = await read_line("approve/reject> ")
+            if raw is None:
+                return "reject"
+            raw = raw.strip()
+            if not raw:
+                continue
+            token = _decision_token(raw, names=True)
+            if token is not None:
+                return token
+            print(f"  {DIM}please answer: {keys}{RESET}", file=sys.stderr)
+        return "reject"
 
     return _ask_handler
 
@@ -729,6 +755,8 @@ class ReplCommands:
     #: ``/model``; absent where the chat has no session store to keep a choice in.
     model_command: ModelCommand | None = None
     think_command: ThinkCommand | None = None
+    #: The chat's background tasks; absent where it can have none.
+    background: BackgroundWork | None = None
 
     @property
     def banner_width(self) -> int | None:
@@ -746,7 +774,7 @@ class ReplCommands:
         if self.remote is not None:
             if cmd is not None and await _handle_ask_command(cmd, self.remote):
                 return Outcome.HANDLED
-            if await self._answered_a_pending_ask(line):
+            if await self.answered_a_pending_ask(line):
                 return Outcome.HANDLED
         if cmd is None:
             return Outcome.NOT_A_COMMAND
@@ -760,9 +788,11 @@ class ReplCommands:
         report = {
             "/model": self._model,
             "/think": self._think,
+            "/permissions": self._permissions,
             "/usage": self._usage,
             "/context": self._context,
             "/skills": self._skills,
+            "/tasks": self.tasks,
         }.get(head)
         if report is not None:
             await report(cmd)
@@ -810,10 +840,24 @@ class ReplCommands:
     async def _context(self, cmd: CommandLine) -> None:
         reports.print_context(self.session.thread_id, self.console)
 
+    async def _permissions(self, cmd: CommandLine) -> None:
+        said = await asyncio.to_thread(
+            chat_permissions, cmd.args, self.workspace, self.session.thread_id
+        )
+        print("\n".join(said), file=sys.stderr)
+
+    async def tasks(self, cmd: CommandLine) -> None:
+        lines = (
+            await self.background.command(cmd.args)
+            if self.background is not None
+            else [f"  {DIM}background tasks are off{RESET}"]
+        )
+        print("\n".join(lines), file=sys.stderr)
+
     async def _skills(self, cmd: CommandLine) -> None:
         reports.print_skills(self.bundle.layout)
 
-    async def _answered_a_pending_ask(self, line: str) -> bool:
+    async def answered_a_pending_ask(self, line: str) -> bool:
         """A bare decision word answers the oldest pending approval.
 
         ``y``/``n``/``approve``/``session``/``p`` and friends, with the id
@@ -822,7 +866,7 @@ class ReplCommands:
         reaches the agent.
         """
         token = _decision_token(line)
-        if token is None or not self.remote.list_pending():
+        if token is None or self.remote is None or not self.remote.list_pending():
             return False
         print(f"  {await self.remote.answer('', token)}", file=sys.stderr)
         remaining = len(self.remote.list_pending())
@@ -923,7 +967,10 @@ def _paste_keys(paste: Callable[[], None]) -> KeyBindings:
 
 
 def make_input_reader(
-    dashboard: Any, history_path: Path, paste: Callable[[], None]
+    dashboard: Any,
+    history_path: Path,
+    paste: Callable[[], None],
+    background_line: Callable[[], str] = lambda: "",
 ) -> Callable[[], Awaitable[str]]:
     """Where the REPL's next line comes from, for this terminal.
 
@@ -932,6 +979,9 @@ def make_input_reader(
     PromptSession would fight it for the terminal. A TTY gets prompt_toolkit;
     piped input (tests, automation) falls back to plain blocking ``input()``
     in a thread so the REPL still works. Raises ``EOFError`` on Ctrl+D.
+
+    Cancelling a read keeps what was typed for the next one. *background_line* is
+    shown above the prompt, where there is no panel to show it in.
     """
     # wrap_lines=True + full-width input area: the input editor spans the
     # whole terminal column count and wraps long lines instead of scrolling
@@ -949,7 +999,11 @@ def make_input_reader(
         else None
     )
 
+    #: What was typed when something took the prompt away; the next one starts with it.
+    draft = ""
+
     async def _read_input() -> str:
+        nonlocal draft
         if dashboard is not None:
             line = await dashboard.read_input()
             if line is None:
@@ -958,13 +1012,35 @@ def make_input_reader(
         if prompt_session is not None:
             # ANSI(...) wrapper: prompt_toolkit otherwise renders the
             # raw escape bytes as visible characters (^[[36m…).
-            with patch_stdout():
-                return await prompt_session.prompt_async(ANSI(f"\n{YOU}{BOLD}❯{RESET} "))
+            def message() -> ANSI:
+                tasks = background_line()
+                above = f"{DIM}◆ {tasks}{RESET}\n" if tasks else ""
+                return ANSI(f"\n{above}{YOU}{BOLD}❯{RESET} ")
+
+            started_with, draft = draft, ""
+            try:
+                with patch_stdout():
+                    return await prompt_session.prompt_async(
+                        message, default=started_with, refresh_interval=1.0
+                    )
+            except asyncio.CancelledError:
+                draft = prompt_session.default_buffer.text
+                raise
         # Non-TTY: run blocking input() in a worker thread.
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, lambda: input(f"\n{YOU}{BOLD}❯{RESET} "))
 
     return _read_input
+
+
+class Happened(Enum):
+    """Why the loop stopped waiting for a line."""
+
+    LINE = auto()
+    #: A background task has something to show or to ask.
+    NEWS = auto()
+    #: What a group of background tasks found is in: the agent goes on with it.
+    WOKEN = auto()
 
 
 @dataclass
@@ -974,6 +1050,10 @@ class ReplLoop:
     Stops on ``/quit`` (and its aliases), and on Ctrl+D or Ctrl+C at the
     prompt. The session is read from ``commands`` each time, because ``/new``
     replaces it.
+
+    With background tasks it waits for more than a line: a finished task is shown
+    at once, and a finished group starts a turn of its own. In the split view it
+    also reads on during a turn, so the user can always say something.
     """
 
     commands: ReplCommands
@@ -981,7 +1061,6 @@ class ReplLoop:
     renderer: Any
     ask_handler: Any
     dashboard: Any
-    approvals: Any
     usage_store: Any
     read_input: Callable[[], Awaitable[str]]
     #: See ``ChatSurface.echo_input``.
@@ -991,42 +1070,188 @@ class ReplLoop:
     #: The files on the next message; absent, a path in a line is only words.
     files: TerminalFiles | None = None
 
+    #: The chat's background tasks; absent, nothing happens between two lines.
+    background: BackgroundWork | None = None
+
+    def __post_init__(self) -> None:
+        #: The line being typed, kept across turns where the screen allows it.
+        self._typing: asyncio.Task[str | None] | None = None
+        #: Lines read while the agent worked that have to wait until it is done.
+        self._later: deque[str | None] = deque()
+
     async def run(self) -> None:
+        stop_showing = (
+            self.background.inbox.on_taken(self._shown_as_said)
+            if self.background is not None
+            else lambda: None
+        )
+        try:
+            while True:
+                # What came back during the previous turn, before the next message.
+                await self._show_background()
+                if self.tool_notices is not None:
+                    self.tool_notices.flush()
+                happened, line = await self._next()
+                if happened is Happened.NEWS:
+                    continue
+                if happened is Happened.WOKEN:
+                    if self.background.inbox.waiting(self.commands.session.thread_id):
+                        await self._turn("")
+                    continue
+                if line is None:
+                    print(file=sys.stderr)
+                    if await self._may_leave():
+                        return
+                    continue
+                if await self._handle(line) and await self._may_leave():
+                    return
+        finally:
+            stop_showing()
+            if self._typing is not None:
+                self._typing.cancel()
+
+    async def _handle(self, user_input: str) -> bool:
+        """Act on one line. True when it asks to leave."""
+        user_input = user_input.strip()
+        attached = await self.files.take(user_input) if self.files is not None else None
+        if attached is not None:
+            if attached.ready:
+                if self.echo_input:
+                    names = ", ".join(file.name for file in attached.files)
+                    self.renderer.user_message(attached.text or names)
+                await self._turn(attached.text, files=attached.files)
+            return False
+        if not user_input:
+            return False
+        if self.echo_input:
+            # Here rather than in ``ChatDashboard.submit``: this is the one
+            # place that sees lines the REPL actually acts on, and an
+            # answer to a permission card is not mistaken for a turn.
+            self.renderer.user_message(user_input)
+        outcome = await self.commands.dispatch(user_input)
+        if outcome is Outcome.NOT_A_COMMAND:
+            await self._turn(user_input)
+        elif outcome is Outcome.RETRY:
+            await self._turn("", retry=True)
+        return outcome is Outcome.QUIT
+
+    # -- waiting for the user, or for a task to come back ----------------------------
+
+    async def _next(self) -> tuple[Happened, str | None]:
+        """The next line, or what happened before there was one."""
+        if self._later:
+            return Happened.LINE, self._later.popleft()
+        if self.background is None:
+            return Happened.LINE, await self._read_line()
+        if self._typing is None:
+            self._typing = asyncio.create_task(self._read_line(), name="chat-prompt")
+        typing = self._typing
+        woken = asyncio.create_task(
+            self.background.inbox.worth_a_turn(self.commands.session.thread_id)
+        )
+        news = asyncio.create_task(self.background.news.wait())
+        try:
+            await asyncio.wait({typing, woken, news}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            woken.cancel()
+            news.cancel()
+        if typing.done():
+            self._typing = None
+            return Happened.LINE, typing.result()
+        if self.dashboard is None:
+            # The prompt has the bottom of the screen: take it away, and give it
+            # back with what was typed so far once this is dealt with.
+            typing.cancel()
+            await asyncio.wait({typing})
+            self._typing = None
+            if not typing.cancelled():
+                return Happened.LINE, typing.result()  # Enter came at the same moment
+        # Results first: they are on screen before the agent talks about them.
+        return (Happened.NEWS if self.background.news.is_set() else Happened.WOKEN), None
+
+    async def _read_line(self) -> str | None:
+        """One line, or None to leave. In a task, neither exception may get out."""
+        try:
+            return await self.read_input() or ""
+        except (EOFError, KeyboardInterrupt):
+            return None
+
+    async def _show_background(self) -> None:
+        """Put on screen what came back, and what a task wants to know."""
+        if self.background is None:
+            return
+        await self.background.answer_questions()
+        self._show_results()
+
+    def _show_results(self) -> None:
+        for result in self.background.take_results():
+            row = result.row
+            self.renderer.background_result(
+                row.number, row.what, row.state, result.reply, as_is=row.is_command
+            )
+
+    async def _may_leave(self) -> bool:
+        """Leaving stops what still runs: ask first."""
+        running = self.background.running() if self.background is not None else 0
+        if not running:
+            return True
+        still = (
+            "1 background task is still working. Leave and stop it?"
+            if running == 1
+            else f"{running} background tasks are still working. Leave and stop them?"
+        )
+        said = await read_line(f"{still} (y/n) ")
+        return said is None or said.lower() in ("y", "yes")
+
+    # -- while the agent works -------------------------------------------------------
+
+    async def _listen(self) -> None:
+        """Read on while a turn runs: a message goes to the agent, at its next step."""
         while True:
-            # Flush any background-task events queued during the previous
-            # turn so the user sees them before composing the next message.
-            await self.approvals.render_between_turns()
-            if self.tool_notices is not None:
-                self.tool_notices.flush()
+            if self._typing is None:
+                self._typing = asyncio.create_task(self._read_line(), name="chat-prompt")
+            line = await asyncio.shield(self._typing)
+            self._typing = None
             try:
-                user_input = await self.read_input()
-            except (EOFError, KeyboardInterrupt):
-                print(file=sys.stderr)
-                return
-            user_input = (user_input or "").strip()
-            attached = await self.files.take(user_input) if self.files is not None else None
-            if attached is not None:
-                if attached.ready:
-                    if self.echo_input:
-                        names = ", ".join(file.name for file in attached.files)
-                        self.renderer.user_message(attached.text or names)
-                    await self._turn(attached.text, files=attached.files)
-                continue
-            if not user_input:
-                continue
-            if self.echo_input:
-                # Here rather than in ``ChatDashboard.submit``: this is the one
-                # place that sees lines the REPL actually acts on, so a queued
-                # message lands in the transcript where it is answered, and an
-                # answer to a permission card is not mistaken for a turn.
-                self.renderer.user_message(user_input)
-            outcome = await self.commands.dispatch(user_input)
-            if outcome is Outcome.QUIT:
-                return
-            if outcome is Outcome.NOT_A_COMMAND:
-                await self._turn(user_input)
-            elif outcome is Outcome.RETRY:
-                await self._turn("", retry=True)
+                await self._meanwhile(line)
+            except asyncio.CancelledError:  # the turn ended first: the loop reads it
+                self._later.append(line)
+                raise
+
+    async def _meanwhile(self, line: str | None) -> None:
+        text = (line or "").strip()
+        cmd = CommandLine.parse(text)
+        if cmd is not None and cmd.head == "/tasks":
+            await self.commands.tasks(cmd)
+            return
+        if cmd is None and await self.commands.answered_a_pending_ask(text):
+            return
+        if line is None or cmd is not None or self._later:
+            if line is None or text:
+                self._later.append(line)
+                if text:
+                    self.dashboard.notice(f"{text.split()[0]} runs when this is done.", ttl=30.0)
+            return
+        attached = await self.files.take(text) if self.files is not None else None
+        if attached is not None and not attached.ready:
+            return
+        said = attached.text if attached is not None else text
+        files = attached.files if attached is not None else ()
+        if not said and not files:
+            return
+        message = message_with_files(said, files, id=str(uuid.uuid4()))
+        self.background.inbox.put(self.commands.session.thread_id, Arrival(message, said=True))
+        self.dashboard.notice(
+            "The agent reads this at its next step. Ctrl+S to stop it and be answered now.",
+            ttl=30.0,
+        )
+
+    def _shown_as_said(self, thread_id: str, taken: list[Arrival]) -> None:
+        """A turn took these: what the user said goes into the transcript here."""
+        self._show_results()  # the agent hears of them now, so the person sees them now
+        for arrival in taken:
+            if arrival.said:
+                self.renderer.user_message(flatten_content(arrival.message.content))
 
     async def _turn(
         self, text: str, *, retry: bool = False, files: tuple[FilePointer, ...] = ()
@@ -1034,15 +1259,26 @@ class ReplLoop:
         started = time.time()
         if self.tool_notices is not None:
             self.tool_notices.flush()  # a server that came up while this was typed
-        if not await run_one_turn(
-            self.convo,
-            text,
-            renderer=self.renderer,
-            ask_handler=self.ask_handler,
-            dashboard=self.dashboard,
-            retry=retry,
-            files=files,
-        ):
+        listening = (
+            asyncio.create_task(self._listen(), name="chat-listen")
+            if self.background is not None and self.dashboard is not None
+            else None
+        )
+        try:
+            finished = await run_one_turn(
+                self.convo,
+                text,
+                renderer=self.renderer,
+                ask_handler=self.ask_handler,
+                dashboard=self.dashboard,
+                retry=retry,
+                files=files,
+                background=self.background,
+            )
+        finally:
+            if listening is not None:
+                await cancel_and_reap(listening, what="reading while a turn runs")
+        if not finished:
             return
         # What the turn cost, from the rows the graph just wrote. The input
         # count climbs with the conversation (the whole history is re-sent
@@ -1084,6 +1320,20 @@ def _install_recall_listener(renderer: Any) -> Callable[[], None]:
     calls.
     """
     return add_recall_listener(renderer.skills_recalled)
+
+
+async def _open_background(bundle: Any, dashboard: Any) -> BackgroundWork | None:
+    """Follow the chat's background tasks, and show them where this terminal can."""
+    if bundle.async_host_url is None or bundle.inbox is None:
+        return None
+    background = await BackgroundWork.open(bundle)
+    if background.commands is not None:
+        before_going(background.commands.stop_at_once)
+    if dashboard is not None:
+        background.asks_at_once = True
+        dashboard.background = background.rows
+        dashboard.background_line = background.line
+    return background
 
 
 async def _start_session(
@@ -1203,6 +1453,9 @@ async def run_chat_repl(
     stop_skill_notices = _install_recall_listener(renderer)
     quieten_chat_loggers(debug_plumbing=debug_plumbing, verbose=opts.verbose)
 
+    # Someone stays in this chat, so its agent can work on in the background and be
+    # told things meanwhile. Behind a pipe nobody does, and the input ends at once.
+    inbox = Inbox() if sys.stdin.isatty() else None
     async with (
         build_checkpointer(sessions_settings) as checkpointer,
         open_events_store() as events,
@@ -1223,6 +1476,8 @@ async def run_chat_repl(
                 sessions=store,
                 mcp_in_background=True,
                 progress=startup_status.step,
+                inbox=inbox,
+                launches=LaunchIndex() if inbox is not None else None,
             ),
             execution=opts.execution,
             bash_timeout_sec=opts.bash_timeout_sec,
@@ -1246,7 +1501,8 @@ async def run_chat_repl(
             # uvicorn handlers, so re-silence after the build.
             silence_plumbing_loggers()
 
-        approvals = await BackgroundApprovals.open(bundle)
+        background = await _open_background(bundle, dashboard)
+        approvals = await BackgroundApprovals.open()
         runtime_toggles = _RuntimeToggles(prefs)
         tool_notices = (
             ToolNotices(bundle.mcp_manager, dashboard) if bundle.mcp_manager is not None else None
@@ -1256,6 +1512,8 @@ async def run_chat_repl(
             convo, status_line = await _start_session(
                 opts, store, bundle, dashboard, sessions_settings, debug_plumbing=debug_plumbing
             )
+            if background is not None:
+                background.thread = lambda: commands.session.thread_id
             commands = ReplCommands(
                 workspace=workspace,
                 console=console,
@@ -1267,6 +1525,7 @@ async def run_chat_repl(
                 session=convo.session,
                 remote=approvals.remote,
                 dashboard=dashboard,
+                background=background,
                 think_command=ThinkCommand(
                     models=opts.models,
                     sessions=store,
@@ -1289,12 +1548,17 @@ async def run_chat_repl(
                 renderer=renderer,
                 ask_handler=make_ask_handler(renderer, console),
                 dashboard=dashboard,
-                approvals=approvals,
                 usage_store=bundle.usage_store,
-                read_input=make_input_reader(dashboard, history_path, files.paste),
+                read_input=make_input_reader(
+                    dashboard,
+                    history_path,
+                    files.paste,
+                    background.line if background is not None else lambda: "",
+                ),
                 echo_input=surface.echo_input,
                 tool_notices=tool_notices,
                 files=files,
+                background=background,
             ).run()
 
             # Loop exited — flush bookkeeping and mark the session done.
@@ -1305,6 +1569,8 @@ async def run_chat_repl(
         finally:
             if tool_notices is not None:
                 tool_notices.stop()
+            if background is not None:
+                await background.aclose()
             await _close_chat(
                 dashboard=dashboard,
                 renderer=renderer,

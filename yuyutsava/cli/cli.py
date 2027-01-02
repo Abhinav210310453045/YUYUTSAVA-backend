@@ -18,11 +18,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Literal
 
-try:
-    from dotenv import load_dotenv
-except ImportError:
-    load_dotenv = None  # type: ignore[assignment, misc]
-
 from yuyutsava.aio import run as aio_run
 from yuyutsava.cli.commands import daemon_ctl
 from yuyutsava.cli.commands.attach import run_attach
@@ -30,6 +25,7 @@ from yuyutsava.cli.commands.chat import run_chat
 from yuyutsava.cli.commands.config import run_config
 from yuyutsava.cli.commands.models import run_models
 from yuyutsava.cli.commands.options import ChatOptions
+from yuyutsava.cli.commands.permissions import run_permissions
 from yuyutsava.cli.commands.prefs import run_prefs
 from yuyutsava.cli.commands.scenarios import format_scenario_list, get_scenario
 from yuyutsava.cli.commands.sessions import delete_session, print_sessions_table
@@ -41,15 +37,21 @@ from yuyutsava.cli.tooling import (
     setup_logging,
 )
 from yuyutsava.config.execution import DockerSettings, LocalSettings
+from yuyutsava.config.installation import product_version
 from yuyutsava.config.logs import quiet_grpc_fork_logs
 from yuyutsava.config.search import SearchConfig
-from yuyutsava.config.settings_file import apply_settings, shell_keys
+from yuyutsava.config.settings_file import load_settings
 from yuyutsava.core.deps import MasterDeps
 from yuyutsava.core.engine import build_cli_deepagent
 from yuyutsava.llm.config.watch import ConfigSource
 from yuyutsava.llm.selection import TaskModels
 from yuyutsava.storage.backend import StorageSettings
-from yuyutsava.storage.paths import ensure_state_dirs, models_config_path, secrets_path
+from yuyutsava.storage.paths import (
+    UnsafeWorkspace,
+    ensure_state_dirs,
+    models_config_path,
+    secrets_path,
+)
 from yuyutsava.storage.pg.pool import PostgresUnavailable
 
 # After the imports and before any model is built — see the function, which
@@ -112,10 +114,7 @@ def _offer_setup_before(argv: list[str]) -> None:
         return
     if args.list_scenarios or args.print_tools or args.list_sessions or args.delete_session:
         return
-    shell = shell_keys()  # before any .env: these are the user's own, and win
-    if load_dotenv:
-        load_dotenv()  # what the wizard finds includes a .env setup
-    apply_settings(protect=shell)
+    load_settings()  # what the wizard finds includes a .env setup
     startup_status.pause()  # the offer asks a question; the warning is a line of its own
     try:
         if not offer_setup():  # the wizard has just asked about them itself
@@ -161,6 +160,7 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
     Subcommand("attach", "answer a running daemon's approvals from this terminal", run_attach),
     Subcommand("prefs", "read or write stored preferences", run_prefs),
     Subcommand("models", "see, check and change which models are used (models.toml)", run_models),
+    Subcommand("permissions", "see what agents may do, and take it back", run_permissions),
     Subcommand("setup", "set YUYUTSAVA up: a model, then web search", _run_setup),
     Subcommand("config", "see and change everything that is not a model", run_config),
 )
@@ -189,6 +189,10 @@ def dispatch(raw: list[str], commands: tuple[Subcommand, ...] = SUBCOMMANDS) -> 
         return _quietly(lambda: cmd.run(rest)) if cmd.quiet_interrupt else cmd.run(rest)
     except PostgresUnavailable as exc:
         return _report_postgres_unavailable(exc)
+    except UnsafeWorkspace as exc:
+        startup_status.done()
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
     except NO_MODEL as exc:
         startup_status.done()
         return report_no_model(exc)
@@ -274,6 +278,13 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
 def _add_display_args(p: argparse.ArgumentParser) -> None:
     """How much the terminal shows."""
     p.add_argument(
+        "--version",
+        "-V",
+        action="version",
+        version=f"yuyutsava {product_version()}",
+        help="Print the version and exit.",
+    )
+    p.add_argument(
         "--verbose",
         "-v",
         action="store_true",
@@ -352,34 +363,19 @@ def _add_graph_args(p: argparse.ArgumentParser) -> None:
 
 
 def _add_docker_args(p: argparse.ArgumentParser) -> None:
-    """Where tools run, and the Docker sandbox's limits."""
+    """Which sandbox commands run in, and the Docker one's limits."""
     p.add_argument(
         "--execution",
         choices=("local", "docker"),
         default=None,
-        help="Where tools run: host (local) or Docker sandbox. Default: YUYUTSAVA_EXECUTION or local.",
+        help="The sandbox for commands: this computer's own (local) or Docker. "
+        "Default: YUYUTSAVA_EXECUTION or local.",
     )
     p.add_argument(
         "--docker-image",
         default=None,
         metavar="IMAGE",
-        help="Image for --execution docker (default: YUYUTSAVA_DOCKER_IMAGE or deepagent-sandbox:local).",
-    )
-    p.add_argument(
-        "--docker-export-dir",
-        type=Path,
-        default=None,
-        metavar="DIR",
-        help=(
-            "Host directory mounted at /output in the container for deliverables. "
-            "Optional; also YUYUTSAVA_DOCKER_EXPORT_DIR."
-        ),
-    )
-    p.add_argument(
-        "--docker-network",
-        choices=("bridge", "none"),
-        default=None,
-        help="Docker network mode (default: YUYUTSAVA_DOCKER_NETWORK or bridge).",
+        help="Image for --execution docker (default: YUYUTSAVA_DOCKER_IMAGE or yuyutsava-sandbox:local).",
     )
     p.add_argument(
         "--docker-memory",
@@ -409,17 +405,9 @@ def _add_run_args(p: argparse.ArgumentParser) -> None:
         action="store_true",
         default=False,
         help=(
-            "Disable the permission prompt for dangerous shell commands. "
-            "Use in automated / non-interactive pipelines where stdin is unavailable."
-        ),
-    )
-    p.add_argument(
-        "--docker-pull-paths",
-        default="",
-        metavar="PATHS",
-        help=(
-            "After the run (docker only): comma-separated virtual paths to copy out via "
-            "docker cp into <export-dir>/_pulled or <workspace>/.yuyutsava/outputs/_pulled."
+            "Run commands, delete files and use paths outside the workspace without "
+            "asking. For scripts and throwaway containers, where nobody can answer. "
+            "System folders stay protected and admin commands still ask."
         ),
     )
     p.add_argument(
@@ -479,9 +467,8 @@ def _chat_options(args) -> ChatOptions:
     written out at both call sites — so anything new had to be added in two
     places that nothing checks against each other.
 
-    What legitimately differs stays out: the one-shot's task and its
-    `--docker-pull-paths` (which copies files out *after the run*, and a session
-    has no such moment), and the REPL's display flags.
+    What legitimately differs stays out: the one-shot's task, and the REPL's
+    display flags.
     """
     models = _task_models()
     return ChatOptions(
@@ -513,16 +500,12 @@ def _docker_settings_from_args(args: argparse.Namespace) -> DockerSettings:
     cfg = DockerSettings.from_env()
     if args.docker_image:
         cfg = dataclasses.replace(cfg, image=args.docker_image)
-    if args.docker_network is not None:
-        cfg = dataclasses.replace(cfg, network=args.docker_network)
     if args.docker_memory:
         cfg = dataclasses.replace(cfg, memory=args.docker_memory)
     if args.docker_cpus:
         cfg = dataclasses.replace(cfg, cpus=args.docker_cpus)
     if args.docker_pids_limit is not None:
         cfg = dataclasses.replace(cfg, pids_limit=args.docker_pids_limit)
-    if args.docker_export_dir is not None:
-        cfg = dataclasses.replace(cfg, export_dir=args.docker_export_dir)
     return cfg
 
 
@@ -539,14 +522,12 @@ def _local_settings_from_args(args: argparse.Namespace) -> LocalSettings:
 def main(argv: list[str] | None = None) -> int:
     """Sync entry point required by setuptools console_scripts."""
     ensure_state_dirs()
+    load_settings()  # before any command: `setup`, `models` and `attach` read them too
     return dispatch(list(argv) if argv is not None else sys.argv[1:])
 
 
 async def _async_main(argv: list[str] | None = None, *, force_chat: bool = False) -> int:
-    shell = shell_keys()  # before any .env: these are the user's own, and win
-    if load_dotenv:
-        load_dotenv()
-    apply_settings(protect=shell)
+    load_settings()  # again: the first-run setup may just have written some
 
     args = _build_parser().parse_args(argv)
     setup_logging(verbose=args.verbose, debug_plumbing=args.debug_plumbing)
@@ -582,8 +563,7 @@ async def _async_main(argv: list[str] | None = None, *, force_chat: bool = False
         graph_bundle = build_cli_deepagent(
             workspace,
             settings,
-            deps=MasterDeps(bash_timeout_sec=args.bash_timeout),
-            execution_mode="local",
+            deps=MasterDeps(),
         )
         graph_dir = (args.graph_dir or Path.cwd()).resolve()
         try:
@@ -631,7 +611,6 @@ async def _async_main(argv: list[str] | None = None, *, force_chat: bool = False
     return await run_chat(
         _chat_options(args),
         task=task,
-        docker_pull_paths=args.docker_pull_paths,
     )
 
 

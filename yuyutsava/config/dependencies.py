@@ -25,6 +25,8 @@ from pathlib import Path
 
 from packaging.requirements import InvalidRequirement, Requirement
 
+from yuyutsava.config.installation import DIST
+
 #: Dependencies the code couples to closely enough that a new major must be
 #: reviewed before it is installed: the agent framework (internals), the MCP SDK
 #: (model field names) and the web-search clients (called directly). Matched as
@@ -32,7 +34,6 @@ from packaging.requirements import InvalidRequirement, Requirement
 #: requires each to carry an upper bound.
 COUPLED = ("langchain", "langgraph", "deepagents", "mcp", "tavily-python", "exa-py")
 
-_DIST = "yuyutsava"
 #: The checkout this module sits in, when it is one.
 _REPO = Path(__file__).resolve().parents[2]
 
@@ -63,12 +64,12 @@ def declared_requirements(repo: Path = _REPO) -> list[Requirement]:
     pyproject = repo / "pyproject.toml"
     data = tomllib.loads(pyproject.read_text()) if pyproject.is_file() else {}
     project = data.get("project", {})
-    if project.get("name") == _DIST:
+    if project.get("name") == DIST:
         raw = list(project.get("dependencies", []))
         for extra in project.get("optional-dependencies", {}).values():
             raw += extra
     else:
-        raw = list(requires(_DIST) or [])
+        raw = list(requires(DIST) or [])
     out: list[Requirement] = []
     for line in raw:
         try:

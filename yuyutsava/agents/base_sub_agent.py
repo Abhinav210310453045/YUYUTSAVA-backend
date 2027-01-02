@@ -35,9 +35,8 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
-from langgraph.prebuilt import create_react_agent
 
-from yuyutsava.agents.prompts import workspace_state_block
+from yuyutsava.agents.prompts import permission_rules, workspace_state_block
 from yuyutsava.agents.task_runner.agent import TaskRunnerAgent
 from yuyutsava.agents.task_runner.tools import bind_tools
 from yuyutsava.config.search import SearchConfig
@@ -45,7 +44,10 @@ from yuyutsava.discovery.tool_registry import ToolRegistry
 from yuyutsava.llm.switch import TurnThinkingHeader
 from yuyutsava.mcp.loader import MCPClientManager
 from yuyutsava.memory.tools import make_memory_tools
+from yuyutsava.permissions import Gateway
 from yuyutsava.platform import host_profile
+from yuyutsava.policy.adapter import LangChainPolicyAdapter, collapse_policy_adapters
+from yuyutsava.policy.builtin.permission import GatewayPolicy
 from yuyutsava.ports import CapEnforcer, MemoryStore
 from yuyutsava.skills.registry import SkillRegistry
 from yuyutsava.skills.tools import make_read_skill_tool, make_skill_tools
@@ -138,6 +140,11 @@ class BaseSubAgent(ABC):
     # Provided by base class — do not override
     # ------------------------------------------------------------------
 
+    @property
+    def gateway(self) -> Gateway:
+        """The permission gateway every tool of this agent goes through."""
+        return self._task_runner.gateway
+
     def workspace_context_block(self) -> str:
         """Concrete WORKSPACE / SANDBOX / OUTPUT paths injected into the prompt.
 
@@ -162,6 +169,7 @@ class BaseSubAgent(ABC):
             "work (tr_execute_in_sandbox cwd is SANDBOX_ROOT). Deliverables go "
             "under OUTPUT_DIR. Do NOT invent paths like /sandbox, /workspace, "
             "or /tmp — they will not exist.\n\n"
+            f"{permission_rules(layout)}\n{self._task_runner.exec_backend.note()}\n\n"
             f"{workspace_state_block(layout)}\n"
         )
 
@@ -177,8 +185,7 @@ class BaseSubAgent(ABC):
     def task_runner_tools(self) -> list[BaseTool]:
         """Return the tr_* tools bound to this agent's TaskRunnerAgent.
 
-        Every family ``bind_tools`` builds, not a fixed subset, and every call
-        goes through this agent's own gateway — its sandbox, policy and consent.
+        Every family ``bind_tools`` builds, not a fixed subset.
 
         ``self.name`` is threaded into each tool so HITL interrupts carry the
         subagent's identity in their ``agent_path`` (e.g. ``orchestrator/file-organizer``).
@@ -332,15 +339,34 @@ class BaseSubAgent(ABC):
         Returns:
             A compiled LangGraph ``CompiledStateGraph`` ready for ``.ainvoke()``.
         """
-        tool_registry = self.build_tool_registry()
-        # tool_search is prepended so it appears first in the model's tool list.
-        # All other tools follow — they're in the graph for execution, and their
-        # schemas are served on demand via tool_search.
-        tools_with_search = [tool_registry.make_tool_search_tool()] + self.all_tools()
-        graph = create_react_agent(
+        return self._graph(model, checkpointer=checkpointer)
+
+    def _graph(
+        self,
+        model: BaseChatModel,
+        *,
+        middleware: Sequence[Any] = (),
+        extra_tools: Sequence[BaseTool] = (),
+        checkpointer: BaseCheckpointSaver | None = None,
+    ) -> CompiledStateGraph:
+        """This agent as a graph of its own, its gateway in front of every tool."""
+        graph = create_agent(
             model=model,
-            tools=tools_with_search,
-            prompt=self.rendered_system_prompt(),
+            # tool_search is prepended so it appears first in the model's tool list.
+            # All other tools follow — they're in the graph for execution, and their
+            # schemas are served on demand via tool_search.
+            tools=[
+                self.build_tool_registry().make_tool_search_tool(),
+                *self.all_tools(),
+                *extra_tools,
+            ],
+            system_prompt=self.rendered_system_prompt(),
+            middleware=collapse_policy_adapters(
+                [
+                    *middleware,
+                    LangChainPolicyAdapter([GatewayPolicy(self.gateway, agent=self.name)]),
+                ]
+            ),
             checkpointer=checkpointer,
         )
         # Name the graph after the sub-agent so LangFuse traces show the real
@@ -425,33 +451,14 @@ class BaseSubAgent(ABC):
     ) -> CompiledStateGraph:
         """Compiled graph registered with the LangGraph host.
 
-        Default (no ``middleware``/``extra_tools``): same react graph as the
-        sync path — unchanged behaviour. When ``middleware`` is provided the
-        graph compiles via ``langchain.agents.create_agent`` instead
-        (``create_react_agent`` has no middleware hook), giving background
-        runs the same context controllers as interactive agents — tool-result
-        offload, compaction — with ``extra_tools`` (fresh ctx_* readback
-        instances per graph) riding along. Subclasses can still override for
-        a different prompt/recursion limit/tool subset.
+        ``middleware`` gives background runs the same context controllers as
+        interactive agents — tool-result offload, compaction — with
+        ``extra_tools`` (fresh ctx_* readback instances per graph) riding along.
+        Subclasses can still override for a different prompt/recursion
+        limit/tool subset.
 
         No checkpointer is passed here: LangGraph API injects its own
         checkpointer at runtime, and embedding one causes a ValueError at
         graph load time.
         """
-        if middleware is None and not extra_tools:
-            return self.build_react_agent(model, None)
-
-        registry = self.build_tool_registry()
-        tools = [
-            registry.make_tool_search_tool(),
-            *self.all_tools(),
-            *(extra_tools or []),
-        ]
-        graph = create_agent(
-            model=model,
-            tools=tools,
-            system_prompt=self.rendered_system_prompt(),
-            middleware=list(middleware or []),
-        )
-        graph.name = self.name
-        return graph
+        return self._graph(model, middleware=middleware or (), extra_tools=extra_tools or ())

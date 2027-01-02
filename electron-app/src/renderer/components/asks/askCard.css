@@ -56,11 +56,8 @@
 }
 .ask-card__risk {
   flex: none;
-  color: var(--text-2);
-  font-size: 0.9em;
-}
-.ask-card__risk[data-high='true'] {
   color: var(--danger);
+  font-size: 0.9em;
   font-weight: 700;
 }
 .ask-card__acts {
@@ -299,4 +296,64 @@ textarea.ask-card__proposed {
   from {
     box-shadow: 0 0 0 2px var(--ink);
   }
+}
+
+/* What a permission is about, all of it. */
+.ask-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.ask-card[data-dense='true'] .ask-lines {
+  max-height: 240px;
+}
+.ask-line {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 2px 12px;
+}
+.ask-line[data-block='true'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ask-line > span,
+.ask-card__why > span,
+.ask-card__covers {
+  color: var(--text-3);
+  font-size: 0.9em;
+}
+.ask-line p,
+.ask-line pre {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ask-line pre {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-1);
+  font: 400 12px/1.6 var(--mono);
+  white-space: pre-wrap;
+}
+.ask-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.ask-tools label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ask-tools input {
+  flex: none;
+  accent-color: var(--text-1);
+}
+.ask-tools small {
+  color: var(--text-3);
 }

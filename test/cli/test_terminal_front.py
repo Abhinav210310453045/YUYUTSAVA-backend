@@ -32,7 +32,6 @@ from pathlib import Path
 from unittest import mock
 
 from yuyutsava.agents.prompts import (
-    docker_system_prompt,
     front_block,
     local_system_prompt,
 )
@@ -185,10 +184,6 @@ class FrontAwarePrompt(unittest.TestCase):
         self.assertIn(TERMINAL_MARK, local_system_prompt(self.layout, front="terminal"))
         self.assertNotIn(TERMINAL_MARK, local_system_prompt(self.layout))
         self.assertNotIn(TERMINAL_MARK, local_system_prompt(self.layout, front="app"))
-
-    def test_docker_mode_too(self):
-        self.assertIn(TERMINAL_MARK, docker_system_prompt(self.layout, None, front="terminal"))
-        self.assertNotIn(TERMINAL_MARK, docker_system_prompt(self.layout, None))
 
     def test_the_block_overrides_the_remembered_html_preference(self):
         block = front_block("terminal")

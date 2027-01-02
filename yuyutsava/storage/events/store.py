@@ -3,10 +3,7 @@
 Each table is an ABC (:mod:`abc`) with a SQLite twin (:mod:`sqlite_backend`)
 and a Postgres twin (:mod:`pg_stores`). This :class:`Store` is the facade over
 them: it keeps one set of method names and threads each to the right domain
-store. Every DB method is ``async`` (a Postgres call must never block the
-loop) with one exception:
-:meth:`list_consent_grants`, pinned synchronous by the ``ConsentStore``
-Protocol and served from a cache filled at :meth:`start`.
+store. Every DB method is ``async``: a Postgres call must never block the loop.
 
 Construction:
 
@@ -32,7 +29,6 @@ from yuyutsava.storage.events.sqlite_backend import (
     SqlitePrefsBackend,
 )
 from yuyutsava.storage.events.unified import (
-    UnifiedConsentGrantStore,
     UnifiedConsentRuleStore,
     UnifiedDecisionStore,
     UnifiedEventStore,
@@ -45,7 +41,6 @@ from yuyutsava.storage.routing.facade import RoutedStore
 
 if TYPE_CHECKING:
     from yuyutsava.storage.backend import StorageSettings
-    from yuyutsava.storage.models import Grant
     from yuyutsava.storage.pg.pool import PgPool
     from yuyutsava.storage.routing.health import StorageHealth
 
@@ -71,9 +66,7 @@ class Store:
         self._consent_rules = UnifiedConsentRuleStore(_sq_dialect)
         self._counters = UnifiedToolCounterStore(_sq_dialect)
         self._prefs = SqlitePrefsBackend(self._backend)
-        self._grants = UnifiedConsentGrantStore(_sq_dialect)
         self._asks = UnifiedPendingAskStore(_sq_dialect)
-        self._grants_cache: list[Grant] = []
 
     @classmethod
     def for_backend(
@@ -126,12 +119,6 @@ class Store:
             self._prefs = RoutedStore(
                 PgPrefsBackend(pg_pool), SqlitePrefsBackend(b), health, name="user_prefs"
             )
-            self._grants = RoutedStore(
-                UnifiedConsentGrantStore(_pg_dialect),
-                UnifiedConsentGrantStore(_sq_dialect),
-                health,
-                name="consent_grants",
-            )
             self._asks = RoutedStore(
                 UnifiedPendingAskStore(_pg_dialect),
                 UnifiedPendingAskStore(_sq_dialect),
@@ -145,15 +132,8 @@ class Store:
     # ------------------------------------------------------------------ #
 
     async def start(self) -> None:
-        """Open the SQLite backend (always — it is the failover buffer on PG)
-        and pre-load the consent-grant cache so ``list_consent_grants`` stays
-        synchronous for the ``ConsentRegistry`` boot read."""
+        """Open the SQLite backend (always — it is the failover buffer on PG)."""
         await self._backend.open()
-        try:
-            self._grants_cache = await self._grants.load()
-        except Exception:  # noqa: BLE001 — the cache starts empty; grants are asked for again
-            logger.exception("events: consent-grant cache preload failed")
-            self._grants_cache = []
 
     async def stop(self) -> None:
         await self._backend.close()
@@ -304,20 +284,3 @@ class Store:
 
     async def list_prefs(self) -> dict[str, Any]:
         return await self._prefs.list()
-
-    # ------------------------------------------------------------------ #
-    # consent_grants (yuyutsava.consent.store.ConsentStore Protocol)      #
-    # ------------------------------------------------------------------ #
-
-    async def put_consent_grant(self, grant: "Grant") -> None:
-        await self._grants.put(grant)
-        self._grants_cache.append(grant)
-
-    async def delete_consent_grant(self, grant_id: str) -> None:
-        await self._grants.delete(grant_id)
-        self._grants_cache = [g for g in self._grants_cache if g.grant_id != grant_id]
-
-    def list_consent_grants(self) -> list["Grant"]:
-        # Persisted (PROJECT/PERSISTENT) grants only, cached at start(). The
-        # ConsentRegistry reads this once at boot into its own cache.
-        return list(self._grants_cache)

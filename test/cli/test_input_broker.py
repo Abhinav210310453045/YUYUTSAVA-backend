@@ -114,6 +114,19 @@ class AQuestionOutranksATurn(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.broker.has_pending_ask())
 
 
+class AQuestionWhileTyping(unittest.IsolatedAsyncioTestCase):
+    async def test_half_a_sentence_is_never_the_answer_and_comes_back(self) -> None:
+        broker = InputBroker()
+        broker.buffer.insert_text("yes, and also")
+        asked = asyncio.create_task(broker.ask("approve/reject> "))
+        await asyncio.sleep(0)
+        self.assertEqual(broker.buffer.text, "", "Enter would have answered with it")
+        broker.buffer.insert_text("n")
+        broker.submit()
+        self.assertEqual(await asyncio.wait_for(asked, 2), "n")
+        self.assertEqual(broker.buffer.text, "yes, and also")
+
+
 class TwoQuestionsAtOnce(unittest.IsolatedAsyncioTestCase):
     """Parallel tool calls can both ask. The older one is not answerable any
     more, and leaving it pending would hang its tool call forever."""

@@ -84,6 +84,8 @@ skills-lock.json
 # Sandbox & runtime workspace
 workspace/
 sandbox/
+!/yuyutsava/sandbox/
+!/test/sandbox/
 _sandbox/
 playground/
 

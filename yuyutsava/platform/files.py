@@ -9,9 +9,9 @@ is owner-only *before* the secret is written into it, so there is no moment when
 the secret sits in a file other users can read:
 
 * POSIX — the temporary file is created with mode 0600.
-* Windows — mode bits mean nothing to the NTFS ACL, so inherited entries are
-  removed with ``icacls`` and full control is granted to the current user's SID
-  alone, before anything is written.
+* Windows — mode bits mean nothing to the NTFS ACL, so ``icacls`` clears every
+  entry and grants full control to the current user's SID alone, before anything
+  is written.
 """
 
 from __future__ import annotations
@@ -84,18 +84,19 @@ def _restrict_to_current_user(path: Path) -> None:
     """Make *path* owner-only on Windows; POSIX already did it with the mode."""
     if not _IS_WINDOWS:
         return
-    sid = _current_user_sid()
-    result = subprocess.run(
-        ["icacls", str(path), "/inheritance:r", "/grant:r", f"*{sid}:F"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        raise OSError(
-            f"could not make {path} readable by its owner alone "
-            f"(icacls exited {result.returncode}: {result.stderr.strip() or result.stdout.strip()})"
+    # A folder that passes nothing down leaves its files the account's default entries,
+    # Administrators and SYSTEM. Those are the file's own, not inherited, so removing
+    # inheritance alone would keep them; ``/reset`` drops them first.
+    for change in (["/reset"], ["/inheritance:r", "/grant:r", f"*{_current_user_sid()}:F"]):
+        result = subprocess.run(
+            ["icacls", str(path), *change], capture_output=True, text=True, check=False
         )
+        if result.returncode != 0:
+            said = result.stderr.strip() or result.stdout.strip()
+            raise OSError(
+                f"could not make {path} readable by its owner alone "
+                f"(icacls exited {result.returncode}: {said})"
+            )
 
 
 def _current_user_sid() -> str:

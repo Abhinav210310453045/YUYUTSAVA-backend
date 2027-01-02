@@ -1,14 +1,14 @@
 """Humanized permission / question cards for the chat REPL.
 
-Turns the typed interrupt payloads (``task_runner_permission``,
-``permission_request``, ``user_question`` — see
-``yuyutsava/models/interrupts.py``) into a plain-English headline the
-user can act on without decoding a key/value dump, e.g.::
+Turns the typed interrupt payloads (``permission``, ``user_question`` — see
+``yuyutsava/models/interrupts.py``) into a card, e.g.::
 
-    ▣ The agent wants to modify yuyutsava/foo.py
-      workspace zone · medium risk · requested by task_runner
-      "reformat before commit"
-      [y] allow once   [s] allow this session   [p] always in this project   [n] deny
+    ▣ Run a command on your computer?
+      Command:
+        brew install jq
+      Runs with: all of your rights, not in the sandbox
+      The agent says: to read the JSON
+      [y] allow once   [s] allow in this chat   [n] don't allow
 
 The sentence builders are renderer-independent (plain strings) so the
 ANSI fallback shares them; the rich ``Panel`` variant lives here too.
@@ -24,72 +24,23 @@ from rich.panel import Panel
 from rich.syntax import Syntax
 from rich.text import Text
 
-from yuyutsava.cli.render.tool_format import sanitize, truncate
-from yuyutsava.policy.interrupt_format import body_for_interrupt
-
-# operation → human verb ("The agent wants to <verb> <paths>").
-_OP_VERBS = {
-    "read": "read",
-    "write": "modify",
-    "create": "create",
-    "delete": "delete",
-    "move": "move",
-    "copy": "copy",
-    "chmod": "change permissions on",
-    "execute": "run a command in",
-    "elevate": "elevate privileges for",
-}
-
-_TR_OPTIONS = "[y] allow once   [s] allow this session   [p] always in this project   [n] deny"
-_EXEC_OPTIONS = "[y] allow once   [n] deny"
-
-
-def _paths_phrase(paths: Any) -> str:
-    if isinstance(paths, list) and paths:
-        shown = [sanitize(p) for p in paths[:3]]
-        extra = f" (+{len(paths) - 3} more)" if len(paths) > 3 else ""
-        return ", ".join(shown) + extra
-    if isinstance(paths, str) and paths.strip():
-        return sanitize(paths)
-    return ""
+from yuyutsava.cli.render.tool_format import sanitize
+from yuyutsava.permissions.answers import permission_keys
+from yuyutsava.policy.interrupt_format import (
+    body_for_interrupt,
+    covers_label,
+    options_for_interrupt,
+    pick_hint,
+    title_for_interrupt,
+)
+from yuyutsava.text import visible
 
 
 def headline(payload: dict[str, Any]) -> str:
-    """One plain-English sentence saying what is being asked."""
-    itype = payload.get("type", "")
-    if itype == "task_runner_permission":
-        op = str(payload.get("operation") or "").lower()
-        verb = _OP_VERBS.get(op, op or "act on")
-        target = _paths_phrase(payload.get("paths")) or "your files"
-        return f"The agent wants to {verb} {target}"
-    if itype == "permission_request":
-        return "The agent wants to run a command"
-    if itype == "user_question":
+    """One plain sentence saying what is being asked."""
+    if payload.get("type") == "user_question":
         return sanitize(payload.get("title") or "The agent has a question")
-    return sanitize(payload.get("title") or "Permission requested")
-
-
-def subtitle(payload: dict[str, Any]) -> str:
-    """Dim context line: zone · risk · requesting agent."""
-    bits: list[str] = []
-    zone = payload.get("zone")
-    if zone:
-        bits.append(f"{sanitize(zone).lower()} zone")
-    risk = payload.get("risk_level")
-    if risk:
-        bits.append(f"{sanitize(risk).lower()} risk")
-    agent = payload.get("requesting_agent")
-    if agent:
-        who = f"requested by {sanitize(agent)}"
-        parent = payload.get("parent_agent")
-        if parent:
-            who += f" (parent: {sanitize(parent)})"
-        bits.append(who)
-    return " · ".join(bits)
-
-
-def options_hint(itype: str) -> str:
-    return _TR_OPTIONS if itype == "task_runner_permission" else _EXEC_OPTIONS
+    return sanitize(title_for_interrupt(payload)) + "?"
 
 
 def print_ask_panel(console: Console, payload: dict[str, Any]) -> None:
@@ -112,17 +63,20 @@ def print_ask_panel(console: Console, payload: dict[str, Any]) -> None:
         )
         return
 
-    parts = []
-    sub = subtitle(payload)
-    if sub:
-        parts.append(Text(sub, style="chrome"))
-    command = payload.get("command")
-    if command:
-        parts.append(Syntax(str(command), "bash", word_wrap=True, background_color="default"))
-    reason = payload.get("reason")
-    if reason:
-        parts.append(Text(f'"{truncate(sanitize(reason), 200)}"', style="default"))
-    parts.append(Text(options_hint(itype), style="warn"))
+    parts = [_permission_line(line) for line in payload.get("lines") or []]
+    if payload.get("agent"):
+        parts.insert(0, Text(f"asked by {sanitize(payload['agent'])}", style="chrome"))
+    if payload.get("reason"):
+        said = visible(str(payload["reason"]))
+        parts.append(Text.assemble(("The agent says: ", "chrome"), said))
+    for choice in payload.get("choices") or []:
+        if choice.get("covers"):
+            covers = (f"{covers_label(payload)}: ", "chrome")
+            parts.append(Text.assemble(covers, visible(str(choice["covers"]))))
+            break
+    if hint := pick_hint(payload):
+        parts.append(Text(visible(hint), style="chrome"))
+    parts.append(Text(permission_keys(options_for_interrupt(payload)), style="warn"))
     console.print(
         Panel(
             Group(*parts),
@@ -132,3 +86,13 @@ def print_ask_panel(console: Console, payload: dict[str, Any]) -> None:
             padding=(0, 2),
         )
     )
+
+
+def _permission_line(line: dict[str, Any]) -> Any:
+    """One fact: its label, then the text, never cut. Hidden characters are spelled out."""
+    label, text = str(line.get("label", "")), visible(str(line.get("text", "")))
+    if not line.get("block"):
+        return Text.assemble((f"{label}: ", "chrome"), text)
+    language = "bash" if label == "Command" else "text"
+    code = Syntax(text, language, word_wrap=True, background_color="default")
+    return Group(Text(f"{label}:", style="chrome"), code)

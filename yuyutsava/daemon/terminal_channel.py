@@ -17,7 +17,7 @@ from collections.abc import Callable
 from typing import TextIO
 
 from yuyutsava.ansi import CYAN, DIM, GREEN, MAGENTA, RESET, YELLOW
-from yuyutsava.consent import decision_token, is_permission_ask
+from yuyutsava.permissions.answers import decision_token, is_permission_ask, permission_keys
 from yuyutsava.ports.channels import (
     AskPrompt,
     ChannelEvent,
@@ -127,12 +127,10 @@ class TerminalChannel(UserChannel):
         self._line(f"\n{YELLOW}{_SEP}{RESET}")
         self._line(f"{YELLOW}🛑 {a.title}{RESET}")
         self._line(f"{YELLOW}{_SEP}{RESET}")
-        self._line(f"  {a.body}")
+        for line in a.body.splitlines():
+            self._line(f"  {line}")
         if is_permission:
-            scope = (
-                " / [s]ession / [p]roject" if ("session" in options or "project" in options) else ""
-            )
-            self._line(f"  {DIM}[y]es / [n]o{scope}{RESET}")
+            self._line(f"  {DIM}{permission_keys(options)}{RESET}")
         elif options:
             self._line(f"  Options: {' | '.join(options)}")
         self._line(f"{YELLOW}{_SEP}{RESET}")
@@ -140,5 +138,5 @@ class TerminalChannel(UserChannel):
         prompt = "  Allow? [y/N]: " if is_permission else "  Response: "
         answer = await self._read(prompt)
         if is_permission:
-            return decision_token(answer) or "reject"
+            return decision_token(answer, names=True) or "reject"
         return (answer or "").strip() or "reject"

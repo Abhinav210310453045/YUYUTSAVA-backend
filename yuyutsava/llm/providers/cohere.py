@@ -18,13 +18,14 @@ MODELS_URL = "https://api.cohere.com/v1/models"
 
 class CohereProvider(Provider):
     types: ClassVar[tuple[str, ...]] = ("cohere",)
+    needs: ClassVar[tuple[str, str] | None] = ("langchain_cohere", "cohere")
 
     def output_field(self, target: ModelTarget) -> str | None:
         """None: ``ChatCohere`` takes unknown fields and ignores them, ``max_tokens`` included."""
         return None
 
     def build(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
-        mod = require("langchain_cohere", provider="Cohere", install="'yuyutsava[cohere]'")
+        mod = require("langchain_cohere", provider="Cohere", extra="cohere")
         return retrying(mod.ChatCohere)(
             cohere_api_key=SecretStr(target.secret(target.connection.auth.key)),
             model=target.model,

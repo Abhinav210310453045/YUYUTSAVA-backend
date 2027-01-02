@@ -22,6 +22,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -299,7 +300,7 @@ async def drive_graph(
 async def _first_input(
     agent: Agent,
     cfg: RunnableConfig,
-    task: str | BaseMessage | None,
+    task: str | BaseMessage | Sequence[BaseMessage] | None,
     *,
     resume: bool,
     resume_value: Any | None,
@@ -329,10 +330,12 @@ async def _first_input(
     return turn_input(task)
 
 
-def turn_input(task: str | BaseMessage | None) -> Any:
-    """What a graph is given for a new message, or ``None`` to go on from the checkpoint."""
+def turn_input(task: str | BaseMessage | Sequence[BaseMessage] | None) -> Any:
+    """What a graph is given for new messages, or ``None`` to go on from the checkpoint."""
     if task is None:
         return None
+    if isinstance(task, (list, tuple)):
+        return {"messages": list(task)}
     if isinstance(task, BaseMessage):
         return {"messages": [task]}
     # Explicit stable id: a HumanMessage created with id=None gets a fresh id
@@ -528,7 +531,7 @@ def _empty_turn_notice(
 
 async def astream_agent_iter(
     agent: Agent,
-    task: str | BaseMessage | None,
+    task: str | BaseMessage | Sequence[BaseMessage] | None,
     *,
     thread_id: str | None = None,
     recursion_limit: int = 1000,

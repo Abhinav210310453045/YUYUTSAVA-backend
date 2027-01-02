@@ -61,6 +61,10 @@ def offer_setup(
         return False
     if not (stdin.isatty() and stdout.isatty()):
         return False
+    if not current_setup(os.environ, env_files(models_config_path().parent)):
+        # Nothing to keep, so nothing to choose: the setup's own first question it is.
+        (run_setup or _run_setup)()
+        return True
     choice = (ask or _ask)()
     if choice == "now":
         (run_setup or _run_setup)()
@@ -111,22 +115,8 @@ class Offer:
 
 
 def setup_offer(environ: Mapping[str, str], dotenv_files: Sequence[Path]) -> Offer:
-    """What the first chat says and asks: the model in use today and where it is set, if any."""
-    now = (
-        "now",
-        "Yes, set it up now",
-        "a few questions; what is already on this computer is offered first, and "
-        "every part can be skipped",
-    )
-    later = ("later", "Not now", "ask me again next time")
-    found = current_setup(environ, dotenv_files)
-    if not found:
-        return Offer(
-            ("YUYUTSAVA doesn't know which AI model to use yet.",),
-            "Set YUYUTSAVA up now? A model first, then the keys and services the rest needs.",
-            (now, later),
-        )
-    setup = found[0]
+    """What the first chat says and asks when the environment already names a model."""
+    setup = current_setup(environ, dotenv_files)[0]
     where = where_set("LLM_PROVIDER", dotenv_files)
     # Name it: "that .env" is something a person cannot see from here.
     keep_what = where.replace("set in ", "", 1)
@@ -136,12 +126,10 @@ def setup_offer(environ: Mapping[str, str], dotenv_files: Sequence[Path]) -> Off
             f"Right now it uses {type_label(setup.type)} · {setup.model} — {where} "
             f"(LLM_PROVIDER={environ.get('LLM_PROVIDER', '').strip()}).",
         ),
-        "Set YUYUTSAVA up now? A model first, then the keys and services the rest needs. "
-        "The desktop app and every chat then use the same ones, and you can switch models "
-        "in a chat.",
+        "Set YUYUTSAVA up now? The app and every chat then use the same model.",
         (
-            now,
-            later,
+            ("now", "Yes, set it up now", "a minute; what is on this computer comes first"),
+            ("later", "Not now", "ask me again next time"),
             (
                 "never",
                 f"No, keep using {keep_what}",

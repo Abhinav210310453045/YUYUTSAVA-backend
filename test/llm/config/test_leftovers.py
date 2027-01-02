@@ -117,7 +117,7 @@ class TheEnvFiles(unittest.TestCase):
             home.mkdir()
             with (
                 mock.patch.dict(os.environ, {}, clear=True),
-                mock.patch("yuyutsava.llm.config.leftovers.find_dotenv", return_value=str(project)),
+                mock.patch("yuyutsava.config.env_file.find_dotenv", return_value=str(project)),
             ):
                 self.assertEqual(env_files(home), (project,))
                 (home / ".env").write_text("B=1\n")

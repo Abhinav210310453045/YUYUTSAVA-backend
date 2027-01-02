@@ -119,7 +119,7 @@ class TheCliStackGetsPreferences(_ScratchHome):
         opts = mock.MagicMock(workspace=Path(self._tmp.name))
         with mock.patch.object(chat_cmd, "build_agent_stack", capture):
             with self.assertRaises(_Stop):
-                await chat_cmd.run_chat(opts, task="hi", docker_pull_paths="")
+                await chat_cmd.run_chat(opts, task="hi")
         wiring = seen.get("wiring")
         self.assertIsNotNone(wiring, "the stack was built without wiring")
         self.assertIsInstance(wiring.prefs_store, PrefsStore)

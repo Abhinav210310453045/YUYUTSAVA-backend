@@ -1,9 +1,13 @@
 [project]
 name = "yuyutsava"
-version = "0.1.0"
-description = "A local-first AI agent runtime: one-shot CLI and a long-running daemon with a desktop app"
+version = "1.0.0"
+description = "An AI agent that works on your computer, from your terminal, with the models you choose"
 readme = "README.md"
-requires-python = ">=3.11"
+# Where every library is ready to install, on Windows, Linux and Apple-chip Macs. Below
+# it Deep Agents and LangGraph refuse; above it some twenty have no build yet and would
+# be compiled. Voice alone needs 3.11. The published package installs on any other Python
+# too, and gets one of these by itself: yuyutsava/launch.py, scripts/build_release.py.
+requires-python = ">=3.11,<3.15"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Abhinav" }]
@@ -11,7 +15,7 @@ keywords = ["ai", "agent", "llm", "langgraph", "mcp", "daemon", "assistant"]
 classifiers = [
     # No "License ::" classifier here on purpose: PEP 639 deprecates them once
     # `license` carries an SPDX expression, and some backends now error on both.
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
@@ -19,6 +23,8 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Software Development :: Libraries :: Application Frameworks",
 ]
@@ -61,19 +67,24 @@ dependencies = [
     "langgraph-api>=0.15.1,<1",
     "langgraph-sdk>=0.4.5,<0.5",
     "langchain-openai>=1.1.11,<2",
+    # Claude and Gemini work in every install: deepagents brings both of these
+    # anyway, and yuyutsava/llm/providers imports them itself.
+    "langchain-anthropic>=1.4,<2",
+    "langchain-google-genai>=4.4.1,<5",
     # Imported directly by ~64 modules but previously undeclared — they arrived
     # transitively through deepagents. Depend on what you import: a transitive
     # bump (or deepagents dropping one) would otherwise break us with no
     # constraint of our own to catch it.
     "langchain>=1.3,<2",
-    "langchain-core>=1.4,<2",
+    "langchain-core>=1.6.9,<2",
     "langgraph>=1.2,<2",
     # The models config (yuyutsava/llm/config): pydantic validates it — imported
     # directly, previously only transitive — and tomlkit writes it back without
     # losing the comments a person wrote in it (ADR-005).
     "pydantic>=2.12,<3",
     "tomlkit>=0.13,<1",
-    "watchdog>=4.0.0",
+    # 7 is the first with builds for Python 3.14 on a Mac.
+    "watchdog>=7,<8",
     "python-ulid>=2.7.0",
     "pyyaml>=6.0.0",
     "sse-starlette>=2.0.0",
@@ -83,7 +94,9 @@ dependencies = [
     "exa-py>=1.1.0,<3",
     "langgraph-checkpoint-sqlite>=3.0.3,<4",
     "pyperclip>=1.11.0",
-    "pynput>=1.8.1",
+    # Not on Linux: there it needs evdev, which has no wheels, so installing
+    # YUYUTSAVA would need a C compiler. The `hotkeys` extra adds it.
+    "pynput>=1.8.1 ; sys_platform != 'linux'",
     "pyobjc-framework-cocoa>=12.1 ; sys_platform == 'darwin'",
     # The macOS user-presence check (Touch ID or the login password):
     # platform/user_presence.py.
@@ -141,6 +154,8 @@ voice = [
     # provides — so it silently failed and the VAD fell back to a noisy
     # energy gate that transcribed ambient sound nonstop.
     "webrtcvad-wheels>=2.0.14",
+    # Groq's hosted Whisper (STT_PROVIDER=groq).
+    "groq>=0.11,<2",
     # Zero-config TTS fallback off-macOS (SAPI5 on Windows, espeak on Linux);
     # macOS keeps the built-in `say` fallback instead.
     "pyttsx3>=2.90 ; sys_platform != 'darwin'",
@@ -149,6 +164,15 @@ voice = [
     # (pyttsx3 imports these lazily and doesn't hard-require them itself).
     "comtypes>=1.2.0 ; sys_platform == 'win32'",
     "pywin32>=306 ; sys_platform == 'win32'",
+]
+# What the published package has instead of its libraries, on a Python they have no build
+# for: yuyutsava/launch.py gets one that fits with it. Not a feature anyone asks for.
+launcher = [
+    "uv>=0.12,<1",
+]
+# Global hotkeys on Linux; every other system has them in the base install.
+hotkeys = [
+    "pynput>=1.8.1",
 ]
 memory = [
     "pgvector>=0.3.0",
@@ -164,20 +188,22 @@ visuals = [
 ]
 # ── LLM provider SDKs ────────────────────────────────────────────────────────
 # Each is lazily imported by its provider module in yuyutsava/llm/providers/
+# (anthropic and google are in the base install; their extras stay so that a
+# command naming one still works)
 # (via yuyutsava.llm.base.require); install only the ones you use, or
 # `all-providers` for everything. Floors target the langchain-core 1.x line;
 # ceilings match the base deps — every one of these returns a BaseChatModel we
 # hand straight to the framework, so a major bump is a framework-compat event.
 # Azure OpenAI needs no extra — AzureChatOpenAI ships with langchain-openai.
 anthropic = ["langchain-anthropic>=1.4,<2"]
-google = ["langchain-google-genai>=4.2,<5"]
+google = ["langchain-google-genai>=4.4.1,<5"]
 vertex = ["langchain-google-vertexai>=3.2,<4"]
 bedrock = ["langchain-aws>=1.6,<2"]
 mistral = ["langchain-mistralai>=1.1,<2"]
 cohere = ["langchain-cohere>=0.6,<1"]
 all-providers = [
     "langchain-anthropic>=1.4,<2",
-    "langchain-google-genai>=4.2,<5",
+    "langchain-google-genai>=4.4.1,<5",
     "langchain-google-vertexai>=3.2,<4",
     "langchain-aws>=1.6,<2",
     "langchain-mistralai>=1.1,<2",
@@ -196,7 +222,7 @@ dev = [
 ]
 
 [project.scripts]
-yuyutsava = "yuyutsava.cli.entry:main"
+yuyutsava = "yuyutsava.launch:main"
 
 [build-system]
 # >=1.27 for PEP 639: the SPDX `license` string and the `license-files` array

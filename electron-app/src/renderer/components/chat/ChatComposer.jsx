@@ -58,12 +58,12 @@ const ChatComposer = forwardRef(function ChatComposer(
 
   return (
     <div className="composer-wrap chat__column">
-      {/* A message typed mid-turn is held, not dropped and not allowed to kill the
-          running tool call. Both choices are offered, because silently doing
-          either is what made the agent look broken. */}
+      {/* A message typed mid-turn goes to the agent at its next step, and stays here
+          until it was read. It is not dropped and does not kill the running tool
+          call; stopping that is offered. */}
       {queued && (
         <div className="composer__queued">
-          <span>Sends when this finishes: “{queued.text || queued.files[0]?.name}”</span>
+          <span>It reads this at its next step: “{queued.text || queued.files[0]?.name}”</span>
           <Tile size="s" onClick={() => sendNow()} title="Stop what it is doing and send now">
             Send now
           </Tile>

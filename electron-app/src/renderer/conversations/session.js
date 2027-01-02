@@ -434,17 +434,30 @@ export class ConversationSession {
   // that did land cancelled the running tool call, and the fabricated
   // "cancelled" result wedged the thread so nothing answered again.
   //
-  // Now a mid-turn message is QUEUED and sent the moment the turn ends, so a
-  // tool call is never killed by accident. `sendNow` is the explicit escape
-  // hatch: interrupt, then send — safe because every turn repairs an
-  // interrupted history before it starts.
+  // Now a mid-turn message is passed on to the running agent, which reads it at
+  // its next step, so no tool call is killed by accident. It stays QUEUED here
+  // until the daemon says it was read (`said_meanwhile`); if the turn ends first,
+  // it is sent as a message of its own. `sendNow` is the explicit escape hatch:
+  // interrupt, then send — safe because every turn repairs an interrupted
+  // history before it starts.
   //
   // `files` ([{ id, kind, name }]) are already uploaded. They can go without words.
   send(text, { context, files = [] } = {}) {
     const t = (text || '').trim()
     if (!t && !files.length) return false
     if (this.state.busy) {
-      this._set({ queued: { text: t, context: context || null, files } })
+      // A second one joins the first: only one can be held, and both were meant.
+      const held = this.state.queued
+      const queued = {
+        id: crypto.randomUUID(),
+        text: [held?.text, t].filter(Boolean).join('\n\n'),
+        context: context || held?.context || null,
+        files: [...(held?.files || []), ...files],
+      }
+      this._set({ queued })
+      if (held) this.client?.takeBack(held.id)
+      // Files go with a message of their own: the daemon hands each over once.
+      if (!queued.files.length) this.client?.sendMeanwhile(queued)
       return true
     }
     const ok = this.client?.sendText(t, context || null, files)
@@ -469,7 +482,8 @@ export class ConversationSession {
     const t = (text || held?.text || '').trim()
     const files = held?.files || []
     if (!t && !files.length) return false
-    this._set({ queued: { text: t, context: context || held?.context || null, files } })
+    const id = held?.id || crypto.randomUUID()
+    this._set({ queued: { id, text: t, context: context || held?.context || null, files } })
     if (this.state.busy) {
       this.interrupt()
       return true
@@ -493,7 +507,18 @@ export class ConversationSession {
   }
 
   discardQueued() {
+    this.client?.takeBack(this.state.queued?.id)
     this._set({ queued: null })
+  }
+
+  // The agent read what was added while it worked: it is part of the conversation now.
+  _wasRead(id) {
+    const q = this.state.queued
+    if (!q || q.id !== id) return
+    this._flushSmoother()
+    this._finalizeStreaming()
+    this._set({ queued: null })
+    this._setMessages((cur) => [...cur, userMessage(q.text, q.files)])
   }
 
   _flushQueued() {

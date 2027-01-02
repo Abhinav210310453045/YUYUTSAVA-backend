@@ -4,7 +4,7 @@ All audio I/O goes through this module so VoiceChannel never imports
 sounddevice or soundfile directly.  Raises ``VoiceDependencyMissing`` when
 the optional voice extras are not installed.
 
-Install: uv pip install 'yuyutsava[voice]'
+Needs the ``voice`` extra.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import logging
 import wave
 from pathlib import Path
 
-from yuyutsava.voice.optional import INSTALL_HINT, VoiceDependencyMissing, require
+from yuyutsava.voice.optional import VoiceDependencyMissing, install_hint, require
 from yuyutsava.voice.pcm import CHANNELS, SAMPLE_RATE
 from yuyutsava.wav import write_pcm16
 
@@ -22,7 +22,7 @@ logger = logging.getLogger("yuyutsava.voice.backends.device")
 
 
 def _require_sd():
-    return require("sounddevice", f"sounddevice not installed — {INSTALL_HINT}")
+    return require("sounddevice", f"sounddevice not installed — {install_hint()}")
 
 
 def _require_np():
@@ -30,7 +30,7 @@ def _require_np():
 
 
 def _require_sf():
-    return require("soundfile", f"soundfile not installed — {INSTALL_HINT}")
+    return require("soundfile", f"soundfile not installed — {install_hint()}")
 
 
 async def capture_wav(path: Path, duration_sec: float, sample_rate: int = SAMPLE_RATE) -> None:

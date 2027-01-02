@@ -10,6 +10,7 @@ import { useNav } from '../../nav/NavProvider'
 // Where a command opens: a tab, and a Settings page where it has one.
 const VIEWS = {
   '/usage': ['settings', { tab: 'usage' }],
+  '/permissions': ['settings', { tab: 'permissions' }],
   '/todos': ['todos'],
   '/artifacts': ['artifacts'],
   '/inbox': ['proposals'],

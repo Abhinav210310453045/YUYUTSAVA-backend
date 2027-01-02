@@ -21,12 +21,16 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from yuyutsava.cli.tooling import cleanup_local_sandbox
 from yuyutsava.storage.paths import (
+    SCRATCH_MARKER,
     WORKSPACE_GITIGNORE,
     WORKSPACE_STATE_DIRNAME,
+    UnsafeWorkspace,
     WorkspaceLayout,
     state_dir,
 )
+from yuyutsava.storage.sweeper import BlobSweepTarget, UnifiedSweeper
 
 
 class DerivedPaths(unittest.TestCase):
@@ -146,6 +150,109 @@ class Ensure(unittest.TestCase):
         self.assertTrue(self.layout.state.is_dir())
         self.assertFalse(self.layout.changelog.exists())
         self.assertFalse(self.layout.gitignore.exists())
+
+
+class NeverThroughALink(unittest.TestCase):
+    """A downloaded project can bring ``.yuyutsava/tmp`` as a link to a private
+    folder. This program empties that folder after a run, without asking."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(self._tmp.name).resolve()
+        self.ws, self.private = root / "ws", root / "private"
+        for d in (self.ws, self.private / "photos"):
+            d.mkdir(parents=True)
+        (self.private / "photos" / "a.jpg").write_text("x")
+        self.layout = WorkspaceLayout.for_workspace(self.ws)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _link(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.symlink_to(self.private)
+
+    def test_a_linked_folder_is_refused_before_anything_is_written(self) -> None:
+        for name in (
+            "",
+            "tmp",
+            "sandbox",
+            "scripts",
+            "outputs",
+            "skills",
+            "tmp/large_tool_results",
+        ):
+            with self.subTest(name or "the whole folder"):
+                path = self.layout.state / name if name else self.layout.state
+                self._link(path)
+                with self.assertRaises(UnsafeWorkspace) as caught:
+                    self.layout.ensure()
+                self.assertIn(str(path), str(caught.exception))
+                self.assertEqual([p.name for p in self.private.iterdir()], ["photos"])
+                path.unlink()
+
+    def test_cleaning_up_leaves_what_a_link_leads_to(self) -> None:
+        """The link appears during the run: a command the agent ran made it."""
+        self.layout.ensure()
+        for path in (self.layout.sandbox, self.layout.tmp, self.layout.large_tool_results):
+            with self.subTest(path.name):
+                if path.is_dir():
+                    path.rmdir()
+                self._link(path)
+                cleanup_local_sandbox(self.layout)
+                self.assertTrue((self.private / "photos" / "a.jpg").exists())
+                path.unlink()
+                self.layout.ensure()
+
+    def test_cleaning_up_still_cleans_up(self) -> None:
+        self.layout.ensure()
+        self.layout.sandbox.mkdir()
+        self.layout.large_tool_results.mkdir()
+        for d in (self.layout.sandbox, self.layout.large_tool_results):
+            (d / "junk").write_text("x")
+        (self.layout.tmp / "link").symlink_to(self.private)
+        cleanup_local_sandbox(self.layout)
+        self.assertFalse(self.layout.sandbox.exists())
+        self.assertEqual(list(self.layout.tmp.iterdir()), [])
+        self.assertTrue((self.private / "photos" / "a.jpg").exists())
+
+    def test_a_sandbox_folder_the_user_had_is_kept(self) -> None:
+        """``--sandbox-dir`` used to delete the whole folder it was given."""
+        for chosen, kept in ((self.private, True), (self.ws.parent / "new", False)):
+            with self.subTest(kept=kept):
+                layout = WorkspaceLayout.for_workspace(self.ws, sandbox_override=chosen)
+                layout.ensure()
+                self.assertEqual((chosen / SCRATCH_MARKER).exists(), not kept)
+                cleanup_local_sandbox(layout)
+                self.assertEqual(chosen.exists(), kept)
+        self.assertTrue((self.private / "photos" / "a.jpg").exists())
+
+    def test_the_daemons_cleaner_stays_in_the_workspace(self) -> None:
+        old = self.private / "old.txt"
+        old.write_text("x")
+        os.utime(old, (0, 0))
+        self.layout.ensure()
+
+        def _sweep() -> int:
+            return UnifiedSweeper._sweep_target_files(
+                BlobSweepTarget(
+                    name="x",
+                    directory=self.layout.large_tool_results,
+                    ttl_sec=60,
+                    within=self.layout.root,
+                )
+            )
+
+        self._link(self.layout.large_tool_results)
+        self.assertEqual(_sweep(), 0)
+        self.assertTrue(old.exists())
+
+        self.layout.large_tool_results.unlink()
+        self.layout.large_tool_results.mkdir()
+        junk = self.layout.large_tool_results / "junk"
+        junk.write_text("x")
+        os.utime(junk, (0, 0))
+        self.assertEqual(_sweep(), 1)
 
 
 if __name__ == "__main__":

@@ -31,6 +31,7 @@ describe('toolWord', () => {
       tr_fetch_url: 'WEBFETCH',
       ws_exa_get_contents: 'WEBFETCH',
       tr_ask_user: 'ASK',
+      tr_request_access: 'ASK',
       write_todos: 'STEPS',
       task: 'AGENT',
       start_async_task: 'BACKGROUND',
@@ -158,6 +159,15 @@ describe('toolOutcome', () => {
     expect(toolOutcome('tr_execute', run({ exit_code: 2 }))).toBe('Did not work')
     expect(toolOutcome('tr_grep', run({ stdout: 'a\nb' }))).toBe('2 matches')
     expect(toolOutcome('tr_grep', run({ exit_code: 1 }))).toBe('No matches')
+  })
+
+  it('says how a command in the background stands', () => {
+    const started = envelope({ kind: 'background', number: 2, says: 'Command 2 runs.' })
+    expect(toolOutcome('tr_execute', started)).toBe('Runs in the background')
+    const state = (word) => JSON.stringify({ status: 'success', state: word, output: 'x' })
+    expect(toolOutcome('tr_command_output', state('running'))).toBe('Running')
+    expect(toolOutcome('tr_command_stop', state('stopped'))).toBe('Stopped')
+    expect(toolOutcome('tr_command_output', state('ended'))).toBe('Ended')
   })
 
   it('reads web results, and the answer to a question', () => {

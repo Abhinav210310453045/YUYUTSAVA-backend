@@ -15,20 +15,30 @@ import asyncio
 
 from yuyutsava.core.streaming import StreamEvent
 from yuyutsava.daemon.turn_registry import TurnRegistry
+from yuyutsava.policy.builtin.inbox import Inbox
 
 
 class FakeConversation:
     """One conversation whose turns stream *reply* then *final*.
 
     A turn whose text contains ``"slow"`` sleeps long enough to be interrupted.
+    One containing ``"reads on"`` works until something is added to it.
     One containing ``"ask me"`` raises a question through the ask handler and
     streams the answer back as ``[answer]``, so a test can tell "the socket was
     told the ask resolved" apart from "the agent actually received the answer".
     """
 
     def __init__(
-        self, origin: str, *, reply: str, final: str, seen: list[str], files: list[tuple]
+        self,
+        origin: str,
+        *,
+        reply: str,
+        final: str,
+        seen: list[str],
+        files: list[tuple],
+        inbox: Inbox,
     ) -> None:
+        self._inbox = inbox
         self.session_id = "sess-123"
         self.thread_id = f"{origin}-123"
         self.finished: str | None = None
@@ -50,6 +60,10 @@ class FakeConversation:
         self._seen.append("(retry)" if retry else text)
         self._files.append(tuple(files))
         await on_event(StreamEvent("token", {"text": self._reply}))
+        while "reads on" in text:  # an agent that looks in its inbox at every step
+            if self._inbox.take(self.thread_id):
+                break
+            await asyncio.sleep(0.01)
         if "slow" in text:
             await asyncio.sleep(5)  # long enough for the test to interrupt it
         if "ask me" in text and ask_handler is not None:
@@ -71,6 +85,7 @@ class FakeConversationManager:
 
     def __init__(self, *, reply: str = "hi ", final: str = "done") -> None:
         self.turns = TurnRegistry()
+        self.inbox = Inbox()
         self.opened: list[tuple] = []
         self.turn_texts: list[str] = []
         self.turn_files: list[tuple] = []
@@ -87,6 +102,7 @@ class FakeConversationManager:
             final=self._final,
             seen=self.turn_texts,
             files=self.turn_files,
+            inbox=self.inbox,
         )
         return convo, False
 

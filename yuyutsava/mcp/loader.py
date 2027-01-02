@@ -45,7 +45,8 @@ from yuyutsava.mcp.status import (
     ServerStatus,
     connectors_block,
 )
-from yuyutsava.mcp.tool_adapter import adapt, sdk_field
+from yuyutsava.mcp.tool_adapter import adapt, claims, sdk_field
+from yuyutsava.permissions import mcp_claims
 
 logger = logging.getLogger("yuyutsava.mcp.loader")
 
@@ -303,6 +304,7 @@ class MCPClientManager:
                 return
 
             self._failures.pop(name, None)
+            mcp_claims.remember(name, map(claims, mcp_tools))
             self._servers[name] = _ServerEntry(
                 spec=spec,
                 session=session,
@@ -329,6 +331,7 @@ class MCPClientManager:
         entry = self._servers.pop(name, None)
         if entry is None:
             return
+        mcp_claims.forget(name)
         entry.stop_event.set()
         try:
             # `shield` keeps the runner's aclose alive even if the outer

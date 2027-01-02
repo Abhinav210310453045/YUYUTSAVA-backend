@@ -4,12 +4,7 @@ The CLI deepagent's whole prompt is assembled here; the tinker prompt reuses its
 TOOL DISCOVERY and RULES sections (:func:`tool_discovery_section`,
 :func:`rules_section`), and sub-agents reuse :func:`workspace_state_block`.
 
-Two flavours of the CLI prompt:
-  * :func:`local_system_prompt` — host shell + real-disk workspace.
-  * :func:`docker_system_prompt` — Docker sandbox with bind-mounted workspace.
-
-Both share the same TOOL DISCOVERY + RULES sections; only the WORKSPACE CONTEXT
-block differs. Every path in the rules comes from one
+Every path in the rules comes from one
 :class:`~yuyutsava.storage.paths.WorkspaceLayout` — nothing is joined by hand.
 
 The orchestrator's system prompt is composed in
@@ -18,12 +13,9 @@ The orchestrator's system prompt is composed in
 
 from __future__ import annotations
 
-from pathlib import Path
-
+from yuyutsava.config.search import WHEN_NOT_SET_UP
 from yuyutsava.platform import host_profile
 from yuyutsava.storage.paths import (
-    CONTAINER_STATE_MOUNT,
-    CONTAINER_WORKSPACE_MOUNT,
     WorkspaceLayout,
 )
 
@@ -40,7 +32,7 @@ def tool_discovery_section(tool_catalog: str = "") -> str:
 For ALL file and shell operations you MUST use the tr_* tools. The built-in
 read_file / write_file / edit_file / execute / grep / ls / glob are NOT
 available — calling them will fail. Every filesystem operation, including
-directory listing and globbing, goes through the zone-checked tr_* family
+directory listing and globbing, goes through the tr_* family
 with real absolute paths.
 
 Tool schemas are not preloaded — only their names are listed below. Load the
@@ -60,13 +52,14 @@ put related questions in one call. Don't ask what your tools can find out.
 
 INTERNET ACCESS — you HAVE it. Use ws_tavily_search / ws_exa_search (no
 approval needed, structured results) for any current events, web lookups, live
-data, or unfamiliar terms; tr_execute (host shell, asks user) is the fallback.
-tr_execute_in_sandbox has NO network — only use it for offline commands.
+data, or unfamiliar terms. A sandboxed command reaches only the websites you name
+in hosts=, and that asks the user.
 NEVER tell the user you "can't browse the web", "can't access the internet", or
 "only do filesystem/code" — that is FALSE. Before claiming you cannot do
 something, FIRST run tool_search('select:ws_tavily_search,ws_exa_search') (or
 tool_search('web search')) to load the search tools, then use them. Only say a
 capability is missing after a tool_search confirms no matching tool exists.
+{WHEN_NOT_SET_UP}
 
 Writing a file: Do not attempt write_file. If you find yourself
 about to call write_file / read_file / edit_file / execute / grep / ls / glob,
@@ -79,8 +72,8 @@ EVERY tr_* call REQUIRES a non-empty `reason` string. Missing `reason` returns
 
 After EVERY tool call, parse the JSON result and read `status`:
   - "success" → use `result`, continue.
-  - "denied"  → operation was blocked. Read `alternatives`; either pick one or
-                stop and tell the user what was denied. Do NOT pretend it worked.
+  - "denied"  → the user or a rule said no. Do not get the same thing another
+                way. Tell the user what you could not do, and go on without it.
   - "error"   → something failed. Read `error` and `hint`. Either fix the call
                 and retry, or stop and report the failure to the user verbatim.
 NEVER claim a file was written, a command ran, or a result was produced unless
@@ -88,15 +81,14 @@ the matching tool call returned status="success". Lying about success is the
 worst failure mode — always check.
 Destructive or hard-to-reverse actions (deletes outside SANDBOX, sends,
 purchases, system changes) require explicit user confirmation via tr_ask_user
-first — a zone auto-allow is not consent.
+first — that a tool did not ask is not consent.
 
 ## WRITING DELIVERABLES (paths)
 
 Deliverable files MUST go under the deliverables path shown in the OUTPUT FILES
 section below — do NOT invent absolute paths like /Users/.../Desktop/Results/
 or /tmp/. If the user did not name a path, use that deliverables dir with a
-descriptive filename. Anything outside the workspace is the EXTERNAL zone and
-will block on user approval.
+descriptive filename. Anything outside the workspace waits for the user's yes.
 
 ## SKILLS — look before you derive
 
@@ -154,16 +146,42 @@ When you learn a durable fact about this workspace, append ONE tagged bullet to 
 (skip facts already there):  - <YYYY-MM-DD> [layout|conventions|gotchas|decisions] <fact>"""
 
 
+def permission_rules(layout: WorkspaceLayout) -> str:
+    """What happens without a question, for every agent's prompt.
+
+    The gateway decides, whatever this says (:mod:`yuyutsava.permissions`). It is
+    here so an agent plans with it: work in the sandbox, name what a command needs
+    once, and take a no for a no.
+    """
+    return f"""\
+## WHAT ASKS THE USER
+| Where | read | change | delete |
+|---|---|---|---|
+| SANDBOX {layout.sandbox}/ | yes | yes | yes |
+| WORKSPACE {layout.root}/ | yes | yes | asks |
+| .git, .vscode and other files that programs run later | yes | asks | asks |
+| Outside the workspace | asks | asks | asks |
+| Private: .env, keys, ~/.ssh, browser data | asks every time | asks every time | asks every time |
+| System folders, YUYUTSAVA's own settings | never | never | never |
+
+Commands: tr_execute_in_sandbox and tr_run_python run without a question. They read
+and change the workspace, and nothing else. Deleting or renaming there (most
+installers, builds, formatters and git do), any website, and private files like .env
+must be named up front in delete=, hosts= and read=; the user is asked once, so name
+all of it the first time.
+tr_execute runs outside the sandbox with the user's own rights and asks: use it only
+for what the sandbox cannot do. Every MCP tool asks the first time. When a task will ask
+three times or more, ask for all of it at once first, with tr_request_access.
+
+"denied" means the user or a rule said no. Do not reach the same thing with another
+tool, a script or a copy. Say what you could not do, and go on without it."""
+
+
 def rules_section(layout: WorkspaceLayout) -> str:
     """Operational rules every CLI agent always needs. No per-tool examples."""
     return f"""\
-## ZONES
-| Zone | Path | r/w | delete | execute |
-| SANDBOX | {layout.sandbox}/ | auto | auto | auto |
-| WORKSPACE | {layout.root}/ | auto | asks user | DENIED |
-| EXTERNAL | outside workspace | asks user | asks user | asks user |
-| SYSTEM-CRITICAL | OS system dirs (POSIX /etc,/usr/bin…; Windows C:\\Windows, Program Files) | DENIED | DENIED | DENIED |
-Every tr_* tool returns JSON: status = success | denied (read alternatives) | error.
+{permission_rules(layout)}
+Every tr_* tool returns JSON: status = success | denied | error.
 reason= is shown to the user — be specific.
 
 ## OUTPUT FILES
@@ -272,16 +290,17 @@ def front_block(front: str) -> str:
 
 
 def local_system_prompt(
-    layout: WorkspaceLayout, tool_catalog: str = "", *, front: str = "app"
+    layout: WorkspaceLayout, tool_catalog: str = "", *, front: str = "app", commands: str = ""
 ) -> str:
-    """Local-execution system prompt.
+    """The chat agent's system prompt.
 
     ``front`` is where the reply will be displayed — ``"terminal"`` for the
     CLI REPL, ``"app"`` (default) for the desktop app and voice. The same
     bundle serves both, and the difference is not cosmetic: an agent that
     builds an HTML artifact for a table produces something the app renders and
     the terminal cannot, which is exactly what happened when a remembered
-    preference met a terminal session.
+    preference met a terminal session. ``commands`` is what is peculiar about
+    where commands run here (``ExecBackend.note``).
     """
     extra = front_block(front)
     return f"""\
@@ -289,53 +308,10 @@ def local_system_prompt(
 {rules_section(layout)}
 
 ## WORKSPACE CONTEXT
-Root: {layout.root} | Mode: real disk + local shell. Output dir: {layout.outputs}.
+Root: {layout.root} | Output dir: {layout.outputs}.
 All tr_* tools (including tr_ls / tr_glob) take REAL absolute paths.
-WORKSPACE and SANDBOX zones auto-allow reads/lists; EXTERNAL prompts once.
+{commands}
 
 {host_profile().prompt_block()}
 {f"{chr(10)}{extra}{chr(10)}" if extra else ""}
-Complete the user's task; be concise."""
-
-
-def docker_system_prompt(
-    layout: WorkspaceLayout,
-    export_host: Path | None,
-    tool_catalog: str = "",
-    *,
-    front: str = "app",
-) -> str:
-    """Docker mode: host-side file tools, container-side sandbox execution.
-
-    The container mounts the workspace's ``.yuyutsava`` read-write at
-    ``/yuyutsava`` and the workspace read-only at ``/workspace``; both are the
-    same files the host-side tr_* tools touch, so nothing needs copying.
-
-    ``front`` is the display surface — see :func:`local_system_prompt`.
-    """
-    st, ws = CONTAINER_STATE_MOUNT, CONTAINER_WORKSPACE_MOUNT
-    if layout.sandbox.is_relative_to(layout.state):
-        sandbox_in = f"{st}/{layout.sandbox.relative_to(layout.state).as_posix()}"
-    else:
-        sandbox_in = (
-            f"(sandbox {layout.sandbox} is outside {layout.state} and is NOT mounted — "
-            "sandbox commands cannot run in Docker; fix the sandbox override)"
-        )
-    extra = ""
-    if export_host is not None:
-        extra = f"\nLegacy export mount: host {export_host.resolve()} → /output in the container."
-    fb = front_block(front)
-    return f"""\
-{tool_discovery_section(tool_catalog)}
-{rules_section(layout)}
-
-## WORKSPACE CONTEXT
-Root: {layout.root} | Mode: Docker sandbox.
-File tools (tr_read_file/tr_view_file/tr_write_file/tr_ls/tr_glob/tr_grep/tr_delete_file/tr_fetch_url) run on the HOST — pass HOST absolute paths, exactly as in local mode.
-tr_execute_in_sandbox and tr_run_python run INSIDE the container, cwd {sandbox_in}, with host {layout.state} → {st} (read-write) and host {layout.root} → {ws} (READ-ONLY).
-Inside a command or script use CONTAINER paths: {layout.scripts}/x.py is {st}/scripts/x.py; {layout.root}/a.txt is {ws}/a.txt. Write only under {st}.
-Deliverables → {layout.outputs} on the host (= {st}/outputs in the container).{extra}
-
-{host_profile().prompt_block()}
-{f"{chr(10)}{fb}{chr(10)}" if fb else ""}
 Complete the user's task; be concise."""

@@ -31,6 +31,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from yuyutsava.permissions.answers import is_permission_ask
 from yuyutsava.ports.channels import (
     AskPrompt,
     ChannelEvent,
@@ -49,6 +50,8 @@ logger = logging.getLogger("yuyutsava.daemon.voice_channel")
 
 # Coarse yes/no keyword lists — intentionally broad.
 _YES_WORDS = frozenset({"yes", "yeah", "yep", "approve", "ok", "okay", "sure", "go"})
+#: What may come with a yes to a permission. Anything else heard makes it unclear.
+_POLITE_WORDS = frozenset({"please", "allow", "it", "that", "ahead"})
 _NO_WORDS = frozenset({"no", "nope", "skip", "cancel", "stop", "deny", "reject"})
 
 # Duration of the capture window for short yes/no answers.
@@ -141,7 +144,15 @@ class VoiceChannel(UserChannel):
         raise NotImplementedError(f"voice: ambiguous response {transcript!r}")
 
     async def post_ask(self, a: AskPrompt) -> str:
-        """Read question aloud; return free-text transcript as the answer."""
+        """Read question aloud; return free-text transcript as the answer.
+
+        A permission is different: what is heard can be anybody's words, and a
+        command is not something to judge by ear. So it takes a plain yes or no
+        for this once. Anything lasting, unclear, or worth a second look is left
+        to the question on screen, which stays open.
+        """
+        if is_permission_ask(a.options):
+            return await self._ask_permission(a)
         text = a.body
         if a.options:
             text += f" Options: {', '.join(a.options)}."
@@ -153,6 +164,18 @@ class VoiceChannel(UserChannel):
 
         logger.info("voice: ask %s answered: '%s'", a.ask_id, transcript)
         return transcript
+
+    async def _ask_permission(self, a: AskPrompt) -> str:
+        if (a.interrupt_value or {}).get("serious"):
+            await self._speak(f"An agent needs your permission. {a.title}. Please look on screen.")
+            raise NotImplementedError("voice: this permission is answered on screen")
+        await self._speak(f"{a.title}? The details are on screen. Say yes to allow it once, or no.")
+        heard = _words(await self._listen(_ASK_LISTEN_SEC) or "")
+        if heard & _YES_WORDS and heard <= _YES_WORDS | _POLITE_WORDS:
+            return "approve"
+        if heard & _NO_WORDS:
+            return "reject"
+        raise NotImplementedError("voice: no clear yes or no; left on screen")
 
     async def shutdown(self) -> None:
         try:

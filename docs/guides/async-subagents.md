@@ -83,59 +83,43 @@ later scenario builds on this.
 
 ---
 
-## 2. CLI Mode 1 — standalone CLI with a background subagent
+## 2. A terminal chat
 
-`yuyutsava` (no daemon) hosting its own in-process LangGraph server, with
-HITL prompts on stdin.
-
-### Setup
+Nothing has to be switched on. In a folder of your choice:
 
 ```bash
-export YUYUTSAVA_ASYNC_SUBAGENTS=1   # the chat starts its own host
-# plus the usual LLM env (LLM_PROVIDER, API keys, etc.)
+yuyutsava
 ```
 
-### Run
+Ask for work that splits, like *"look into these three libraries in parallel: …"*.
 
-```bash
-uv run yuyutsava "explain the IC engine in 200 words"
-```
+| What to look for | |
+|---|---|
+| The agent says what it started and is free again | Type anything: it answers while they work |
+| The side panel lists the tasks | Number, what it is, how long, and its last step. In a narrow window or with `--classic` there is one line above the prompt |
+| Each finished task's reply appears, whole | |
+| When the last one is in, the agent goes on by itself | Once for the group. What you write earlier takes along what is there |
 
-### What to look for
+| Command | |
+|---|---|
+| `/tasks` | Every task of this chat |
+| `/tasks 2` | What task 2 did, and its result |
+| `/tasks stop 2` | Stops that one |
 
-While the agent runs, on stderr you should see:
+**Commands** work the same way. Ask for something long (*"run the tests and the build side by
+side"*) or something that stays (*"start the dev server"*). They are in the same list, with
+a `$` in front, and `/tasks <number>` shows their latest output. The agent can read them
+while they run, answer what they ask, and stop them. Typing into a command outside the
+sandbox asks you every time. On Linux and with Docker your browser cannot reach a server in
+the sandbox, so the agent asks to start it outside.
 
-```
-CLI Mode 1 async enabled: host=http://127.0.0.1:<port> graphs=['general-purpose']
-```
+A message typed while the agent itself works reaches it at its next step. Ctrl+S stops
+that step and has you answered at once; background tasks go on. Leaving the chat stops
+them, and asks first.
 
-At the end of the task, if any background work was emitted you'd see
-inline status banners like:
-
-```
-[bg started] general-purpose-bg  task=abc12345  organise downloads…
-[bg progress] general-purpose-bg  resumed: 'approve'
-[bg done OK] general-purpose-bg  elapsed=3m42s  Moved 17 files
-```
-
-If the master delegates to `start_async_task` and the background graph hits
-`interrupt()`, you'll get an inline prompt:
-
-```
-▣ Background task: general-purpose-bg  (cli/general-purpose-bg#bg)
-  Should I proceed with X?
-  options: approve / reject
-> 
-```
-
-Type your answer and hit Enter; the run resumes.
-
-> **Tip — force a background delegation:** ask the master something it can
-> reasonably split, e.g. *"organise my Downloads folder in the background and
-> in the meantime tell me about the latest news"*. The system prompt
-> explicitly tells the master to prefer `start_async_task` for long-running
-> work — see [`yuyutsava/agents/prompts.py`](../../yuyutsava/agents/prompts.py)
-> (`ASYNC_SUBAGENT_GUIDANCE`).
+A one-off command (`yuyutsava "do this"`) has no background: its subagents work inside
+the turn, because it ends with the answer. `YUYUTSAVA_ASYNC_SUBAGENTS=0` does the same
+for chats.
 
 ---
 
@@ -281,9 +265,9 @@ cancel_async_task(task_id)                      # stop a task
 list_async_tasks(status_filter=None)            # snapshot of all tasks
 ```
 
-These are documented in deepagents'
-[`ASYNC_TASK_SYSTEM_PROMPT`](https://docs.langchain.com/oss/python/deepagents/async-subagents).
-The master sees them automatically — there's no extra config on our side.
+In a chat the agent is told how to use them by
+[`BACKGROUND_WORK`](../../yuyutsava/async_subagents/prompt_policy.py), which takes the place
+of deepagents' own text: here results come back by themselves.
 
 ---
 

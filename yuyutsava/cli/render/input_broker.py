@@ -52,6 +52,8 @@ class InputBroker:
         #: A question the next submitted line answers *instead* of starting a
         #: turn.
         self._ask: asyncio.Future[str | None] | None = None
+        #: What was being typed when a question came up.
+        self._draft = ""
         self._invalidate = invalidate
         self._is_closed = is_closed
 
@@ -111,6 +113,10 @@ class InputBroker:
             # leaving it pending would hang its tool call forever.
             previous.set_result(None)
         self.prompt = prompt
+        # What is being typed is a message, not the answer to a question that was not
+        # there yet. It comes back once this one is answered.
+        self._draft = self.buffer.text or self._draft
+        self.buffer.reset()
         self._invalidate()
         try:
             return await mine
@@ -122,6 +128,9 @@ class InputBroker:
             if self._ask is mine:
                 self._ask = None
                 self.prompt = DEFAULT_PROMPT
+                draft, self._draft = self._draft, ""
+                if draft and not self.buffer.text:
+                    self.buffer.insert_text(draft)
                 self._invalidate()
 
     def cancel_ask(self) -> None:

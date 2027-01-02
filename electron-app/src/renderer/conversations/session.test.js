@@ -34,6 +34,13 @@ vi.mock('../api/converse', () => ({
       this.sent.push(['text', text, context, ...(files.length ? [files] : [])])
       return h.connected
     }
+    sendMeanwhile({ id, text }) {
+      this.sent.push(['meanwhile', text])
+      this.lastMeanwhile = id
+    }
+    takeBack(id) {
+      if (id) this.sent.push(['take back'])
+    }
     answerAsk(text, id) {
       this.sent.push(['answer', text, id])
     }
@@ -285,14 +292,50 @@ describe('the user side', () => {
     expect(s.getSnapshot().busy).toBe(true)
   })
 
-  it('a message typed mid-turn is queued, then sent when the turn ends', () => {
+  it('a message typed mid-turn goes to the agent, and as its own if the turn ends first', () => {
     const { s, client } = session()
     s.send('first')
     expect(s.send('second')).toBe(true)
-    expect(s.getSnapshot().queued).toEqual({ text: 'second', context: null, files: [] })
+    expect(s.getSnapshot().queued).toMatchObject({ text: 'second', context: null, files: [] })
     frame(s, { type: 'turn_end' })
     vi.runOnlyPendingTimers()
-    expect(client.sent.map((x) => x[1])).toEqual(['first', 'second'])
+    expect(client.sent.map((x) => x.slice(0, 2))).toEqual([
+      ['text', 'first'],
+      ['meanwhile', 'second'],
+      ['text', 'second'],
+    ])
+    expect(s.getSnapshot().queued).toBe(null)
+  })
+
+  it('once the agent read it, it is in the conversation and not sent again', () => {
+    const { s, client } = session()
+    s.send('first')
+    frame(s, { type: 'token', text: 'working' })
+    s.send('second')
+    frame(s, { type: 'said_meanwhile', id: 'something else' })
+    expect(s.getSnapshot().queued).not.toBe(null)
+    frame(s, { type: 'said_meanwhile', id: client.lastMeanwhile })
+    frame(s, { type: 'token', text: 'answer' })
+    frame(s, { type: 'turn_end' })
+    vi.runOnlyPendingTimers()
+    expect(msgs(s).map((m) => m.text)).toEqual(['first', 'working', 'second', 'answer'])
+    expect(client.sent.map((x) => x[0])).toEqual(['text', 'meanwhile'])
+  })
+
+  it('a second one joins the first, and what is discarded is taken back', () => {
+    const { s, client } = session()
+    s.send('first')
+    s.send('second')
+    s.send('third')
+    expect(s.getSnapshot().queued.text).toBe('second\n\nthird')
+    s.actions.discardQueued()
+    expect(client.sent.map((x) => x[0])).toEqual([
+      'text',
+      'meanwhile',
+      'take back',
+      'meanwhile',
+      'take back',
+    ])
     expect(s.getSnapshot().queued).toBe(null)
   })
 

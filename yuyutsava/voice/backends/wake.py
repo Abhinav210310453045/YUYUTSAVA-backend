@@ -6,7 +6,7 @@ Extend by subclassing ``WakeWordDetector`` and registering via ``wake_from_env``
 This module is used **inside the ``_voice_proc`` subprocess only** — the
 parent daemon never imports it directly.
 
-Install: uv pip install 'yuyutsava[voice]'
+Needs the ``voice`` extra.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import time
 from abc import ABC, abstractmethod
 
 from yuyutsava.config.env import env_flag
-from yuyutsava.voice.optional import INSTALL_HINT, require
+from yuyutsava.voice.optional import install_hint, require
 
 logger = logging.getLogger("yuyutsava.voice.backends.wake")
 
@@ -106,7 +106,7 @@ class OpenWakeWordDetector(WakeWordDetector):
 
     def _load(self):
         if self._model is None:
-            missing = f"openwakeword not installed — {INSTALL_HINT}"
+            missing = f"openwakeword not installed — {install_hint()}"
             openwakeword = require("openwakeword", missing)
             oww_utils = require("openwakeword.utils", missing)
             Model = require("openwakeword.model", missing).Model  # noqa: N806

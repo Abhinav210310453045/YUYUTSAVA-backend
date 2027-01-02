@@ -1,6 +1,6 @@
 import React from 'react'
 import { Field, Select, Toggle } from '../ui'
-import { isOn, optionWords } from './tabs'
+import { isOn } from './tabs'
 
 // One catalog setting. The name the file uses stays on the label's tooltip, for
 // whoever is looking for it.
@@ -22,7 +22,7 @@ export default function SettingsField({ variable, value, onChange }) {
   if (type === 'select' && options?.length) {
     const choices = options.map((o) => ({
       value: o,
-      label: o === '' ? 'Use the default' : optionWords(o),
+      label: o === '' ? 'Use the default' : variable.option_words?.[o] || o,
     }))
     if (!options.includes('')) choices.unshift({ value: '', label: 'Use the default' })
     return (

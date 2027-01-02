@@ -71,6 +71,10 @@ class ToolCall:
     #: assume approval. See :class:`~yuyutsava.ports.ask.AskUser`.
     ask: AskUser | None = None
 
+    #: What the bound tool says about itself (``BaseTool.metadata``). For an MCP
+    #: tool, the server's claims about it.
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+
 
 @dataclass(frozen=True)
 class Denied:
@@ -295,7 +299,19 @@ class Directive:
     text: str
 
 
+@dataclass(frozen=True)
+class Arrivals:
+    """Add these messages to the conversation, as they are.
+
+    For what reached a chat while its agent was working: something the user said, or
+    what a background task came back with (:mod:`yuyutsava.policy.builtin.inbox`).
+    """
+
+    messages: tuple[Any, ...]
+
+
 __all__ = [
+    "Arrivals",
     "Denied",
     "Directive",
     "ModelCall",

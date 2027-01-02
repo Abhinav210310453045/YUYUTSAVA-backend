@@ -30,6 +30,7 @@ from yuyutsava.cli.render import startup
 from yuyutsava.cli.render.console import make_console
 from yuyutsava.cli.render.plain import ChatRenderer
 from yuyutsava.cli.render.renderer import RichChatRenderer
+from yuyutsava.config.installation import Installation, Kind
 from yuyutsava.core.streaming import StreamEvent
 
 _ESC = re.compile(r"\x1b\[[0-9;]*m")
@@ -200,6 +201,33 @@ class TheBannerNeverWaitsForTheVersionCheck(unittest.TestCase):
         notice, thread = self._notice()
         self.assertEqual(notice, "")
         thread.return_value.start.assert_called_once()
+
+
+class AnInstalledCopyWatchesItself(unittest.TestCase):
+    """Someone with no checkout can move YUYUTSAVA, and nothing under it."""
+
+    def _notice(self, installed: str, latest: str) -> str:
+        reply = io.BytesIO(json.dumps({"info": {"version": latest}, "releases": {}}).encode())
+        copy = Installation(Kind.UV_TOOL)
+        with (
+            mock.patch.object(startup, "installation", return_value=copy),
+            mock.patch.object(startup.importlib.metadata, "version", return_value=installed),
+            mock.patch.object(startup.urllib.request, "urlopen", return_value=reply) as asked,
+        ):
+            notice = startup.version_notice()
+        self.assertEqual(asked.call_args.args[0], "https://pypi.org/pypi/yuyutsava/json")
+        return notice
+
+    def test_it_names_the_new_version_and_the_command(self) -> None:
+        self.assertEqual(
+            self._notice("1.0.0", "1.0.1"),
+            "YUYUTSAVA 1.0.1 is available · uv tool upgrade yuyutsava",
+        )
+
+    def test_a_test_release_hears_of_the_final_one_and_never_the_reverse(self) -> None:
+        self.assertIn("1.0.0 is available", self._notice("1.0.0rc1", "1.0.0"))
+        self.assertEqual(self._notice("1.0.0", "1.1.0rc1"), "")
+        self.assertEqual(self._notice("1.0.0", "1.0.0"), "")
 
 
 class BothRenderersAttributeTheUser(unittest.IsolatedAsyncioTestCase):

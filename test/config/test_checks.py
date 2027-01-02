@@ -12,7 +12,10 @@ What must hold:
 
 from __future__ import annotations
 
+import sqlite3
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import httpx
@@ -33,7 +36,7 @@ class EveryProbe(unittest.TestCase):
             patch("psycopg.connect", side_effect=OSError("connection timeout expired")),
         ):
             for name in PROBES:
-                if name in COSTS_A_CREDIT:
+                if name in COSTS_A_CREDIT or name == "sqlite":
                     continue
                 with self.subTest(probe=name):
                     found = checks.run(name)
@@ -45,7 +48,8 @@ class EveryProbe(unittest.TestCase):
         with patch("psycopg.connect", side_effect=OSError("connection timeout expired")):
             found = checks.check_postgres("postgresql://u:p@127.0.0.1:5435/yuyutsava")
         self.assertIn("127.0.0.1:5435/yuyutsava", found.name)
-        self.assertIn("docker compose up -d postgres", found.fix)
+        self.assertIn("yuyutsava setup --section storage", found.fix)
+        self.assertNotIn("checkout", found.fix, "an installed copy has none")
         self.assertIn("sqlite", found.fix, "a person stuck here needs the way round it too")
 
     def test_it_never_raises_at_its_caller(self) -> None:
@@ -64,12 +68,45 @@ class EveryProbe(unittest.TestCase):
         self.assertIn("not-a-probe", found.problem)
 
 
+class KeepingChatsOnThisComputer(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name) / "home"
+
+    def test_it_works_and_leaves_nothing_behind(self) -> None:
+        found = checks.check_sqlite(str(self.folder))
+        self.assertTrue(found.ok, found.problem)
+        self.assertIn(str(self.folder), found.good)
+        self.assertEqual(list(self.folder.iterdir()), [])
+
+    def test_a_folder_that_cannot_be_written_is_named(self) -> None:
+        self.folder.write_text("a file, where the folder should be")
+        found = checks.check_sqlite(str(self.folder))
+        self.assertIn(str(self.folder), found.problem)
+        self.assertIn("YUYUTSAVA_HOME", found.fix)
+
+    def test_a_full_disk(self) -> None:
+        full = sqlite3.OperationalError("database or disk is full")
+        with (
+            patch("yuyutsava.config.checks.sqlite_problem", return_value=""),
+            patch.object(checks.sqlite3, "connect", side_effect=full),
+        ):
+            found = checks.check_sqlite(str(self.folder))
+        self.assertIn("disk is full", found.problem)
+
+    def test_a_python_without_it_names_the_command(self) -> None:
+        with patch("yuyutsava.config.checks.sqlite_problem", return_value="this has no SQLite"):
+            found = checks.check_sqlite(str(self.folder))
+        self.assertIn("--managed-python", found.fix)
+
+
 class NothingIsSpentUnasked(unittest.TestCase):
     def test_a_key_check_sends_nothing_by_default(self) -> None:
         with patch.object(httpx, "post", side_effect=AssertionError("nothing may be sent")):
             found = checks.check_tavily("tvly-looks-right")
         self.assertTrue(found.ok)
-        self.assertIn("nothing was sent", found.note)
+        self.assertNotIn("works", found.good, "only its shape was looked at")
 
     def test_the_ones_that_cost_are_named(self) -> None:
         self.assertEqual(COSTS_A_CREDIT, frozenset({"tavily", "exa"}))
@@ -110,7 +147,7 @@ class WhatTheySay(unittest.TestCase):
     def test_an_unreachable_kroki_names_the_command_that_starts_it(self) -> None:
         with patch.object(httpx, "post", side_effect=httpx.ConnectError("refused")):
             found = checks.check_kroki("http://localhost:8000")
-        self.assertIn("docker compose", found.fix)
+        self.assertIn("yuyutsava setup --section diagrams", found.fix)
         self.assertIn("http://localhost:8000", found.name)
 
     def test_langfuse_warns_about_the_port_everything_else_wants(self) -> None:

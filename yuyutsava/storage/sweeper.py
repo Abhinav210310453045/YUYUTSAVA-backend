@@ -159,6 +159,8 @@ class BlobSweepTarget:
     directory: Path  # absolute path; files older than ttl_sec get deleted
     ttl_sec: int  # delete files whose mtime is older than (now - ttl_sec)
     glob: str = "*"  # restrict to a glob within ``directory`` (e.g. "*.jpg")
+    #: The workspace the directory must really be in. Set for one inside a project.
+    within: Path | None = None
 
 
 class UnifiedSweeper:
@@ -169,7 +171,7 @@ class UnifiedSweeper:
     only borrows the live saver to sweep its checkpoint rows.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913  one keyword per store it sweeps
         self,
         *,
         store: EventPayloadSweeper,
@@ -362,6 +364,13 @@ class UnifiedSweeper:
         """Delete files in *target.directory* matching glob and older than TTL."""
         if not target.directory.exists():
             return 0
+        if target.within is not None:
+            # A link anywhere on the way down would lead the deleting out of the
+            # workspace: the project may have brought one, or a command made one.
+            real = target.directory.resolve()
+            if real != target.within.resolve() / target.directory.relative_to(target.within):
+                logger.warning("sweeper: %s is reached through a link; left alone", real)
+                return 0
         cutoff = time.time() - target.ttl_sec
         removed = 0
         for path in target.directory.glob(target.glob):

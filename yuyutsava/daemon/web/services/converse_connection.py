@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from fastapi import WebSocket
+from langchain_core.messages import HumanMessage
 
 from yuyutsava.context.meter import bus
 from yuyutsava.core.streaming import StreamEvent
@@ -39,6 +40,7 @@ from yuyutsava.daemon.web.services.converse_session import (
     UtteranceRouter,
 )
 from yuyutsava.llm.quirks.attached_files import FilePointer
+from yuyutsava.policy.builtin.inbox import Arrival
 from yuyutsava.storage.voice_blobs import write_voice_wav
 
 logger = logging.getLogger("yuyutsava.daemon.web.services.converse_connection")
@@ -332,6 +334,47 @@ class ConverseConnection:
         finally:
             bus().unsubscribe(token)
 
+    @contextlib.asynccontextmanager
+    async def _told_meanwhile(self, run: TurnRun):
+        """Let the user add something while *run* works, and say when the agent read it.
+
+        The view that sent it holds on to it until then. What the turn did not read is
+        taken out again at its end, and the view sends it as a message of its own: it is
+        heard once either way.
+        """
+        inbox = self._spec.manager.inbox if self._spec.agent == "master" else None
+        if inbox is None:
+            yield
+            return
+        read: set[str] = set()
+
+        def _read(thread_id: str, taken: list[Arrival]) -> None:
+            if thread_id != self._thread_id:
+                return
+            for arrival in taken:
+                if arrival.said:
+                    read.add(arrival.message.id)
+                    run.emit({"type": "said_meanwhile", "id": arrival.message.id})
+
+        stop = inbox.on_taken(_read)
+        try:
+            yield
+        finally:
+            stop()
+            inbox.withdraw(self._thread_id, lambda a: a.said and a.message.id not in read)
+
+    def tell_meanwhile(self, text: str, message_id: str) -> None:
+        """Pass on what the user adds to a running turn (:meth:`_told_meanwhile`)."""
+        inbox = self._spec.manager.inbox if self._spec.agent == "master" else None
+        if inbox is None or self._registry.active(self._thread_id) is None:
+            return  # the view sends it once the turn is over
+        inbox.put(self._thread_id, Arrival(HumanMessage(text, id=message_id), said=True))
+
+    def take_back(self, message_id: str) -> None:
+        inbox = self._spec.manager.inbox
+        if inbox is not None:
+            inbox.withdraw(self._thread_id, lambda a: a.said and a.message.id == message_id)
+
     def _event_sink(self, run: TurnRun):
         spec = self._spec
 
@@ -352,7 +395,7 @@ class ConverseConnection:
         try:
             if not self._spec.convo.bundle_ready:
                 run.emit({"type": "log", "text": "preparing agent (first run)…"})
-            async with self._meter_frames(run):
+            async with self._meter_frames(run), self._told_meanwhile(run):
                 await self._spec.convo.run_turn(
                     run.text,
                     files=run.files,
@@ -514,6 +557,8 @@ class ConverseConnection:
                 decisions=spec.decisions,
                 start_turn=self.start_turn,
                 hold_files=self.hold_files,
+                tell_meanwhile=self.tell_meanwhile,
+                take_back=self.take_back,
                 reject_busy=self._reject_busy,
                 ensure_voice=self._ensure_voice,
                 voice_of=lambda: self._voice,

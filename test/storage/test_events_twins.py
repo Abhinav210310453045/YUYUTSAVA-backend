@@ -13,9 +13,8 @@ import time
 import unittest
 from pathlib import Path
 
-from yuyutsava.consent.store import ConsentStore
 from yuyutsava.storage.events import Store
-from yuyutsava.storage.models import ConsentRule, Grant, Proposal
+from yuyutsava.storage.models import ConsentRule, Proposal
 
 
 def _proposal(pid: str, *, event_id: str = "e1", status: str = "pending") -> Proposal:
@@ -115,28 +114,6 @@ class EventsTwinsTests(unittest.IsolatedAsyncioTestCase):
         rules = await self.store.list_consent_rules()
         self.assertEqual(len(rules), 1)
         self.assertEqual(rules[0].decision, "auto_approve")
-
-    async def test_consent_grant_store_satisfies_sync_protocol(self) -> None:
-        # The facade must remain a structural ConsentStore (sync list).
-        self.assertIsInstance(self.store, ConsentStore)
-        g = Grant(
-            grant_id="g1",
-            domain="tool",
-            subject_key="k",
-            decision="allow",
-            scope="project",
-            scope_ref="*",
-            created_ts=time.time(),
-            expires_ts=None,
-        )
-        await self.store.put_consent_grant(g)
-        self.assertTrue(any(x.grant_id == "g1" for x in self.store.list_consent_grants()))
-        # Cache survives a reopen (boot preload), and delete clears it.
-        await self.store.stop()
-        await self.store.start()
-        self.assertTrue(any(x.grant_id == "g1" for x in self.store.list_consent_grants()))
-        await self.store.delete_consent_grant("g1")
-        self.assertFalse(any(x.grant_id == "g1" for x in self.store.list_consent_grants()))
 
 
 if __name__ == "__main__":

@@ -8,10 +8,9 @@ SQLite-only memory, no resource governor, async subagents off).
 
 from __future__ import annotations
 
-from importlib import metadata
-
 from fastapi import APIRouter, Depends, Request
 
+from yuyutsava.config.installation import product_version
 from yuyutsava.daemon.web.schemas.server_info import (
     CapabilitiesOut,
     ChannelInfoOut,
@@ -19,13 +18,6 @@ from yuyutsava.daemon.web.schemas.server_info import (
 )
 
 router = APIRouter(tags=["server-info"])
-
-
-def _package_version() -> str:
-    try:
-        return metadata.version("yuyutsava")
-    except metadata.PackageNotFoundError:  # editable/source checkouts
-        return "0.0.0+unknown"
 
 
 def _get_capability_sources(request: Request) -> dict:
@@ -55,7 +47,7 @@ async def server_info(
     if channel_plugins is not None:
         channels = [ChannelInfoOut(**row) for row in channel_plugins.snapshot()]
     return ServerInfoOut(
-        version=_package_version(),
+        version=product_version(),
         capabilities=CapabilitiesOut(
             model_routing=bool(model_router is not None and model_router.enabled),
             memory=sources["memory_store"] is not None,

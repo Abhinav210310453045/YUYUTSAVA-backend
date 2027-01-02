@@ -203,7 +203,27 @@ _MEMORY_SEED = """\
 -->
 """
 
+#: Put in a scratch folder this program made at the user's ``--sandbox-dir``, so
+#: cleaning up knows the folder is its own and not one that was there before.
+SCRATCH_MARKER = ".yuyutsava-scratch"
+
 _home_collision_warned = False
+
+
+class UnsafeWorkspace(Exception):
+    """The workspace's ``.yuyutsava`` leads somewhere else through a link.
+
+    A project someone downloaded can bring ``.yuyutsava/tmp`` as a link to any
+    folder of the user's. This program reads, writes and *empties* that folder
+    without asking, because it is its own, so it never works through a link.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        super().__init__(
+            f"{path} is a link to another place, so files there could be changed or deleted. "
+            "Remove the link and try again."
+        )
 
 
 @dataclass(frozen=True)
@@ -297,15 +317,52 @@ class WorkspaceLayout:
         """deepagents' summarization transcript dumps."""
         return self.tmp / "conversation_history"
 
+    def check(self) -> None:
+        """Raise :class:`UnsafeWorkspace` when one of our own paths is a link.
+
+        Only the paths under ``state``: a folder the user named with
+        ``--sandbox-dir`` or ``--output-dir`` is theirs to link.
+        """
+        for path in (
+            self.state,
+            *(p for p in (self.sandbox, self.outputs) if p.parent == self.state),
+            self.scripts,
+            self.tmp,
+            self.large_tool_results,
+            self.conversation_history,
+            self.skills,
+            self.changelog,
+            self.assumptions,
+            self.memory,
+            self.mcp_config,
+            self.gitignore,
+        ):
+            if path.is_symlink():
+                raise UnsafeWorkspace(path)
+
+    @property
+    def own_sandbox(self) -> bool:
+        """Whether the scratch folder is this program's to delete.
+
+        The default one is. One the user chose is only if this program made it:
+        it may hold files that were there before.
+        """
+        return self.sandbox == self.state / "sandbox" or (self.sandbox / SCRATCH_MARKER).is_file()
+
     def ensure(self, *, seed_files: bool = True) -> None:
-        """Materialize the layout. Sync, idempotent.
+        """Materialize the layout. Sync, idempotent. Refuses links (:meth:`check`).
 
         Creates ``state``, ``scripts``, ``outputs`` and ``tmp``; writes the
         ``.gitignore`` and seeds the three knowledge files **only when they
         are absent** (never rewrites user/agent content). Deliberately does
         NOT create ``sandbox`` — the executor creates it on the first write
-        or run, and the CLI wipes it after each task.
+        or run, and the CLI wipes it after each task. A ``--sandbox-dir`` that
+        does not exist yet is the exception: it is created here, marked as ours.
         """
+        self.check()
+        if self.sandbox != self.state / "sandbox" and not self.sandbox.exists():
+            self.sandbox.mkdir(parents=True)
+            (self.sandbox / SCRATCH_MARKER).touch()
         for d in (self.state, self.scripts, self.outputs, self.tmp):
             d.mkdir(parents=True, exist_ok=True)
         if not seed_files:

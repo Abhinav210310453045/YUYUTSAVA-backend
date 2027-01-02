@@ -43,20 +43,27 @@ class TerminalReporter:
     def __init__(self, ctx: WatcherContext) -> None:
         self._ctx = ctx
 
-    async def report(self, task: MirroredTask, run: dict, status: str) -> None:
+    async def report(
+        self, task: MirroredTask, run: dict, status: str, thread: Any | None = None
+    ) -> None:
+        """Tell how *task* ended. *thread* is what the poll already read: asking the host
+        once more for a reply we hold could only lose it."""
         assert self._ctx.client is not None
         summary = ""
         error_text: str | None = None
         model_failed = False
         if status == "success":
             try:
-                thread = await self._ctx.client.threads.get(thread_id=task.sub_thread_id)
+                if thread is None:
+                    thread = await self._ctx.client.threads.get(thread_id=task.sub_thread_id)
                 values = (
                     thread.get("values")
                     if isinstance(thread, dict)
                     else getattr(thread, "values", None)
                 )
-                summary = parsing.last_message_text(values)[:400]
+                # Whole: it goes to the agent that asked for it. The lists that show
+                # it in a line shorten it themselves.
+                summary = parsing.last_message_text(values) or "(finished without a reply)"
             except Exception:
                 logger.debug("threads.get for terminal summary failed", exc_info=True)
                 summary = "(completed with no readable output)"
@@ -71,7 +78,8 @@ class TerminalReporter:
                 # The thread keeps how its last run ended; failing that, a
                 # genuine tool failure can be recovered from its messages.
                 try:
-                    thread = await self._ctx.client.threads.get(thread_id=task.sub_thread_id)
+                    if thread is None:
+                        thread = await self._ctx.client.threads.get(thread_id=task.sub_thread_id)
                     values = (
                         thread.get("values")
                         if isinstance(thread, dict)

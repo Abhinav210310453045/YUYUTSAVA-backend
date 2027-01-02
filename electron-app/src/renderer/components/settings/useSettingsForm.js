@@ -76,7 +76,10 @@ export function useSettingsForm() {
   }
 
   async function save() {
-    await window.electronAPI?.saveSettings(settings)
+    // Only what changed: the rest may come from another file, or be a default.
+    await window.electronAPI?.saveSettings(
+      Object.fromEntries(dirtyKeys.map((key) => [key, settings[key] ?? ''])),
+    )
     const restartKeys = dirtyKeys.filter((k) => reloadClassOf(k) !== 'hot')
     const noResume = restartKeys.some((k) => reloadClassOf(k) === 'restart_no_resume')
     setInitial({ ...settings }) // new baseline

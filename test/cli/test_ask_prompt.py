@@ -64,22 +64,22 @@ class WhatIsShown(unittest.TestCase):
 
     def test_a_permission_ask_offers_yes_and_no(self) -> None:
         out = _shown(AskView(title="Q", options=["approve", "reject"]))
-        self.assertIn("[y]es", out)
-        self.assertIn("[n]o", out)
+        self.assertIn("[y] allow once", out)
+        self.assertIn("[n] don't allow", out)
 
     def test_scope_is_offered_only_when_it_is_available(self) -> None:
         """Offering [p]roject when the grant cannot be stored would teach the
         user a key that does nothing."""
-        self.assertNotIn("[p]roject", _shown(AskView(title="Q", options=["approve", "reject"])))
+        self.assertNotIn("[p]", _shown(AskView(title="Q", options=["approve", "reject"])))
         self.assertIn(
-            "[p]roject",
+            "[p] always in this project",
             _shown(AskView(title="Q", options=["approve", "reject", "project"])),
         )
 
     def test_a_free_text_ask_lists_its_options(self) -> None:
         out = _shown(AskView(title="Pick", options=["red", "blue"]))
         self.assertIn("red / blue", out)
-        self.assertNotIn("[y]es", out)
+        self.assertNotIn("[y]", out)
 
 
 class WhatAnAnswerMeans(unittest.IsolatedAsyncioTestCase):
@@ -127,32 +127,29 @@ class NobodyKeepsTheirOwnCopy(unittest.TestCase):
     ROOT = pathlib.Path(__file__).resolve().parent.parent.parent / "yuyutsava" / "cli"
 
     def test_the_two_blocking_surfaces_share_one_prompt(self) -> None:
-        for name in ("async_hitl.py", "remote_attach.py"):
+        for name in ("background.py", "remote_attach.py"):
             source = (self.ROOT / name).read_text()
             with self.subTest(module=name):
                 self.assertIn("prompt_for_ask", source)
                 self.assertNotIn("approve/reject> ", source, f"{name} still builds its own prompt")
 
-    def test_the_terse_keys_are_spelled_in_one_place(self) -> None:
-        """There are two vocabularies on purpose — terse for the background and
-        attach prompts, and the longer "[y] allow once" wording on the
-        foreground card, which has room. Each must have one spelling: a retry
-        hint once mixed them, and offered [s]ession and [p]roject for
-        interrupts that cannot store a grant."""
+    def test_the_keys_are_spelled_in_one_place(self) -> None:
+        """A user told one key by one surface and another elsewhere does not know
+        which one approves, and a hint once offered to remember an answer that
+        could not be."""
         offenders = [
             str(path.relative_to(self.ROOT.parent))
             for path in sorted(self.ROOT.rglob("*.py"))
-            if path.name != "ask_prompt.py" and "[y]es" in path.read_text()
+            if "[y] " in path.read_text() and path.name != "panels.py"  # its docstring's example
         ]
-        self.assertEqual(offenders, [], f"terse keys spelled out in {offenders}")
+        self.assertEqual(offenders, [], f"answer keys spelled out in {offenders}")
 
-    def test_the_announcement_offers_the_same_keys(self) -> None:
-        """A user told "[y]es / [n]o" by one surface and something else by
-        another does not know which key approves."""
-        self.assertEqual(permission_keys(["approve", "reject"]), "[y]es / [n]o")
+    def test_only_what_is_offered_has_a_key(self) -> None:
+        self.assertEqual(permission_keys(["approve", "reject"]), "[y] allow once   [n] don't allow")
         self.assertEqual(
             permission_keys(["approve", "reject", "session", "project"]),
-            "[y]es / [n]o / [s]ession / [p]roject",
+            "[y] allow once   [s] allow in this chat   [p] always in this project   "
+            "[n] don't allow",
         )
 
 

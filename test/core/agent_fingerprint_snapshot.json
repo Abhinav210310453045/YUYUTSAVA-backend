@@ -33,8 +33,9 @@
         "CheckAsyncTaskGuardPolicy"
       ],
       "tool_before": [
+        "ToolFilterPolicy",
         "SubagentGatePolicy",
-        "PermissionPolicy",
+        "GatewayPolicy",
         "BackgroundTaskCapPolicy",
         "AsyncTaskInterruptPatchPolicy",
         "CheckAsyncTaskGuardPolicy"
@@ -45,7 +46,7 @@
       "ModelSwitch",
       "PromptCache",
       "YuyutsavaCompactionMiddleware",
-      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,ToolResultOffloadPolicy,TranscriptRecorderPolicy,PromptInspectorPolicy,ContextMeterPolicy,BudgetPolicy,UsagePolicy,PermissionPolicy,RetrievalInjectionPolicy[MemoryInjector,SkillInjector(cli),ConversationInjector,PrefsInjector],BackgroundTaskCapPolicy,AsyncTaskInterruptPatchPolicy,CheckAsyncTaskGuardPolicy]"
+      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,ToolResultOffloadPolicy,TranscriptRecorderPolicy,PromptInspectorPolicy,ContextMeterPolicy,BudgetPolicy,UsagePolicy,GatewayPolicy,RetrievalInjectionPolicy[MemoryInjector,SkillInjector(cli),ConversationInjector,PrefsInjector],BackgroundTaskCapPolicy,AsyncTaskInterruptPatchPolicy,CheckAsyncTaskGuardPolicy]"
     ],
     "order": [
       "ModelSwitchMiddleware",
@@ -61,7 +62,7 @@
       "ContextMeterPolicy",
       "BudgetPolicy",
       "UsagePolicy",
-      "PermissionPolicy",
+      "GatewayPolicy",
       "RetrievalInjectionPolicy",
       "BackgroundTaskCapPolicy",
       "AsyncTaskInterruptPatchPolicy",
@@ -74,8 +75,8 @@
       "CheckAsyncTaskGuardPolicy",
       "ContextMeterPolicy",
       "FilesystemPromptPolicy",
+      "GatewayPolicy",
       "ModelSwitchMiddleware",
-      "PermissionPolicy",
       "PromptCacheMiddleware",
       "PromptInspectorPolicy",
       "RetrievalInjectionPolicy",
@@ -87,8 +88,8 @@
       "VoiceStylePolicy",
       "YuyutsavaCompactionMiddleware"
     ],
-    "prompt_len": 17482,
-    "prompt_sha": "738120882693cc8b",
+    "prompt_len": 18491,
+    "prompt_sha": "fc6c3d700984d183",
     "subagents": [
       {
         "kind": "async",
@@ -102,7 +103,7 @@
           "ModelSwitch",
           "PromptCache",
           "YuyutsavaCompactionMiddleware",
-          "LangChainPolicyAdapter[ToolFilterPolicy,ToolResultOffloadPolicy,PromptInspectorPolicy,ContextMeterPolicy]"
+          "LangChainPolicyAdapter[ToolFilterPolicy,ToolResultOffloadPolicy,PromptInspectorPolicy,ContextMeterPolicy,GatewayPolicy]"
         ],
         "name": "general-purpose",
         "tools": [
@@ -121,6 +122,7 @@
           "tr_grep",
           "tr_ls",
           "tr_read_file",
+          "tr_request_access",
           "tr_run_python",
           "tr_sysinfo",
           "tr_view_file",
@@ -176,6 +178,7 @@
       "tr_grep",
       "tr_ls",
       "tr_read_file",
+      "tr_request_access",
       "tr_run_python",
       "tr_sysinfo",
       "tr_view_file",
@@ -212,14 +215,15 @@
       ],
       "tool_after": [],
       "tool_before": [
+        "ToolFilterPolicy",
         "SubagentGatePolicy",
-        "PermissionPolicy"
+        "GatewayPolicy"
       ]
     },
     "has_checkpointer": true,
     "middleware": [
       "PromptCache",
-      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,PromptInspectorPolicy,PermissionPolicy]"
+      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,PromptInspectorPolicy,GatewayPolicy]"
     ],
     "order": [
       "PromptCacheMiddleware",
@@ -228,25 +232,25 @@
       "VoiceStylePolicy",
       "SubagentGatePolicy",
       "PromptInspectorPolicy",
-      "PermissionPolicy"
+      "GatewayPolicy"
     ],
     "policies": [
       "FilesystemPromptPolicy",
-      "PermissionPolicy",
+      "GatewayPolicy",
       "PromptCacheMiddleware",
       "PromptInspectorPolicy",
       "SubagentGatePolicy",
       "ToolFilterPolicy",
       "VoiceStylePolicy"
     ],
-    "prompt_len": 16335,
-    "prompt_sha": "92d5b8cba85c7dc3",
+    "prompt_len": 17344,
+    "prompt_sha": "97b5d48ed97fc1a0",
     "subagents": [
       {
         "kind": "sync",
         "middleware": [
           "PromptCache",
-          "LangChainPolicyAdapter[ToolFilterPolicy,PromptInspectorPolicy]"
+          "LangChainPolicyAdapter[ToolFilterPolicy,PromptInspectorPolicy,GatewayPolicy]"
         ],
         "name": "general-purpose",
         "tools": [
@@ -262,6 +266,7 @@
           "tr_grep",
           "tr_ls",
           "tr_read_file",
+          "tr_request_access",
           "tr_run_python",
           "tr_sysinfo",
           "tr_view_file",
@@ -302,6 +307,7 @@
       "tr_grep",
       "tr_ls",
       "tr_read_file",
+      "tr_request_access",
       "tr_run_python",
       "tr_sysinfo",
       "tr_view_file",
@@ -354,8 +360,9 @@
         "ToolResultOffloadPolicy"
       ],
       "tool_before": [
+        "ToolFilterPolicy",
         "SubagentGatePolicy",
-        "PermissionPolicy"
+        "GatewayPolicy"
       ]
     },
     "has_checkpointer": true,
@@ -363,7 +370,7 @@
       "ModelSwitch",
       "PromptCache",
       "YuyutsavaCompactionMiddleware",
-      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,ToolResultOffloadPolicy,TranscriptRecorderPolicy,PromptInspectorPolicy,ContextMeterPolicy,BudgetPolicy,UsagePolicy,PermissionPolicy,RetrievalInjectionPolicy[MemoryInjector,SkillInjector(cli),ConversationInjector,PrefsInjector]]"
+      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,ToolResultOffloadPolicy,TranscriptRecorderPolicy,PromptInspectorPolicy,ContextMeterPolicy,BudgetPolicy,UsagePolicy,GatewayPolicy,RetrievalInjectionPolicy[MemoryInjector,SkillInjector(cli),ConversationInjector,PrefsInjector]]"
     ],
     "order": [
       "ModelSwitchMiddleware",
@@ -379,15 +386,15 @@
       "ContextMeterPolicy",
       "BudgetPolicy",
       "UsagePolicy",
-      "PermissionPolicy",
+      "GatewayPolicy",
       "RetrievalInjectionPolicy"
     ],
     "policies": [
       "BudgetPolicy",
       "ContextMeterPolicy",
       "FilesystemPromptPolicy",
+      "GatewayPolicy",
       "ModelSwitchMiddleware",
-      "PermissionPolicy",
       "PromptCacheMiddleware",
       "PromptInspectorPolicy",
       "RetrievalInjectionPolicy",
@@ -399,8 +406,8 @@
       "VoiceStylePolicy",
       "YuyutsavaCompactionMiddleware"
     ],
-    "prompt_len": 17482,
-    "prompt_sha": "738120882693cc8b",
+    "prompt_len": 18491,
+    "prompt_sha": "fc6c3d700984d183",
     "subagents": [
       {
         "kind": "sync",
@@ -408,7 +415,7 @@
           "ModelSwitch",
           "PromptCache",
           "YuyutsavaCompactionMiddleware",
-          "LangChainPolicyAdapter[ToolFilterPolicy,ToolResultOffloadPolicy,PromptInspectorPolicy,ContextMeterPolicy]"
+          "LangChainPolicyAdapter[ToolFilterPolicy,ToolResultOffloadPolicy,PromptInspectorPolicy,ContextMeterPolicy,GatewayPolicy]"
         ],
         "name": "general-purpose",
         "tools": [
@@ -427,6 +434,7 @@
           "tr_grep",
           "tr_ls",
           "tr_read_file",
+          "tr_request_access",
           "tr_run_python",
           "tr_sysinfo",
           "tr_view_file",
@@ -476,6 +484,7 @@
       "tr_grep",
       "tr_ls",
       "tr_read_file",
+      "tr_request_access",
       "tr_run_python",
       "tr_sysinfo",
       "tr_view_file",
@@ -528,7 +537,9 @@
         "CheckAsyncTaskGuardPolicy"
       ],
       "tool_before": [
+        "ToolFilterPolicy",
         "SubagentGatePolicy",
+        "GatewayPolicy",
         "BackgroundTaskCapPolicy",
         "AsyncTaskInterruptPatchPolicy",
         "CheckAsyncTaskGuardPolicy"
@@ -538,7 +549,7 @@
     "middleware": [
       "PromptCache",
       "YuyutsavaCompactionMiddleware",
-      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,ToolResultOffloadPolicy,TranscriptRecorderPolicy,PromptInspectorPolicy,ContextMeterPolicy,BudgetPolicy,UsagePolicy,RetrievalInjectionPolicy[MemoryInjector,SkillInjector(orchestrator),ConversationInjector],BackgroundTaskCapPolicy,AsyncTaskInterruptPatchPolicy,CheckAsyncTaskGuardPolicy]"
+      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,ToolResultOffloadPolicy,TranscriptRecorderPolicy,PromptInspectorPolicy,ContextMeterPolicy,BudgetPolicy,UsagePolicy,GatewayPolicy,RetrievalInjectionPolicy[MemoryInjector,SkillInjector(orchestrator),ConversationInjector],BackgroundTaskCapPolicy,AsyncTaskInterruptPatchPolicy,CheckAsyncTaskGuardPolicy]"
     ],
     "order": [
       "PromptCacheMiddleware",
@@ -553,6 +564,7 @@
       "ContextMeterPolicy",
       "BudgetPolicy",
       "UsagePolicy",
+      "GatewayPolicy",
       "RetrievalInjectionPolicy",
       "BackgroundTaskCapPolicy",
       "AsyncTaskInterruptPatchPolicy",
@@ -565,6 +577,7 @@
       "CheckAsyncTaskGuardPolicy",
       "ContextMeterPolicy",
       "FilesystemPromptPolicy",
+      "GatewayPolicy",
       "PromptCacheMiddleware",
       "PromptInspectorPolicy",
       "RetrievalInjectionPolicy",
@@ -576,8 +589,8 @@
       "VoiceStylePolicy",
       "YuyutsavaCompactionMiddleware"
     ],
-    "prompt_len": 9820,
-    "prompt_sha": "e57865e547a12e22",
+    "prompt_len": 9916,
+    "prompt_sha": "75145e50e1d12990",
     "subagents": [
       {
         "kind": "async",
@@ -639,13 +652,15 @@
       ],
       "tool_after": [],
       "tool_before": [
-        "SubagentGatePolicy"
+        "ToolFilterPolicy",
+        "SubagentGatePolicy",
+        "GatewayPolicy"
       ]
     },
     "has_checkpointer": true,
     "middleware": [
       "PromptCache",
-      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,PromptInspectorPolicy,BudgetPolicy]"
+      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,PromptInspectorPolicy,BudgetPolicy,GatewayPolicy]"
     ],
     "order": [
       "PromptCacheMiddleware",
@@ -654,19 +669,21 @@
       "VoiceStylePolicy",
       "SubagentGatePolicy",
       "PromptInspectorPolicy",
-      "BudgetPolicy"
+      "BudgetPolicy",
+      "GatewayPolicy"
     ],
     "policies": [
       "BudgetPolicy",
       "FilesystemPromptPolicy",
+      "GatewayPolicy",
       "PromptCacheMiddleware",
       "PromptInspectorPolicy",
       "SubagentGatePolicy",
       "ToolFilterPolicy",
       "VoiceStylePolicy"
     ],
-    "prompt_len": 10912,
-    "prompt_sha": "7cc75a528ab50ef6",
+    "prompt_len": 11008,
+    "prompt_sha": "fad4952eb11d5112",
     "subagents": [],
     "tools": [
       "artifact_create",
@@ -719,14 +736,16 @@
         "ToolResultOffloadPolicy"
       ],
       "tool_before": [
-        "SubagentGatePolicy"
+        "ToolFilterPolicy",
+        "SubagentGatePolicy",
+        "GatewayPolicy"
       ]
     },
     "has_checkpointer": true,
     "middleware": [
       "PromptCache",
       "YuyutsavaCompactionMiddleware",
-      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,ToolResultOffloadPolicy,TranscriptRecorderPolicy,PromptInspectorPolicy,ContextMeterPolicy,BudgetPolicy,UsagePolicy,RetrievalInjectionPolicy[MemoryInjector,SkillInjector(orchestrator),ConversationInjector]]"
+      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,ToolResultOffloadPolicy,TranscriptRecorderPolicy,PromptInspectorPolicy,ContextMeterPolicy,BudgetPolicy,UsagePolicy,GatewayPolicy,RetrievalInjectionPolicy[MemoryInjector,SkillInjector(orchestrator),ConversationInjector]]"
     ],
     "order": [
       "PromptCacheMiddleware",
@@ -741,12 +760,14 @@
       "ContextMeterPolicy",
       "BudgetPolicy",
       "UsagePolicy",
+      "GatewayPolicy",
       "RetrievalInjectionPolicy"
     ],
     "policies": [
       "BudgetPolicy",
       "ContextMeterPolicy",
       "FilesystemPromptPolicy",
+      "GatewayPolicy",
       "PromptCacheMiddleware",
       "PromptInspectorPolicy",
       "RetrievalInjectionPolicy",
@@ -758,8 +779,8 @@
       "VoiceStylePolicy",
       "YuyutsavaCompactionMiddleware"
     ],
-    "prompt_len": 9565,
-    "prompt_sha": "1ed1026aba9fdf2d",
+    "prompt_len": 9661,
+    "prompt_sha": "0792c6dd5abd2eb3",
     "subagents": [],
     "tools": [
       "artifact_create",
@@ -823,8 +844,9 @@
         "CheckAsyncTaskGuardPolicy"
       ],
       "tool_before": [
+        "ToolFilterPolicy",
         "SubagentGatePolicy",
-        "PermissionPolicy",
+        "GatewayPolicy",
         "BackgroundTaskCapPolicy",
         "AsyncTaskInterruptPatchPolicy",
         "CheckAsyncTaskGuardPolicy"
@@ -835,7 +857,7 @@
       "ModelSwitch",
       "PromptCache",
       "YuyutsavaCompactionMiddleware",
-      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,ToolResultOffloadPolicy,TranscriptRecorderPolicy,PromptInspectorPolicy,ContextMeterPolicy,BudgetPolicy,UsagePolicy,PermissionPolicy,RetrievalInjectionPolicy[MemoryInjector,SkillInjector(tinker),ConversationInjector,TodoNoteInjector,PrefsInjector],BackgroundTaskCapPolicy,AsyncTaskInterruptPatchPolicy,CheckAsyncTaskGuardPolicy]"
+      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,ToolResultOffloadPolicy,TranscriptRecorderPolicy,PromptInspectorPolicy,ContextMeterPolicy,BudgetPolicy,UsagePolicy,GatewayPolicy,RetrievalInjectionPolicy[MemoryInjector,SkillInjector(tinker),ConversationInjector,TodoNoteInjector,PrefsInjector],BackgroundTaskCapPolicy,AsyncTaskInterruptPatchPolicy,CheckAsyncTaskGuardPolicy]"
     ],
     "order": [
       "ModelSwitchMiddleware",
@@ -851,7 +873,7 @@
       "ContextMeterPolicy",
       "BudgetPolicy",
       "UsagePolicy",
-      "PermissionPolicy",
+      "GatewayPolicy",
       "RetrievalInjectionPolicy",
       "BackgroundTaskCapPolicy",
       "AsyncTaskInterruptPatchPolicy",
@@ -864,8 +886,8 @@
       "CheckAsyncTaskGuardPolicy",
       "ContextMeterPolicy",
       "FilesystemPromptPolicy",
+      "GatewayPolicy",
       "ModelSwitchMiddleware",
-      "PermissionPolicy",
       "PromptCacheMiddleware",
       "PromptInspectorPolicy",
       "RetrievalInjectionPolicy",
@@ -877,8 +899,8 @@
       "VoiceStylePolicy",
       "YuyutsavaCompactionMiddleware"
     ],
-    "prompt_len": 23044,
-    "prompt_sha": "545eb6e43b3e1379",
+    "prompt_len": 24158,
+    "prompt_sha": "8f65d511eae57641",
     "subagents": [
       {
         "kind": "async",
@@ -932,6 +954,7 @@
       "tr_grep",
       "tr_ls",
       "tr_read_file",
+      "tr_request_access",
       "tr_run_python",
       "tr_sysinfo",
       "tr_view_file",
@@ -970,14 +993,15 @@
       ],
       "tool_after": [],
       "tool_before": [
+        "ToolFilterPolicy",
         "SubagentGatePolicy",
-        "PermissionPolicy"
+        "GatewayPolicy"
       ]
     },
     "has_checkpointer": true,
     "middleware": [
       "PromptCache",
-      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,PromptInspectorPolicy,BudgetPolicy,PermissionPolicy]"
+      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,PromptInspectorPolicy,BudgetPolicy,GatewayPolicy]"
     ],
     "order": [
       "PromptCacheMiddleware",
@@ -987,20 +1011,20 @@
       "SubagentGatePolicy",
       "PromptInspectorPolicy",
       "BudgetPolicy",
-      "PermissionPolicy"
+      "GatewayPolicy"
     ],
     "policies": [
       "BudgetPolicy",
       "FilesystemPromptPolicy",
-      "PermissionPolicy",
+      "GatewayPolicy",
       "PromptCacheMiddleware",
       "PromptInspectorPolicy",
       "SubagentGatePolicy",
       "ToolFilterPolicy",
       "VoiceStylePolicy"
     ],
-    "prompt_len": 24157,
-    "prompt_sha": "b4aceb0a512690af",
+    "prompt_len": 25271,
+    "prompt_sha": "569a78f0c862ac10",
     "subagents": [],
     "tools": [
       "artifact_create",
@@ -1032,6 +1056,7 @@
       "tr_grep",
       "tr_ls",
       "tr_read_file",
+      "tr_request_access",
       "tr_run_python",
       "tr_sysinfo",
       "tr_view_file",
@@ -1084,8 +1109,9 @@
         "ToolResultOffloadPolicy"
       ],
       "tool_before": [
+        "ToolFilterPolicy",
         "SubagentGatePolicy",
-        "PermissionPolicy"
+        "GatewayPolicy"
       ]
     },
     "has_checkpointer": true,
@@ -1093,7 +1119,7 @@
       "ModelSwitch",
       "PromptCache",
       "YuyutsavaCompactionMiddleware",
-      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,ToolResultOffloadPolicy,TranscriptRecorderPolicy,PromptInspectorPolicy,ContextMeterPolicy,BudgetPolicy,UsagePolicy,PermissionPolicy,RetrievalInjectionPolicy[MemoryInjector,SkillInjector(tinker),ConversationInjector,TodoNoteInjector,PrefsInjector]]"
+      "LangChainPolicyAdapter[ToolFilterPolicy,FilesystemPromptPolicy,VoiceStylePolicy,SubagentGatePolicy,ToolResultOffloadPolicy,TranscriptRecorderPolicy,PromptInspectorPolicy,ContextMeterPolicy,BudgetPolicy,UsagePolicy,GatewayPolicy,RetrievalInjectionPolicy[MemoryInjector,SkillInjector(tinker),ConversationInjector,TodoNoteInjector,PrefsInjector]]"
     ],
     "order": [
       "ModelSwitchMiddleware",
@@ -1109,15 +1135,15 @@
       "ContextMeterPolicy",
       "BudgetPolicy",
       "UsagePolicy",
-      "PermissionPolicy",
+      "GatewayPolicy",
       "RetrievalInjectionPolicy"
     ],
     "policies": [
       "BudgetPolicy",
       "ContextMeterPolicy",
       "FilesystemPromptPolicy",
+      "GatewayPolicy",
       "ModelSwitchMiddleware",
-      "PermissionPolicy",
       "PromptCacheMiddleware",
       "PromptInspectorPolicy",
       "RetrievalInjectionPolicy",
@@ -1129,8 +1155,8 @@
       "VoiceStylePolicy",
       "YuyutsavaCompactionMiddleware"
     ],
-    "prompt_len": 23044,
-    "prompt_sha": "545eb6e43b3e1379",
+    "prompt_len": 24158,
+    "prompt_sha": "8f65d511eae57641",
     "subagents": [],
     "tools": [
       "artifact_create",
@@ -1171,6 +1197,7 @@
       "tr_grep",
       "tr_ls",
       "tr_read_file",
+      "tr_request_access",
       "tr_run_python",
       "tr_sysinfo",
       "tr_view_file",

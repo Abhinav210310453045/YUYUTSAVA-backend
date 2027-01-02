@@ -58,9 +58,6 @@ _SUBAGENT_TOOLS = ("task", "start_async_task")
 _MARKER_INDENT = 2
 _PROSE_INDENT = 4
 
-# Cap for inline subagent-response rendering; /expand shows the rest.
-_SUBAGENT_INLINE_CHARS = 4000
-
 
 class _Pulse:
     """The moving mark and its label, re-read from the clock on every frame.
@@ -472,8 +469,10 @@ class RichChatRenderer:
             self._refresh()
             return
         is_err = tf.looks_like_error(full or body)
-        if name == "task" and not is_err:
-            self._print_subagent_response(full or body, idx)
+        if name == "start_async_task" and not is_err:
+            pass  # the call's own line says it runs in the background
+        elif name == "task" and not is_err:
+            self._print_subagent_response(full or body)
         else:
             self._print_tool_result(name, full or body, idx, is_err)
         self._refresh()
@@ -567,21 +566,30 @@ class RichChatRenderer:
             self._with_tail(line, "background" if name == "start_async_task" else "", idx)
         )
 
-    def _print_subagent_response(self, body: str, idx: int) -> None:
-        response = tf.extract_subagent_response(body)
-        clipped = False
-        if len(response) > _SUBAGENT_INLINE_CHARS:
-            response = response[:_SUBAGENT_INLINE_CHARS]
-            clipped = True
+    def _print_subagent_response(self, body: str) -> None:
+        reply = Markdown(tf.extract_subagent_response(body))
+        self._print_reply("subagent response", "subagent", reply)
+
+    def background_result(
+        self, number: int, what: str, state: str, reply: str, *, as_is: bool = False
+    ) -> None:
+        """What a background task came back with, whole."""
+        self._close_prose()
+        self._console.print()
+        mark, style = (gl.OK, "subagent") if state == "done" else (gl.FAIL, "err")
+        shown = Text(reply) if as_is else Markdown(reply)
+        self._print_reply(f"task {number} {state}: {what}", style, shown, mark=mark)
+
+    def _print_reply(
+        self, title: str, style: str, reply: RenderableType, *, mark: str = gl.OK
+    ) -> None:
+        """An agent's own words, never shortened: they are what was asked for."""
         header = Text(f"    {gl.RESULT} ", style="chrome")
-        header.append(f"{gl.OK} subagent response", style="subagent")
+        header.append(f"{mark} {title}", style=style)
+        header.truncate(max(20, (self._console.width or 80) - 1), overflow="ellipsis")
         self._console.print(header)
         self._console.print()
-        self._console.print(Padding(Markdown(response), (0, 2, 0, 7)))
-        if clipped:
-            self._console.print(
-                Text(f"      …clipped — /expand {idx} for the full response", style="chrome")
-            )
+        self._console.print(Padding(reply, (0, 2, 0, 7)))
 
     def _print_image(self, data: dict) -> None:
         """A diagram's source in a box; one line for a picture, which a terminal can't show."""

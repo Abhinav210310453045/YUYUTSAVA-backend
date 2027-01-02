@@ -16,6 +16,10 @@ Two suppression layers:
    This is the ToolRegistry progressive-discovery pattern: names are cheap and
    always shown, full schemas are served on request to save tokens.
 
+   Hiding is not enough: a model can call a tool it was never shown, by name.
+   deepagents' ``execute`` run that way asked nobody, in every helper agent and
+   in the daemon's own. So a call to one of these is refused too.
+
 3. MCP server tools (``<server>__<tool>``, :mod:`yuyutsava.mcp.naming`). A
    server can expose a hundred tools; bound up front, every schema rode every
    model call. Their names are in the catalog, grouped by server.
@@ -32,7 +36,7 @@ from __future__ import annotations
 
 from yuyutsava.mcp.naming import server_of
 from yuyutsava.policy.base import Policy
-from yuyutsava.policy.types import ModelCall
+from yuyutsava.policy.types import Denied, ModelCall, ToolCall, ToolDecision
 
 # Exact-name suppression: deepagents built-in tools replaced by tr_* equivalents.
 SUPPRESS_NAMES: frozenset[str] = frozenset(
@@ -44,6 +48,7 @@ SUPPRESS_NAMES: frozenset[str] = frozenset(
         "grep",
         "ls",
         "glob",
+        "delete",
     }
 )
 
@@ -96,6 +101,15 @@ class ToolFilterPolicy(Policy):
     """Strip redundant and lazy-discovery tool schemas before every model call."""
 
     name = "ToolFilterPolicy"
+
+    async def before_tool(self, call: ToolCall) -> ToolDecision:
+        if SUPPRESS_NAMES.isdisjoint((call.name, call.resolved_tool)):
+            return None
+        return Denied(
+            f"[BLOCKED] {call.name} is not available here. Use the tr_* tools instead; "
+            "tool_search finds them.",
+            status="error",
+        )
 
     async def revise_model_call(self, call: ModelCall) -> None:
         call.suppress_tools(n for n in call.tool_names if should_suppress(n))

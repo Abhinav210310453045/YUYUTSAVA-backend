@@ -34,9 +34,6 @@
   "yuyutsava/cli/session_run.py": {
     "PLR0913": 1
   },
-  "yuyutsava/consent/registry.py": {
-    "PLR0913": 1
-  },
   "yuyutsava/conversation/service.py": {
     "PLR0913": 3
   },

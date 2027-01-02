@@ -30,6 +30,15 @@ Measurement and one-off tools exit 0 unless they crash.
 | `benchmark_policy_adapter.py` | What the policy layer costs per model and tool call (ADR-004's hot-path risk) |
 | `print_agent_matrix.py` | The capability matrix of the three masters, and each by-design divergence (ADR-001) |
 
+## Releasing
+
+The steps are in [CONTRIBUTING.md](../CONTRIBUTING.md#making-a-release).
+
+| Script | Does |
+|---|---|
+| `set_version.py` | Writes the version into every file that holds it; `--check` says whether they agree |
+| `build_release.py` | Builds the wheel for PyPI from a temporary copy, with every library at its `uv.lock` version. `--compare <python>` checks an install against the lock |
+
 ## One-off tools
 
 | Script | Does | Needs |

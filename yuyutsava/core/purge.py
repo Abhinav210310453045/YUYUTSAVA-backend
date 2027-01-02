@@ -45,6 +45,7 @@ import aiosqlite
 
 from yuyutsava.attachments.store import attachment_store
 from yuyutsava.core.app_context import AppContext
+from yuyutsava.permissions.store import access_store
 from yuyutsava.storage.backend import StorageSettings
 from yuyutsava.storage.domains import Backend, purge_tables
 from yuyutsava.storage.paths import interrupts_db_path, state_db_path
@@ -113,6 +114,8 @@ async def _purge_outside_the_hub(
     report.voice_blobs_deleted = delete_thread_voice_blobs(thread_id)
     # Files the user attached, unless another chat uses them too.
     report.files_deleted = await asyncio.to_thread(attachment_store().release, thread_id)
+    # What this chat was allowed, by name: paths, commands, websites.
+    await asyncio.to_thread(access_store().forget_session, thread_id)
     # Rendered visuals — rows + on-disk image files (the row holds an absolute
     # path, so a raw table delete would orphan the PNGs).
     report.rows["visual_artifacts"] = await ctx.visual_store.delete_for_thread(thread_id)

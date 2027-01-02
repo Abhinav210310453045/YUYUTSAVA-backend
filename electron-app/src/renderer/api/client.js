@@ -46,11 +46,12 @@ export const respondAsk = (id, response) => _json('POST', `/ask/${id}/respond`, 
 // on connect, and after a daemon restart that left agents parked mid-interrupt.
 export const getAsks = () => _json('GET', '/asks?status=pending')
 
-export const getRules = () => _json('GET', '/rules')
-export const deleteRule = (id) => _json('DELETE', `/rules/${id}`)
 export const getDecisions = (limit = 50) => _json('GET', `/decisions?limit=${limit}`)
 export const getSkills = () => _json('GET', '/skills')
 export const getMcpStatus = () => _json('GET', '/mcp/status')
+export const getPermissions = () => _json('GET', '/permissions')
+export const removePermission = (id) => _json('DELETE', `/permissions/${encodeURIComponent(id)}`)
+export const setPermissionLevel = (level) => _json('PUT', '/permissions/level', { level })
 export const deleteSkill = (name) => _json('DELETE', `/skills/${name}`)
 
 export const listSessions = (workspace = null, limit = 50, cursor = null, origin = null) => {

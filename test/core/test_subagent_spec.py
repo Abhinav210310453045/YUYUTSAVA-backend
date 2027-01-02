@@ -31,6 +31,7 @@ ENGINE = pathlib.Path(__file__).resolve().parent.parent.parent / "yuyutsava" / "
 class _Sub:
     def __init__(self, name: str) -> None:
         self.name = name
+        self.gateway = object()
 
     def as_deepagents_subagent_spec(self) -> dict:
         return {"name": self.name, "prompt": "p", "tools": ["own_tool"]}

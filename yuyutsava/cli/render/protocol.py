@@ -58,6 +58,15 @@ class ChatRendererProtocol(Protocol):
         own messages at all.
         """
 
+    def background_result(
+        self, number: int, what: str, state: str, reply: str, *, as_is: bool = False
+    ) -> None:
+        """Show what a background task came back with, all of it.
+
+        *number* and *what* say which one, *state* how it ended. *as_is* is for a
+        command's output, whose lines are lines and not prose.
+        """
+
     def skills_recalled(self, names: tuple[str, ...]) -> None:
         """Name the skills retrieval matched to this turn.
 

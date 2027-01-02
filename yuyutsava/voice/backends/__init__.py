@@ -12,7 +12,7 @@ the pipeline can use without knowing which implementation it got:
 - :mod:`~yuyutsava.voice.backends.wake` — wake-word detection (default:
   ``openwakeword``, local)
 
-These carry the optional dependencies: ``uv pip install 'yuyutsava[voice]'``. A
+These carry the optional dependencies: the ``voice`` extra. A
 missing extra surfaces when a backend is actually built, not at import, so the
 CLI and the daemon start fine without them.
 

@@ -51,7 +51,7 @@ class TheEnvFile(unittest.TestCase):
         self.path.write_text(
             "# why this is here\nFOO=1\n\n# and this\nTAVILY_API_KEY=old\nBAR=2\n", encoding="utf-8"
         )
-        write_env_values(self.path, {"TAVILY_API_KEY": "new"}, environ={})
+        write_env_values(self.path, {"TAVILY_API_KEY": "new"})
         text = self.path.read_text(encoding="utf-8")
         self.assertIn("# why this is here", text)
         self.assertIn("# and this", text)
@@ -60,13 +60,13 @@ class TheEnvFile(unittest.TestCase):
 
     def test_a_variable_is_changed_where_it_already_stands(self) -> None:
         self.path.write_text("A=1\nTAVILY_API_KEY=old\nB=2\n", encoding="utf-8")
-        write_env_values(self.path, {"TAVILY_API_KEY": "new"}, environ={})
+        write_env_values(self.path, {"TAVILY_API_KEY": "new"})
         lines = [line for line in self.path.read_text(encoding="utf-8").splitlines() if line]
         self.assertEqual(lines, ["A=1", "TAVILY_API_KEY=new", "B=2"], "ordering is the person's")
 
     def test_a_new_variable_says_where_it_came_from(self) -> None:
         self.path.write_text("A=1\n", encoding="utf-8")
-        write_env_values(self.path, {"EXA_API_KEY": "e"}, environ={})
+        write_env_values(self.path, {"EXA_API_KEY": "e"})
         self.assertIn(ADDED_HEADING, self.path.read_text(encoding="utf-8"))
 
     def test_removing_the_last_added_line_takes_our_heading_with_it(self) -> None:
@@ -74,33 +74,36 @@ class TheEnvFile(unittest.TestCase):
         # nothing in it, and nothing would ever clean it up.
         theirs = "# mine\nWAKE_WORDS=hey_jarvis\n"
         self.path.write_text(theirs, encoding="utf-8")
-        write_env_values(self.path, {"EXA_API_KEY": "e"}, environ={})
+        write_env_values(self.path, {"EXA_API_KEY": "e"})
         self.assertIn(ADDED_HEADING, self.path.read_text(encoding="utf-8"))
-        write_env_values(self.path, {"EXA_API_KEY": ""}, environ={})
+        write_env_values(self.path, {"EXA_API_KEY": ""})
         self.assertEqual(self.path.read_text(encoding="utf-8"), theirs)
 
     def test_the_heading_stays_while_anything_is_still_under_it(self) -> None:
-        write_env_values(self.path, {"EXA_API_KEY": "e", "TAVILY_API_KEY": "t"}, environ={})
-        write_env_values(self.path, {"EXA_API_KEY": ""}, environ={})
+        write_env_values(self.path, {"EXA_API_KEY": "e", "TAVILY_API_KEY": "t"})
+        write_env_values(self.path, {"EXA_API_KEY": ""})
         self.assertIn(ADDED_HEADING, self.path.read_text(encoding="utf-8"))
         self.assertEqual(read_env_file(self.path), {"TAVILY_API_KEY": "t"})
 
-    def test_an_empty_value_removes_the_line_and_the_variable(self) -> None:
+    def test_an_empty_value_removes_the_line(self) -> None:
         self.path.write_text("A=1\nB=2\n", encoding="utf-8")
-        environ = {"A": "1", "B": "2"}
-        write_env_values(self.path, {"A": ""}, environ=environ)
+        write_env_values(self.path, {"A": ""})
         self.assertEqual(read_env_file(self.path), {"B": "2"})
-        self.assertNotIn("A", environ, "it was loaded from there, so it leaves there too")
+
+    def test_the_running_process_is_left_alone(self) -> None:
+        # A value put there would pass for the shell's, and beat every later change.
+        write_env_values(self.path, {"YUYUTSAVA_KROKI_URL": "http://here:8000"})
+        self.assertNotEqual(os.environ.get("YUYUTSAVA_KROKI_URL"), "http://here:8000")
 
     def test_a_value_that_needs_quoting_gets_it(self) -> None:
-        write_env_values(self.path, {"A": "has spaces", "B": "plain"}, environ={})
+        write_env_values(self.path, {"A": "has spaces", "B": "plain"})
         text = self.path.read_text(encoding="utf-8")
         self.assertIn('A="has spaces"', text)
         self.assertIn("B=plain", text)
         self.assertEqual(read_env_file(self.path)["A"], "has spaces")
 
     def test_writing_to_a_file_that_is_not_there_yet_works(self) -> None:
-        write_env_values(self.path, {"A": "1"}, environ={})
+        write_env_values(self.path, {"A": "1"})
         self.assertEqual(read_env_file(self.path), {"A": "1"})
 
 

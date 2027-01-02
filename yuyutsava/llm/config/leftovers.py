@@ -24,9 +24,10 @@ from collections.abc import Iterable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from dotenv import dotenv_values, find_dotenv
+from dotenv import dotenv_values
 from dotenv.parser import parse_stream
 
+from yuyutsava.config.env_file import env_files
 from yuyutsava.llm.config.loader import ModelsConfigError, load_text
 from yuyutsava.llm.config.schema import ModelsConfig, secret_references
 from yuyutsava.llm.config.secrets import read_secrets_file
@@ -37,9 +38,6 @@ from yuyutsava.platform.files import replace_private_text
 #: Keys read outside the models, by what. Never offered for removal.
 #: (``voice/backends/stt.py`` reads ``GROQ_API_KEY`` for Groq Whisper.)
 READ_ELSEWHERE: Mapping[str, str] = {"GROQ_API_KEY": "voice speech-to-text (Groq Whisper)"}
-
-#: ``PYTHON_DOTENV_DISABLED`` values that turn python-dotenv's loading off (its own set).
-_DISABLED = frozenset({"1", "true", "t", "yes", "y"})
 
 #: The ``<ROLE>_`` prefixes a task's variables may carry: ``TRIAGE_``, ``TIER_LIGHT_``, …
 _PREFIXES: tuple[str, ...] = tuple(
@@ -65,25 +63,6 @@ class Leftover:
         if self.kind == "key":
             return "not needed any more — secrets.toml keeps this key now"
         return "not used any more — models.toml sets this now"
-
-
-def env_files(home: Path) -> tuple[Path, ...]:
-    """The ``.env`` files YUYUTSAVA loads, in order: the project's, then ``<home>/.env``.
-
-    The project's is found the way the CLI and daemon load it (python-dotenv,
-    upwards from the installed package). Only files that exist; none when
-    ``PYTHON_DOTENV_DISABLED`` turns python-dotenv's loading off.
-    """
-    if os.environ.get("PYTHON_DOTENV_DISABLED", "").casefold() in _DISABLED:
-        return ()
-    found = find_dotenv(usecwd=False)
-    candidates = [Path(found)] if found else []
-    candidates.append(home / ".env")
-    seen: list[Path] = []
-    for path in candidates:
-        if path.is_file() and path.resolve() not in {p.resolve() for p in seen}:
-            seen.append(path)
-    return tuple(seen)
 
 
 def find_leftovers(

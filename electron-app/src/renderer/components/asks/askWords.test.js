@@ -10,7 +10,13 @@ import {
 } from './askWords'
 
 const question = { interrupt_value: { type: 'user_question', question: 'Which one?' } }
-const permission = { interrupt_value: { type: 'permission_request', command: 'rm a.txt' } }
+const permission = {
+  interrupt_value: {
+    type: 'permission',
+    title: 'Run a command on your computer',
+    lines: [{ label: 'Command', text: 'rm a.txt\necho done', block: true }],
+  },
+}
 
 describe('wording an ask', () => {
   it('tells a question from a request for permission', () => {
@@ -21,20 +27,15 @@ describe('wording an ask', () => {
   })
 
   it('titles a permission plainly, and a question as the agent side gave it', () => {
-    expect(askTitle({ ...permission, title: 'Permission: EXECUTE' })).toBe('Allow this?')
+    expect(askTitle(permission)).toBe('Run a command on your computer?')
     expect(askTitle({ ...question, title: 'A question for you' })).toBe('A question for you')
     expect(askTitle(question)).toBe('A question for you')
   })
 
-  it('uses the chat’s word for running a command', () => {
-    const ask = { interrupt_value: { type: 'task_runner_permission', operation: 'execute' } }
-    expect(askSummary({ interrupt_value: { ...ask.interrupt_value, paths: ['x'] } })).toBe('RUN x')
-  })
-
   it('keeps every consent choice, in plain words', () => {
     expect(optionWords('approve').label).toBe('Allow once')
-    expect(optionWords('session').label).toBe('Allow for this chat')
-    expect(optionWords('project').label).toBe('Allow for this project')
+    expect(optionWords('session').label).toBe('Allow in this chat')
+    expect(optionWords('project').label).toBe('Always in this project')
     expect(optionWords('reject').affirmative).toBe(false)
   })
 
@@ -54,11 +55,6 @@ describe('wording an ask', () => {
   it('sums up what is at stake', () => {
     expect(askSummary(question)).toBe('Which one?')
     expect(askSummary(permission)).toBe('rm a.txt')
-    expect(
-      askSummary({
-        interrupt_value: { type: 'task_runner_permission', operation: 'write', paths: ['a', 'b'] },
-      }),
-    ).toBe('WRITE a +1 more')
     expect(askSummary({ body: 'first\nsecond' })).toBe('first')
   })
 

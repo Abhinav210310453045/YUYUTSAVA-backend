@@ -122,7 +122,7 @@ sequenceDiagram
     Note over BS: StoreFactory makes the backend choice ONCE\nfor CLI, tinker and daemon alike
     BS-->>Boot: StorageSubsystem (stores · embedder · registry · usage)
 
-    Boot->>BP: permissions.json · consent registry · cap enforcer
+    Boot->>BP: daily caps
     Boot->>BR: MCP manager · checkpointer · unified TTL sweeper
     Boot->>BE: EventBus · SourceRegistry.start_all() · ChannelRouter
     Note over BE: +WebChannel if UI · +Terminal always · +Voice if --voice

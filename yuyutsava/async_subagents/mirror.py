@@ -81,6 +81,9 @@ class AsyncTaskMirror:
 
     def __init__(self) -> None:
         self._tasks: dict[str, MirroredTask] = {}
+        #: Ids of tasks that are over and not kept any more, which is not the same as
+        #: a task nobody has seen yet.
+        self._let_go: set[str] = set()
         self._lock = asyncio.Lock()
 
     # ------------------------------------------------------------------
@@ -90,6 +93,7 @@ class AsyncTaskMirror:
     async def upsert(self, task: MirroredTask) -> None:
         async with self._lock:
             self._tasks[task.task_id] = task
+            self._let_go.discard(task.task_id)
 
     async def set_status(
         self,
@@ -126,8 +130,9 @@ class AsyncTaskMirror:
             if cur is not None:
                 self._tasks[task_id] = replace(cur, waiting=why)
 
-    async def start_again(self, task_id: str) -> MirroredTask | None:
-        """A finished task is running again, with its next ending still to be told."""
+    async def start_again(self, task_id: str, instruction: str = "") -> MirroredTask | None:
+        """A finished task is running again, with its next ending still to be told.
+        *instruction* is what it was told to do now, if that is new."""
         async with self._lock:
             cur = self._tasks.get(task_id)
             if cur is None:
@@ -136,6 +141,7 @@ class AsyncTaskMirror:
             updated = replace(
                 cur,
                 status="running",
+                instruction=instruction or cur.instruction,
                 started_at=now,
                 last_update_at=now,
                 completed_at=None,
@@ -163,10 +169,17 @@ class AsyncTaskMirror:
         finished.sort(key=lambda t: t.completed_at or t.last_update_at)
         for task in finished[: -MAX_FINISHED or None]:
             del self._tasks[task.task_id]
+            self._let_go.add(task.task_id)
 
     async def remove(self, task_id: str) -> None:
         async with self._lock:
             self._tasks.pop(task_id, None)
+            self._let_go.add(task_id)
+
+    async def expect_again(self, task_id: str) -> None:
+        """A task that was let go has more to do, so the watcher may find it again."""
+        async with self._lock:
+            self._let_go.discard(task_id)
 
     # ------------------------------------------------------------------
     # Readers
@@ -196,6 +209,10 @@ class AsyncTaskMirror:
 
     def get(self, task_id: str) -> MirroredTask | None:
         return self._tasks.get(task_id)
+
+    def was_let_go(self, task_id: str) -> bool:
+        """Whether it is over and no longer in the list."""
+        return task_id in self._let_go
 
     def count_running(self) -> int:
         return sum(1 for t in self._tasks.values() if not t.is_terminal())

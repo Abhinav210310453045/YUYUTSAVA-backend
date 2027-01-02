@@ -25,7 +25,7 @@ import json
 import unittest
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
 
 genai = pytest.importorskip("langchain_google_genai")
 httpx = pytest.importorskip("httpx")
@@ -120,6 +120,23 @@ def test_gemini_3_function_calls_without_a_signature_get_one() -> None:
     )
 
 
+def test_a_later_gemini_is_not_taken_for_an_old_one() -> None:
+    assert signed_function_calls("gemini-4-hydrogen") == [True], (
+        "the SDK treats Gemini 4 as a model from before Gemini 3 (4.2.3 looked for the text "
+        "'gemini-3'): no placeholder signature, and a reply in a mix of text and blocks."
+    )
+
+
+def test_a_reply_of_text_and_blocks_joins_whatever_it_says() -> None:
+    pieces = [
+        AIMessageChunk(content=[{"type": "thinking", "thinking": "t", "index": 0}]),
+        AIMessageChunk(content="the element at index 3"),
+        AIMessageChunk(content=[{"type": "text", "text": "", "index": 1}]),
+    ]
+    whole = pieces[0] + pieces[1:]  # langchain-core 1.4.8: TypeError, for the word "index"
+    assert whole.text == "the element at index 3"
+
+
 def test_a_json_schema_type_list_converts() -> None:
     from langchain_google_genai._function_utils import convert_to_genai_function_declarations
 
@@ -137,7 +154,7 @@ class TheChecksFail(unittest.TestCase):
 
     def test_no_retry_budget_means_the_busy_open_is_seen(self) -> None:
         self.assertEqual(
-            stream_attempts(fail_first=1, status=429, max_retries=1), (1, "ClientError")
+            stream_attempts(fail_first=1, status=429, max_retries=1), (1, "GoogleRateLimitError")
         )
 
     def test_a_pre_gemini_3_model_gets_no_placeholder(self) -> None:

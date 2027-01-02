@@ -32,9 +32,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from yuyutsava.async_subagents.launch_index import parse_async_task_id
 from yuyutsava.config.env import env_int
-from yuyutsava.config.execution import DockerSettings, ExecutionSettings, LocalSettings
+from yuyutsava.config.execution import ExecutionSettings
 from yuyutsava.config.search import SearchConfig
 from yuyutsava.conversation import ConversationService
 from yuyutsava.core.agent_stack import build_agent_stack
@@ -212,9 +211,7 @@ class ConversationManager:
         return await build_agent_stack(
             self._workspace,
             self._resolved_settings("chat"),
-            execution=ExecutionSettings(
-                mode="local", docker=DockerSettings.from_env(), local=LocalSettings.from_env()
-            ),
+            execution=ExecutionSettings.from_env(),
             bash_timeout_sec=_bash_timeout_sec(),
             permission_check=True,
             search_config=self._resolved_search(),
@@ -248,8 +245,6 @@ class ConversationManager:
                 prefs_store=self._wiring.prefs_store,
                 cap_enforcer=self._wiring.cap_enforcer,
                 extra_tools=self._orch_submit_tools("tinker"),
-                policy=self._wiring.policy,
-                consent=self._wiring.consent,
                 board=self._wiring.board,
                 visual_store=self._wiring.visual_store,
                 models=self._wiring.models,
@@ -261,24 +256,19 @@ class ConversationManager:
     # Background-task launch correlation                                   #
     # ------------------------------------------------------------------ #
 
+    @property
+    def inbox(self) -> Any | None:
+        """What a running master conversation can be told meanwhile, if it can."""
+        return self._wiring.inbox
+
     def record_async_launch(self, ev: Any, *, thread_id: str, origin: str | None = None) -> None:
         """Link a bg task launched during a conversation turn to its thread.
 
-        Mirror of ``OrchestratorLoop._record_async_launch``: sniff the
-        ``start_async_task`` tool result (which carries the new task_id) out of
-        the event stream and record it in the shared ``LaunchIndex``, so the
-        watcher's completion sink wakes the master on this conversation's
-        thread instead of leaving the task un-notified. No-op when async
-        subagents are disabled or the event is anything else.
+        The watcher then follows it to its end and wakes the master on this
+        conversation's thread. No-op when async subagents are disabled.
         """
-        if self._launch_index is None or getattr(ev, "kind", "") != "tool_result":
-            return
-        if ev.data.get("name") != "start_async_task":
-            return
-
-        tid = parse_async_task_id(ev.data.get("full") or ev.data.get("preview") or "")
-        if tid:
-            self._launch_index.record(tid, thread_id, origin)
+        if self._launch_index is not None:
+            self._launch_index.heard(ev, thread_id, origin)
 
     # ------------------------------------------------------------------ #
     # Opening conversations                                                #

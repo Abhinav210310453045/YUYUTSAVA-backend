@@ -5,10 +5,10 @@ task runner, general-purpose subagent, and the compiled deepagent bundle. The
 CLI REPL and the daemon's text and voice conversations build the same stack
 through it, so it lives in ``core`` rather than in either front end.
 
-Async (background) subagents are env-gated for v1: set ``YUYUTSAVA_ASYNC_SUBAGENTS=1``
-to wire up an in-process ``AsyncSubagentHost`` + watcher + ``CliHitlBridge``.
-``AgentBundle.async_host`` / ``async_task_mirror`` carry the live objects so
-the REPL can drain bridge events and tear down on exit.
+In a chat, subagents work in the background, on an in-process ``AsyncSubagentHost``,
+unless ``YUYUTSAVA_ASYNC_SUBAGENTS=0`` says otherwise. ``AgentBundle.async_host`` /
+``async_task_mirror`` carry the live objects so the REPL can follow them and tear down on
+exit. A one-off command keeps them inside its turn.
 """
 
 from __future__ import annotations
@@ -23,10 +23,10 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from yuyutsava.agents.general_purpose.agent import GeneralPurposeAgent
 from yuyutsava.agents.task_runner.agent import TaskRunnerAgent
+from yuyutsava.agents.task_runner.commands import Commands
 from yuyutsava.agents.tinker.subagent import make_tinker_subagent
 from yuyutsava.config.execution import ExecutionSettings
 from yuyutsava.config.search import SearchConfig
-from yuyutsava.consent import ConsentRegistry
 from yuyutsava.core.async_host import (
     Background,
     BackgroundStores,
@@ -42,6 +42,9 @@ from yuyutsava.llm.providers.registry import provider_for
 from yuyutsava.llm.selection import TaskModels
 from yuyutsava.llm.target import ModelTarget
 from yuyutsava.mcp.loader import start_manager_for_workspace
+from yuyutsava.permissions import Gateway
+from yuyutsava.permissions.overview import carried_over_notice
+from yuyutsava.permissions.store import access_store
 from yuyutsava.skills.registry import SkillRegistry
 from yuyutsava.storage.paths import WorkspaceLayout
 
@@ -89,16 +92,6 @@ def refresh_when_tools_change(manager: Any, rebuild: Callable[[], Any]) -> Calla
         return rebuild()
 
     return refresh
-
-
-def stack_consent(wiring: StackWiring) -> Any:
-    """The consent registry every gateway in this stack asks.
-
-    Under the daemon it is the daemon's, so a grant made in a chat is persisted
-    and seen by every surface. Standalone, a session-scoped registry of its own
-    (no events store to persist PROJECT grants into).
-    """
-    return wiring.consent if wiring.consent is not None else ConsentRegistry()
 
 
 def _general_purpose_agent(
@@ -156,6 +149,15 @@ async def build_agent_stack(
     mcp_manager = wiring.mcp_manager
     usage_store = wiring.usage_store
     progress = wiring.progress or _say_nothing
+    # Before anything is started or read from the project's own folder.
+    layout = WorkspaceLayout.for_workspace(
+        workspace,
+        sandbox_override=execution.local.sandbox_dir,
+        outputs_override=execution.local.output_dir,
+    )
+    await asyncio.to_thread(layout.check)
+    if notice := await asyncio.to_thread(carried_over_notice, access_store()):
+        logger.warning("%s", notice)
     # MCP: the daemon passes its manager; standalone, start our own from the
     # merged global + workspace config (None when nothing is configured), first
     # and alongside everything else. The bundle owns — and stops — only the one
@@ -171,14 +173,6 @@ async def build_agent_stack(
         )
         if mcp_manager is None
         else None
-    )
-    # Every per-workspace path (sandbox, outputs, skills, scratch) comes from
-    # the one layout helper; the explicit --sandbox-dir/--output-dir overrides
-    # ride through it rather than around it.
-    layout = WorkspaceLayout.for_workspace(
-        workspace,
-        sandbox_override=execution.local.sandbox_dir,
-        outputs_override=execution.local.output_dir,
     )
     skill_registry = SkillRegistry(workspace_dir=layout.skills)
     # CLI chat threads are the longest-lived in the system, so offload and
@@ -216,14 +210,15 @@ async def build_agent_stack(
     # Idempotent, so the daemon's ConversationManager building this same stack
     # lazily is harmless.
     await asyncio.to_thread(layout.ensure)
-    consent = stack_consent(wiring)
-    # One gateway for the master and its general-purpose subagent: they share
-    # its zones, policy, consent and — in docker mode — its container.
+    # One gateway for the master and its general-purpose subagent: what the user
+    # said no to for one is refused to the other, and in docker mode they share
+    # the container.
     task_runner = TaskRunnerAgent(
-        workspace_root=workspace,
-        sandbox_root=layout.sandbox,
-        policy=wiring.policy,
-        consent=consent,
+        workspace,
+        layout.sandbox,
+        gateway=Gateway(workspace, layout=layout, say_yes=not permission_check),
+        execution=execution,
+        longest_command=bash_timeout_sec,
     )
     general_purpose = _general_purpose_agent(
         task_runner, skill_registry, search_config, memory_store, skill_store, visual_store
@@ -235,7 +230,7 @@ async def build_agent_stack(
         mcp_manager = owned_mcp
 
     background = Background()
-    if await background_wanted(wiring.task_mirror):
+    if background_wanted(wiring.task_mirror, wiring.inbox):
         # The background TinkerAgent rides along as an async-only peer so the
         # conversational master can delegate "tinker on card X in the
         # background" — async-only: interactive tinkering has its own per-card
@@ -248,8 +243,6 @@ async def build_agent_stack(
             memory_store=memory_store,
             skill_store=skill_store,
             mcp_manager=mcp_manager,
-            policy=wiring.policy,
-            consent=consent,
             board=board,
             visual_store=visual_store,
         )
@@ -276,13 +269,17 @@ async def build_agent_stack(
         else:
             logger.info("CLI async host: attached to running owner @ %s", background.host_url)
 
-    def build(sandbox: Any | None = None) -> AgentBundle:
+    if background.mirror is not None and wiring.inbox is not None:
+        # Commands of the main agent go on in the background like its subagents do.
+        task_runner.commands = wiring.commands or await Commands.open(
+            background.mirror, wiring.launches
+        )
+
+    def build() -> AgentBundle:
         return build_cli_deepagent(
             workspace,
             settings,
             deps=MasterDeps(
-                bash_timeout_sec=bash_timeout_sec,
-                permission_check=permission_check,
                 search_config=search_config,
                 checkpointer=checkpointer,
                 subagents=[general_purpose, *(wiring.extra_subagents or [])],
@@ -291,6 +288,9 @@ async def build_agent_stack(
                 async_task_mirror=background.mirror,
                 async_host=background.host,
                 async_host_attachment=background.attachment,
+                # Without a host nothing works in the background, so the agent keeps
+                # its subagents inside the turn.
+                inbox=wiring.inbox,
                 artifact_store=stores.context.artifacts,
                 summary_store=stores.context.summaries,
                 memory_store=memory_store,
@@ -314,10 +314,7 @@ async def build_agent_stack(
                 task_runner=task_runner,
                 board=board,
                 visual_store=visual_store,
-                sandbox=sandbox,
             ),
-            execution_mode=execution.mode,
-            docker_settings=execution.docker,
             local_settings=execution.local,
             front=front,
         )
@@ -328,9 +325,7 @@ async def build_agent_stack(
         # A server that comes up after the chat opened: its tools join from the
         # next message, through every route the agent has to them — the tool
         # list, tool_search, the connectors block, the in-turn subagents.
-        bundle.refresh_agent = refresh_when_tools_change(
-            owned_mcp, lambda: build(bundle.sandbox).agent
-        )
+        bundle.refresh_agent = refresh_when_tools_change(owned_mcp, lambda: build().agent)
     # Hand the CLI-owned pool + embedder (+ MCP manager, when this stack started
     # one) to the bundle so teardown closes them.
     bundle.pg_pool = pg_pool
@@ -340,6 +335,9 @@ async def build_agent_stack(
     # Not owned (nothing to close) — exposed so the front can report what the
     # turn cost, reading the same rows the graph just wrote.
     bundle.usage_store = usage_store
+    bundle.artifact_store = stores.context.artifacts
+    bundle.launches = wiring.launches
+    bundle.commands = task_runner.commands
     return bundle
 
 

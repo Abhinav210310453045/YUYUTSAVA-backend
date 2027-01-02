@@ -59,8 +59,10 @@ class FakeRuns:
 
     async def list(self, thread_id: str, limit: int = 1) -> list[dict]:
         self._h.calls.append(("runs.list", thread_id))
-        if self._h.fail_on == "runs.list":
+        if self._h.fail_on == "runs.list" or thread_id in self._h.unreadable:
             raise RuntimeError("list exploded")
+        if thread_id in self._h.empty:
+            return []
         return [
             {
                 "run_id": self._h.run_id,
@@ -120,6 +122,9 @@ class FakeHost:
         self.full_run_kwargs: dict | None = None
         #: Overrides for one thread: `run_status`, `status`, `interrupts`.
         self.per_thread: dict[str, dict] = {}
+        #: Threads whose run has not been created yet, and threads that cannot be read.
+        self.empty: set[str] = set()
+        self.unreadable: set[str] = set()
         #: Name of a method that raises instead of working.
         self.fail_on: str | None = None
         # What the watcher did to us.

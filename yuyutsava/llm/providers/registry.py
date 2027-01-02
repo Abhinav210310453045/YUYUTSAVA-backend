@@ -52,9 +52,14 @@ def discover(access: ProviderAccess) -> Discovery:
         return Discovery(access.provider, problem=str(exc))
 
 
+def missing_for(kind: str) -> str:
+    """The command that adds what connection type *kind* needs; ``""`` when it is here."""
+    return _BY_TYPE[kind].missing()
+
+
 def all_providers() -> tuple[Provider, ...]:
     """Every provider — for checks that must cover each one."""
     return _PROVIDERS
 
 
-__all__ = ["all_providers", "discover", "provider_for"]
+__all__ = ["all_providers", "discover", "missing_for", "provider_for"]

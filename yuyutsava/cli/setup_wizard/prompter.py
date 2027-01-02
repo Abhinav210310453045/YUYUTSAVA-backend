@@ -1,8 +1,12 @@
-"""How the setup wizard asks: six questions, answered at a terminal or by a test.
+"""How the setup wizard asks: a list to choose from, a line to type, a secret, yes or no.
 
-The wizard's flow (:mod:`.flow`) talks only to :class:`Prompter`, so its every
-branch can be driven by a script of answers; :class:`TerminalPrompter` is the
-prompt_toolkit one people see, in the chat's colours.
+The wizard's flow (:mod:`.flow`, :mod:`.full`) talks only to :class:`Prompter`, so
+its every branch can be driven by a script of answers; :class:`TerminalPrompter` is
+the one people see, in the chat's colours.
+
+An answered list takes itself off the screen and leaves one line saying what was
+chosen. A list left standing shows a mark where the cursor began, and reads as the
+answer when it is not.
 """
 
 from __future__ import annotations
@@ -14,10 +18,15 @@ from typing import Any, Protocol
 
 from prompt_toolkit import prompt
 from prompt_toolkit.formatted_text import ANSI
-from prompt_toolkit.shortcuts import choice
-from prompt_toolkit.styles import Style
+from prompt_toolkit.key_binding import KeyBindings
+from prompt_toolkit.key_binding.key_processor import KeyPressEvent
 
-from yuyutsava.ansi import CHROME, DIM, KEY, OK, RESET, WARN, palette
+from yuyutsava.ansi import CHROME, DIM, KEY, OK, RESET, WARN
+from yuyutsava.cli.picker import BACK, Row, pick
+
+
+class GoBack(Exception):  # noqa: N818 — an answer, not an error
+    """Esc: ask the question before this one again."""
 
 
 @dataclass(frozen=True)
@@ -27,30 +36,38 @@ class Option:
     value: Any
     label: str
     hint: str = ""
+    #: Shown under the list while this one is selected: the whole story.
+    about: str = ""
 
 
 class Prompter(Protocol):
-    """The questions the wizard asks."""
+    """The questions the wizard asks.
+
+    *name* is what the answer is called on the line it leaves behind (``Model``).
+    With *back*, Esc raises :class:`GoBack`; without it, Esc does nothing.
+    """
 
     def say(self, text: str = "", *, tone: str = "") -> None:
         """Show a line; *tone* is ``""``, ``"ok"``, ``"warn"``, ``"dim"`` or ``"title"``."""
         ...
 
-    def choose(self, question: str, options: Sequence[Option], *, default: Any = None) -> Any:
+    def choose(
+        self,
+        question: str,
+        options: Sequence[Option],
+        *,
+        default: Any = None,
+        name: str = "",
+        back: bool = False,
+    ) -> Any:
         """One option's value."""
         ...
 
-    def choose_many(
-        self, question: str, options: Sequence[Option], *, chosen: Sequence[Any] = ()
-    ) -> list[Any]:
-        """The values of any number of options; *chosen* are picked to begin with."""
-        ...
-
-    def ask(self, question: str, *, default: str = "") -> str:
+    def ask(self, question: str, *, default: str = "", back: bool = False) -> str:
         """A line of text; *default* when the answer is empty."""
         ...
 
-    def secret(self, question: str) -> str:
+    def secret(self, question: str, *, back: bool = False) -> str:
         """A line of text that is never shown or kept in history."""
         ...
 
@@ -65,87 +82,58 @@ _TONES = {"ok": OK, "warn": WARN, "dim": DIM, "title": KEY, "": ""}
 class TerminalPrompter:
     """:class:`Prompter` at a terminal: arrow-key pickers, typed answers, hidden secrets."""
 
-    def __init__(self) -> None:
-
-        colours = palette()
-        self._style = Style.from_dict(
-            {
-                "selected-option": f"bold {colours['you']}",
-                "number": colours["chrome"],
-                "frame.border": colours["chrome"],
-                "question": f"bold {colours['key']}",
-            }
-        )
-
     def say(self, text: str = "", *, tone: str = "") -> None:
         colour = _TONES.get(tone, "")
         print(f"{colour}{text}{RESET}" if colour else text, file=sys.stderr)
 
-    def choose(self, question: str, options: Sequence[Option], *, default: Any = None) -> Any:
+    def choose(
+        self,
+        question: str,
+        options: Sequence[Option],
+        *,
+        default: Any = None,
+        name: str = "",
+        back: bool = False,
+    ) -> Any:
+        rows = [Row(o.value, o.label, now=o.hint, about=o.about) for o in options]
+        while (chosen := pick(question, rows, selected=default)) is BACK:
+            if back:
+                raise GoBack
+        label = next(o.label for o in options if o.value == chosen)
+        # No ✓: that is for what was checked and works.
+        asked = f"{name}:" if name else question
+        print(f"  {CHROME}{asked}{RESET} {label}", file=sys.stderr)
+        return chosen
 
-        return choice(
-            message=[("class:question", question)],
-            options=[(o.value, self._label(o)) for o in options],
-            default=default,
-            style=self._style,
-            symbol="❯",
-        )
-
-    def choose_many(
-        self, question: str, options: Sequence[Option], *, chosen: Sequence[Any] = ()
-    ) -> list[Any]:
-        print(f"{KEY}{question}{RESET}", file=sys.stderr)
-        for number, option in enumerate(options, 1):
-            mark = f"{OK}●{RESET}" if option.value in chosen else f"{CHROME}○{RESET}"
-            hint = f"  {DIM}{option.hint}{RESET}" if option.hint else ""
-            print(f"  {mark} {CHROME}{number}.{RESET} {option.label}{hint}", file=sys.stderr)
-        preset = ",".join(str(i) for i, o in enumerate(options, 1) if o.value in chosen)
-        while True:
-            answer = self.ask(
-                "Type the numbers, e.g. 1 or 1,3 — Enter keeps the ones marked ●, 0 for none",
-                default=preset,
-            )
-            picked = _numbers(answer, len(options))
-            if picked is not None:
-                return [options[i - 1].value for i in picked]
-            self.say(f"  Please type numbers from 1 to {len(options)}, like 1 or 1,3", tone="warn")
-
-    def ask(self, question: str, *, default: str = "") -> str:
-
+    def ask(self, question: str, *, default: str = "", back: bool = False) -> str:
         shown = f" {DIM}[{default}]{RESET}" if default else ""
-
-        answer = prompt(ANSI(f"{KEY}{question}{RESET}{shown} {CHROME}❯{RESET} "))
+        answer = prompt(
+            ANSI(f"{KEY}{question}{RESET}{shown} {CHROME}❯{RESET} "), key_bindings=_keys(back)
+        )
         return answer.strip() or default
 
-    def secret(self, question: str) -> str:
+    def secret(self, question: str, *, back: bool = False) -> str:
         return prompt(
             ANSI(f"{KEY}{question}{RESET} {DIM}(hidden as you type){RESET} {CHROME}❯{RESET} "),
             is_password=True,
+            key_bindings=_keys(back),
         ).strip()
 
     def confirm(self, question: str, *, default: bool = True) -> bool:
-        return self.choose(
-            question,
-            [Option(True, "yes"), Option(False, "no")],
-            default=default,
-        )
-
-    @staticmethod
-    def _label(option: Option) -> Any:
-        if not option.hint:
-            return option.label
-        return [("", option.label), ("class:number", f"  {option.hint}")]
+        return self.choose(question, [Option(True, "Yes"), Option(False, "No")], default=default)
 
 
-def _numbers(answer: str, count: int) -> list[int] | None:
-    """``"1, 3"`` as ``[1, 3]``; ``"0"`` or nothing as ``[]``; ``None`` when out of range."""
-    if answer.strip() in ("", "0"):
-        return []
-    try:
-        numbers = sorted({int(part) for part in answer.replace(" ", "").split(",") if part})
-    except ValueError:
+def _keys(back: bool) -> KeyBindings | None:
+    """Esc for a typed answer: it goes back where there is a question to go back to."""
+    if not back:
         return None
-    return numbers if all(1 <= n <= count for n in numbers) else None
+    keys = KeyBindings()
+
+    @keys.add("escape", eager=True)
+    def _(event: KeyPressEvent) -> None:
+        event.app.exit(exception=GoBack())
+
+    return keys
 
 
-__all__ = ["Option", "Prompter", "TerminalPrompter"]
+__all__ = ["GoBack", "Option", "Prompter", "TerminalPrompter"]

@@ -135,7 +135,7 @@ class _ConsentRuleContract:
 
 
 # ---------------------------------------------------------------------------
-# proposals / decisions / consent_grants  (playbook order 3, 4, 7)
+# proposals / decisions  (playbook order 3, 4)
 # ---------------------------------------------------------------------------
 
 
@@ -380,90 +380,6 @@ class _DecisionContract:
         await self._put(ts=_t.time() - 10_000, event_id=ev)
         hits = await self.decisions.recall("fs.*", since_sec=60.0, limit=50)
         self.assertNotIn(ev, {h.get("event_id") for h in hits})
-
-
-class _ConsentGrantContract:
-    """``consent_grants`` — the durable allowlist read at boot."""
-
-    def _grant(self, gid: str, decision: str = "allow", scope: str = "session"):
-        from yuyutsava.storage.models import Grant
-
-        return Grant(
-            grant_id=gid,
-            domain="fs",
-            subject_key="write:/tmp",
-            decision=decision,
-            scope=scope,
-            scope_ref="sess-1",
-            created_ts=1000.0,
-            expires_ts=2000.0,
-        )
-
-    async def _my_grants(self):
-        return [g for g in await self.grants.load() if self.owns(g.grant_id)]
-
-    async def test_grant_roundtrip_preserves_every_field(self) -> None:
-        gid = self.rid("g-round")
-        await self.grants.put(self._grant(gid))
-        got = next(g for g in await self._my_grants() if g.grant_id == gid)
-        for field in (
-            "domain",
-            "subject_key",
-            "decision",
-            "scope",
-            "scope_ref",
-            "created_ts",
-            "expires_ts",
-        ):
-            with self.subTest(field=field):
-                self.assertEqual(getattr(got, field), getattr(self._grant(gid), field))
-
-    async def test_put_overwrites(self) -> None:
-        """Unlike proposals, a grant re-put REPLACES.
-
-        Both twins agreed here (``INSERT OR REPLACE`` / ``DO UPDATE``) and the
-        semantics are right: re-granting the same consent with a wider scope
-        must take effect, not be silently dropped. Pinned because it is the
-        opposite of the proposals rule three classes up, and unifying the two
-        into one helper would be exactly the wrong DRY.
-        """
-        gid = self.rid("g-over")
-        await self.grants.put(self._grant(gid, scope="once"))
-        await self.grants.put(self._grant(gid, scope="project"))
-        got = next(g for g in await self._my_grants() if g.grant_id == gid)
-        self.assertEqual(got.scope, "project")
-
-    async def test_delete_removes_only_the_target(self) -> None:
-        a, b = self.rid("g-del-a"), self.rid("g-del-b")
-        await self.grants.put(self._grant(a))
-        await self.grants.put(self._grant(b))
-        await self.grants.delete(a)
-        left = {g.grant_id for g in await self._my_grants()}
-        self.assertNotIn(a, left)
-        self.assertIn(b, left)
-
-    async def test_delete_of_a_missing_grant_is_a_no_op(self) -> None:
-        await self.grants.delete(self.rid("g-ghost"))
-
-    async def test_expires_ts_may_be_null(self) -> None:
-        """A ``project``-scope grant never expires; the column is nullable."""
-        from yuyutsava.storage.models import Grant
-
-        gid = self.rid("g-null")
-        await self.grants.put(
-            Grant(
-                grant_id=gid,
-                domain="fs",
-                subject_key="k",
-                decision="allow",
-                scope="project",
-                scope_ref="",
-                created_ts=1000.0,
-                expires_ts=None,
-            )
-        )
-        got = next(g for g in await self._my_grants() if g.grant_id == gid)
-        self.assertIsNone(got.expires_ts)
 
 
 class _EventPayloadContract:
@@ -715,7 +631,6 @@ class SqliteUnified(
     _ConsentRuleContract,
     _ProposalContract,
     _DecisionContract,
-    _ConsentGrantContract,
     _EventPayloadContract,
     _PendingAskContract,
     _SqliteCase,
@@ -724,7 +639,6 @@ class SqliteUnified(
         await super().asyncSetUp()
         from yuyutsava.storage.dialect import EventsSqliteDialect
         from yuyutsava.storage.events.unified import (
-            UnifiedConsentGrantStore,
             UnifiedConsentRuleStore,
             UnifiedDecisionStore,
             UnifiedEventStore,
@@ -738,7 +652,6 @@ class SqliteUnified(
         self.rules = UnifiedConsentRuleStore(d)
         self.proposals = UnifiedProposalStore(d)
         self.decisions = UnifiedDecisionStore(d)
-        self.grants = UnifiedConsentGrantStore(d)
         self.events = UnifiedEventStore(d)
         self.asks = UnifiedPendingAskStore(d)
 
@@ -770,7 +683,6 @@ class _PgCase(unittest.IsolatedAsyncioTestCase):
             await conn.execute("DELETE FROM decisions WHERE event_id LIKE %s", (like,))
             await conn.execute("DELETE FROM event_payloads WHERE event_id LIKE %s", (like,))
             await conn.execute("DELETE FROM proposals WHERE proposal_id LIKE %s", (like,))
-            await conn.execute("DELETE FROM consent_grants WHERE grant_id LIKE %s", (like,))
             await conn.execute("DELETE FROM pending_asks WHERE ask_id LIKE %s", (like,))
         await self.pool.close()
 
@@ -804,7 +716,6 @@ class PostgresUnified(
     _ConsentRuleContract,
     _ProposalContract,
     _DecisionContract,
-    _ConsentGrantContract,
     _EventPayloadContract,
     _PendingAskContract,
     _PgCase,
@@ -813,7 +724,6 @@ class PostgresUnified(
         await super().asyncSetUp()
         from yuyutsava.storage.dialect import PostgresDialect
         from yuyutsava.storage.events.unified import (
-            UnifiedConsentGrantStore,
             UnifiedConsentRuleStore,
             UnifiedDecisionStore,
             UnifiedEventStore,
@@ -827,7 +737,6 @@ class PostgresUnified(
         self.rules = UnifiedConsentRuleStore(d)
         self.proposals = UnifiedProposalStore(d)
         self.decisions = UnifiedDecisionStore(d)
-        self.grants = UnifiedConsentGrantStore(d)
         self.events = UnifiedEventStore(d)
         self.asks = UnifiedPendingAskStore(d)
 

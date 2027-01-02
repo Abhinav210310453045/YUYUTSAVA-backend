@@ -18,10 +18,10 @@ import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 from deepagents import create_deep_agent
-from deepagents.backends import CompositeBackend, LocalShellBackend
+from deepagents.backends import CompositeBackend, FilesystemBackend
 from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
@@ -30,9 +30,8 @@ from langgraph.graph.state import CompiledStateGraph
 from yuyutsava.agents.orchestrator.agent import make_ask_user_tool
 from yuyutsava.agents.orchestrator.capabilities import render_capabilities_block
 from yuyutsava.agents.orchestrator.prompts import render_system_prompt
-from yuyutsava.agents.prompts import docker_system_prompt, local_system_prompt
+from yuyutsava.agents.prompts import local_system_prompt
 from yuyutsava.agents.task_runner.agent import TaskRunnerAgent
-from yuyutsava.agents.task_runner.exec_backend import DockerExecBackend
 from yuyutsava.agents.task_runner.tools import bind_tools as _bind_task_runner_tools
 from yuyutsava.agents.tinker.prompts import render_tinker_system_prompt
 from yuyutsava.artifacts.tools import make_artifact_tools
@@ -40,7 +39,8 @@ from yuyutsava.async_subagents.cap_policy import BackgroundTaskCapPolicy
 from yuyutsava.async_subagents.check_guard_policy import CheckAsyncTaskGuardPolicy
 from yuyutsava.async_subagents.host_lock import release_host_lock
 from yuyutsava.async_subagents.interrupt_patch_policy import AsyncTaskInterruptPatchPolicy
-from yuyutsava.config.execution import DockerSettings, LocalSettings
+from yuyutsava.async_subagents.prompt_policy import BackgroundWorkPolicy
+from yuyutsava.config.execution import LocalSettings
 from yuyutsava.config.search import SearchConfig
 from yuyutsava.context.compaction import SummarySinks, YuyutsavaCompactionMiddleware
 from yuyutsava.context.conversation_injector import ConversationInjector
@@ -59,9 +59,8 @@ from yuyutsava.core.agent_profiles import (
     ToolFamily,
 )
 from yuyutsava.core.deps import TINKER_BUDGET_TOKENS, MasterDeps
-from yuyutsava.core.harness import exclude_deepagents_summarizer, retarget_prompt
+from yuyutsava.core.harness import leave_out_deepagents_extras, retarget_prompt
 from yuyutsava.discovery.tool_registry import ToolRegistry
-from yuyutsava.docker_sandbox.backend import DockerSandboxBackend
 from yuyutsava.events.tools import make_recall_tool
 from yuyutsava.llm.factory import chat_model, model_name_of, provider_of
 from yuyutsava.llm.health import model_health
@@ -71,13 +70,15 @@ from yuyutsava.llm.target import ModelTarget
 from yuyutsava.memory.agent_memory import AgentMemoryStore
 from yuyutsava.memory.agent_memory_tools import make_agent_memory_tools
 from yuyutsava.memory.tools import make_memory_tools
+from yuyutsava.permissions import Gateway
 from yuyutsava.policy.adapter import (
     LangChainPolicyAdapter,
     collapse_policy_adapters,
 )
 from yuyutsava.policy.builtin.budget import BudgetPolicy
 from yuyutsava.policy.builtin.filesystem_prompt import FilesystemPromptPolicy
-from yuyutsava.policy.builtin.permission import PermissionPolicy
+from yuyutsava.policy.builtin.inbox import InboxPolicy
+from yuyutsava.policy.builtin.permission import GatewayPolicy
 from yuyutsava.policy.builtin.retrieval_injection import RetrievalInjectionPolicy
 from yuyutsava.policy.builtin.subagent_gate import SubagentGatePolicy
 from yuyutsava.policy.builtin.tool_filter import ToolFilterPolicy
@@ -88,8 +89,6 @@ from yuyutsava.skills.injector import SkillInjector
 from yuyutsava.skills.registry import SkillRegistry
 from yuyutsava.skills.tools import make_skill_tools
 from yuyutsava.storage.paths import (
-    CONTAINER_STATE_MOUNT,
-    CONTAINER_WORKSPACE_MOUNT,
     WORKSPACE_STATE_DIRNAME,
     WorkspaceLayout,
 )
@@ -133,7 +132,6 @@ class AgentBundle:
     """
 
     agent: CompiledStateGraph
-    docker_backend: DockerSandboxBackend | None = None
     sandbox_root: Path | None = None
     output_dir: Path | None = None
     layout: WorkspaceLayout | None = None  # per-workspace .yuyutsava paths (post-task cleanup)
@@ -144,6 +142,14 @@ class AgentBundle:
     #: The subagents the master delegates to inside its own turn — the ones a
     #: conversation's model choice reaches (``/model subagents``).
     subagent_names: tuple[str, ...] = ()
+    #: What the conversations on this bundle have yet to hear; ``None`` outside a chat.
+    inbox: Any | None = None
+    #: Which background task belongs to which conversation (``LaunchIndex``).
+    launches: Any | None = None
+    #: The commands that go on in the background (``task_runner.commands.Commands``).
+    commands: Any | None = None
+    #: Where results too long for the conversation are kept.
+    artifact_store: Any | None = None
     pg_pool: Any | None = None  # PgPool owned by the CLI (closed in aclose)
     embedder: Any | None = None  # memory.Embedder owned by the CLI
     mcp_manager: Any | None = None  # MCPClientManager owned by the CLI (stopped in aclose)
@@ -151,9 +157,6 @@ class AgentBundle:
     #: ``async drain()``), drained in aclose before the pool closes.
     background_writers: list[Any] = field(default_factory=list)
     usage_store: Any | None = None  # UsageStore the graph writes to — read for /usage
-    #: Where the agent's files and ``execute`` go, kept so a rebuild reuses it
-    #: rather than starting a second sandbox.
-    sandbox: Any | None = None
     #: Asked at the start of each turn: a rebuilt agent when the tools it was
     #: built with have changed since — an MCP server came up after the chat
     #: opened — else ``None``. Swapped in before the turn runs, never during one.
@@ -186,8 +189,6 @@ class AgentBundle:
         self.close()
 
     def close(self) -> None:
-        if self.docker_backend is not None:
-            self.docker_backend.stop()
         if self.async_host_attachment is not None:
             try:
                 release_host_lock(self.async_host_attachment)
@@ -207,43 +208,15 @@ class AgentBundle:
 # ---------------------------------------------------------------------------
 
 
-def _local_shell_backend(
-    workspace_root: Path | str,
-    bash_timeout_sec: int,
-    *,
-    inherit_env: bool = True,
-) -> LocalShellBackend:
-    """One shared ``LocalShellBackend`` instance for a graph.
+def _scratch_files(root: Path | str) -> FilesystemBackend:
+    """Where deepagents writes its own files: offloaded results, conversation dumps.
 
-    ``inherit_env`` is a per-role policy, not a detail: the CLI and tinker
-    masters inherit the user's environment (they run the user's own tooling),
-    while the daemon orchestrator deliberately does not (``inherit_env=False``,
-    with a tighter 10s timeout) because it executes unattended.
-
-    Returns an **instance**, not a factory closure. deepagents accepts both
-    today (``backend: BackendProtocol | BackendFactory | None``) but removes
-    the callable form in **0.7.0**, which would otherwise break every
-    non-Docker agent in the system. Passing an instance works on 0.6.x and
-    0.7+, so this is the forward-compatible form.
-
-    Sharing one instance is safe here: the previous factory ignored its
-    ``_runtime`` argument entirely and rebuilt an identical object from
-    closure-captured constants on every call, and ``LocalShellBackend``
-    assigns no attributes outside ``__init__`` (verified against 0.6.3).
-
-    The one observable difference is ``backend.id``: it was a fresh
-    ``local-<uuid8>`` per model call and is now stable for the graph's
-    lifetime. Nothing in this codebase reads it, and the Docker path already
-    passes a single instance with a stable id — so this makes local execution
-    consistent with Docker rather than diverging from it.
+    A backend without a shell. deepagents' ``execute`` and file tools are refused in
+    every agent (``ToolFilterPolicy``); the ``tr_*`` tools do that work, with a
+    permit and in the sandbox. An instance, not a factory: deepagents 0.7 removes
+    the callable form.
     """
-    root = workspace_root if isinstance(workspace_root, str) else str(workspace_root.resolve())
-    return LocalShellBackend(
-        root_dir=root,
-        virtual_mode=True,
-        timeout=bash_timeout_sec,
-        inherit_env=inherit_env,
-    )
+    return FilesystemBackend(root_dir=str(root), virtual_mode=True)
 
 
 # Virtual path (relative to a backend whose root is the workspace) under which
@@ -259,10 +232,9 @@ def _scratch_root_backend(backend: Any, artifacts_root: str) -> CompositeBackend
     and ``{artifacts_root}/conversation_history`` — but only read
     ``artifacts_root`` off a ``CompositeBackend`` (deepagents 0.6.3,
     ``middleware/filesystem.py`` and ``middleware/summarization.py``). With
-    ``routes={}`` every file op and ``execute`` still go to *backend*
-    unchanged, so the virtual root (and every backend docstring above) holds;
-    only the scratch moves — into ``<ws>/.yuyutsava/tmp`` for a workspace-rooted
-    backend. This is an instance, not a factory (see ``_local_shell_backend``).
+    ``routes={}`` every file op still goes to *backend* unchanged, so the virtual
+    root holds; only the scratch moves — into ``<ws>/.yuyutsava/tmp`` for a
+    workspace-rooted backend.
     """
     return CompositeBackend(default=backend, routes={}, artifacts_root=artifacts_root)
 
@@ -341,7 +313,7 @@ POLICY_ORDER_PRE: tuple[PolicyKind, ...] = (
 POLICY_ORDER_POST: tuple[PolicyKind, ...] = (
     PolicyKind.BUDGET,
     PolicyKind.USAGE,
-    PolicyKind.PERMISSION,
+    PolicyKind.GATEWAY,
 )
 
 
@@ -354,8 +326,7 @@ def _policy_middleware(
     budget_tokens: int | None = None,
     usage_store: Any | None = None,
     model: Any | None = None,
-    workspace_root: Path | None = None,
-    permission_check: bool = False,
+    gateway: Gateway | None = None,
     usage_ids: tuple[str | None, str | None] = (None, None),
     active: Any | None = None,
 ) -> list:
@@ -424,13 +395,11 @@ def _policy_middleware(
                     ]
                 )
             )
-        elif policy is PolicyKind.PERMISSION and permission_check and workspace_root:
-            # PermissionPolicy imports no framework and is tested without one
-            # (test/policy/test_permission_parity.py); the adapter is what
-            # attaches it to the graph.
-            out.append(
-                LangChainPolicyAdapter([PermissionPolicy(workspace_root=workspace_root.resolve())])
-            )
+        elif policy is PolicyKind.GATEWAY:
+            # Never conditional: a master without its gateway must not build.
+            if gateway is None:
+                raise ValueError(f"{role}: no permission gateway")
+            out.append(LangChainPolicyAdapter([GatewayPolicy(gateway, agent=role, main=True)]))
     return out
 
 
@@ -769,8 +738,8 @@ def subagent_spec(
 ) -> dict:
     """One delegation spec, wired the way every builder wires one.
 
-    What is the same everywhere: the filter that hides the master's prefixed
-    tools from a subagent, the context controllers, and the ``ctx_*`` pair a
+    What is the same everywhere: the permission gateway, the filter that hides
+    the master's prefixed tools from a subagent, the context controllers, and the ``ctx_*`` pair a
     subagent needs to read back its own offloaded results — fresh instances per
     spec, never shared across graphs.
 
@@ -788,6 +757,7 @@ def subagent_spec(
             LangChainPolicyAdapter([ToolFilterPolicy()]),
             *context_middleware,
             *extra_middleware,
+            LangChainPolicyAdapter([GatewayPolicy(sa.gateway, agent=sa.name)]),
         ]
     )
     if artifact_store is not None:
@@ -868,7 +838,7 @@ def _master_middleware(
     profile: AgentProfile,
     deps: MasterDeps,
     model: BaseChatModel,
-    workspace_root: Path,
+    gateway: Gateway,
     *,
     usage_ids: tuple[str | None, str | None] = (None, None),
     note_index: Any | None = None,
@@ -933,8 +903,7 @@ def _master_middleware(
             budget_tokens=deps.budget_tokens,
             usage_store=deps.usage_store,
             model=model,
-            workspace_root=workspace_root,
-            permission_check=deps.permission_check,
+            gateway=gateway,
             usage_ids=usage_ids,
             active=active,
         )
@@ -962,8 +931,9 @@ def _master_subagents(
     cross-daemon background work its siblings can do.
     """
     specs: list[dict] = []
-    if deps.subagents:
-        specs.extend(sync_subagent_specs(deps.subagents, model=model, deps=deps, built=built))
+    inside = _inside_the_turn(deps)
+    if inside:
+        specs.extend(sync_subagent_specs(inside, model=model, deps=deps, built=built))
     async_specs, async_mw = _async_subagent_wiring(
         role=role,
         async_subagents=deps.async_subagents,
@@ -973,80 +943,25 @@ def _master_subagents(
         async_max_concurrent=deps.async_max_concurrent,
     )
     specs.extend(async_specs)
+    if deps.inbox is not None:
+        async_mw = [
+            *async_mw,
+            LangChainPolicyAdapter([BackgroundWorkPolicy()]),
+            LangChainPolicyAdapter([InboxPolicy(deps.inbox)]),
+        ]
     return specs, async_mw
 
 
-def _docker_sandbox(
-    cfg: DockerSettings, layout: WorkspaceLayout, sandbox_root: Path, timeout: int
-) -> DockerSandboxBackend:
-    """The CLI agent's sandbox container.
+def _inside_the_turn(deps: MasterDeps) -> list[Any]:
+    """The subagents that work inside the master's turn, which then waits for them.
 
-    Its read-write mount is the workspace's ``.yuyutsava`` (sandbox, scripts,
-    outputs, tmp) — also the deepagents virtual root; the workspace itself is
-    mounted read-only beside it. A sandbox override outside that state dir is
-    not mounted, which is worth a warning rather than a silent failure later.
+    In a chat, not those that can work in the background. Offered both, a model asked
+    for parallel work took the kind that waits, and nobody could talk to it.
     """
-    backend = DockerSandboxBackend(
-        cfg,
-        workspace_host=layout.state,
-        container_workdir=CONTAINER_STATE_MOUNT,
-        extra_mounts=[(layout.root, CONTAINER_WORKSPACE_MOUNT, True)],
-        timeout=timeout,
-    )
-    if not sandbox_root.is_relative_to(layout.state):
-        logger.warning(
-            "docker: sandbox %s is outside %s and is not mounted in the "
-            "container — tr_execute_in_sandbox / tr_run_python will fail; "
-            "drop the sandbox override in docker mode",
-            sandbox_root,
-            layout.state,
-        )
-    return backend
-
-
-@dataclass(frozen=True)
-class _CliSandbox:
-    """Where the CLI agent's files and ``execute`` go."""
-
-    backend: CompositeBackend
-    #: Runs tr_execute_in_sandbox / tr_run_python; ``None`` means on the host.
-    exec_backend: DockerExecBackend | None = None
-    #: The container, which the bundle stops on close; ``None`` in local mode.
-    docker: DockerSandboxBackend | None = None
-    export_dir: Path | None = None
-
-
-def _cli_sandbox(
-    execution_mode: str,
-    docker_settings: DockerSettings | None,
-    layout: WorkspaceLayout,
-    workspace_root: Path,
-    timeout: int,
-) -> _CliSandbox:
-    """The one thing ``execution_mode`` decides.
-
-    Where files and ``execute`` go, and therefore which prompt describes them.
-    Tools, middleware and subagents are the same agent in both modes.
-    """
-    if execution_mode != "docker":
-        return _CliSandbox(
-            backend=_scratch_root_backend(
-                _local_shell_backend(workspace_root, timeout),
-                _SCRATCH_ROOT,
-            )
-        )
-    docker_cfg = docker_settings or DockerSettings()
-    docker_backend = _docker_sandbox(docker_cfg, layout, layout.sandbox, timeout)
-    return _CliSandbox(
-        # Virtual root = /yuyutsava, so "/tmp/large_tool_results" is
-        # <ws>/.yuyutsava/tmp/large_tool_results on the host.
-        backend=_scratch_root_backend(docker_backend, "/tmp"),
-        # tr_execute_in_sandbox / tr_run_python run INSIDE the container; every
-        # other tr_* tool stays host-side (the bind mounts share the files).
-        exec_backend=DockerExecBackend(docker_backend, layout),
-        docker=docker_backend,
-        export_dir=docker_cfg.export_dir,
-    )
+    if deps.inbox is None:
+        return list(deps.subagents or [])
+    behind = {sa.name for sa in deps.async_subagents or [] if getattr(sa, "supports_async", False)}
+    return [sa for sa in deps.subagents or [] if sa.name not in behind]
 
 
 def build_cli_deepagent(
@@ -1054,8 +969,6 @@ def build_cli_deepagent(
     settings: ModelTarget,
     *,
     deps: MasterDeps | None = None,
-    execution_mode: Literal["local", "docker"] = "local",
-    docker_settings: DockerSettings | None = None,
     local_settings: LocalSettings | None = None,
     front: str = "app",
 ) -> AgentBundle:
@@ -1067,21 +980,12 @@ def build_cli_deepagent(
     ``task(subagent_type, ...)`` tool when ``deps.subagents`` is set.
 
     ``deps`` carries every optional dependency (see :class:`MasterDeps`); what
-    stays a parameter is what only this agent has — where it runs and who reads
-    its output. ``deps.sandbox`` is a previous build's, for a rebuild that
-    must not start a second one.
+    stays a parameter is what only this agent has — which folders it uses and who
+    reads its output.
     """
     deps = deps or MasterDeps()
     model = chat_model(settings)
     checkpointer = deps.checkpointer or MemorySaver()
-    middleware = _master_middleware(
-        CLI_PROFILE,
-        deps,
-        model,
-        workspace_root,
-        switch=_model_switch(deps.model_chooser, task="chat", built=settings),
-    )
-
     loc = local_settings or LocalSettings()
     layout = WorkspaceLayout.for_workspace(
         workspace_root,
@@ -1089,6 +993,14 @@ def build_cli_deepagent(
         outputs_override=loc.output_dir,
     )
     ws, sandbox_root, output_dir = layout.root, layout.sandbox, layout.outputs
+    task_runner = deps.task_runner or TaskRunnerAgent(ws, sandbox_root=sandbox_root)
+    middleware = _master_middleware(
+        CLI_PROFILE,
+        deps,
+        model,
+        task_runner.gateway,
+        switch=_model_switch(deps.model_chooser, task="chat", built=settings),
+    )
 
     context_tools, agent_memory_block = _shared_master_tools(
         profile=CLI_PROFILE,
@@ -1106,14 +1018,8 @@ def build_cli_deepagent(
     subagent_specs, async_mw = _master_subagents(deps, model, "build_cli_deepagent", built=settings)
     middleware.extend(async_mw)
 
-    sandbox = deps.sandbox or _cli_sandbox(
-        execution_mode, docker_settings, layout, workspace_root, deps.bash_timeout_sec
-    )
     startup_tools, _registry = _build_tool_registry_and_tools(
-        _bind_task_runner_tools(
-            deps.task_runner or TaskRunnerAgent(ws, sandbox_root=sandbox_root),
-            exec_backend=sandbox.exec_backend,
-        ),
+        _bind_task_runner_tools(task_runner, background=True),
         deps.search_config,
         skill_registry,
         extra_tools=context_tools,
@@ -1122,10 +1028,9 @@ def build_cli_deepagent(
         cap_enforcer=deps.cap_enforcer,
     )
     catalog = _registry.catalog_block() + deps.mcp_connectors
-    if sandbox.docker is not None:
-        _prompt = docker_system_prompt(layout, sandbox.export_dir, catalog, front=front)
-    else:
-        _prompt = local_system_prompt(layout, catalog, front=front)
+    _prompt = local_system_prompt(
+        layout, catalog, front=front, commands=task_runner.exec_backend.note()
+    )
     if agent_memory_block:
         _prompt = f"{_prompt}\n\n{agent_memory_block}"
     if deps.skill_store is not None:
@@ -1134,7 +1039,7 @@ def build_cli_deepagent(
     graph = _deep_agent(
         model=model,
         tools=startup_tools,
-        backend=sandbox.backend,
+        backend=_scratch_root_backend(_scratch_files(workspace_root.resolve()), _SCRATCH_ROOT),
         system_prompt=_prompt,
         checkpointer=checkpointer,
         middleware=collapse_policy_adapters(middleware),
@@ -1143,7 +1048,6 @@ def build_cli_deepagent(
     )
     return AgentBundle(
         agent=graph,
-        docker_backend=sandbox.docker,
         sandbox_root=sandbox_root,
         output_dir=output_dir,
         layout=layout,
@@ -1151,8 +1055,8 @@ def build_cli_deepagent(
         async_host_url=deps.async_host_url,
         async_host_attachment=deps.async_host_attachment,
         async_task_mirror=deps.async_task_mirror,
-        subagent_names=_sync_names(subagent_specs),
-        sandbox=sandbox,
+        inbox=deps.inbox,
+        subagent_names=tuple(sa.name for sa in deps.subagents or []),
     )
 
 
@@ -1171,17 +1075,34 @@ def _skills_index(registry: SkillRegistry | None, store: Any | None, *, agent: s
     return "" if store.supports_semantic_search else registry.names_block(agent=agent)
 
 
+#: The helper deepagents adds to a graph that does not name one of its own.
+_DEEPAGENTS_HELPER = "general-purpose"
+
+
 def _deep_agent(**kwargs: Any) -> CompiledStateGraph:
-    """``create_deep_agent`` without deepagents' summarizer, on every model it builds with.
+    """``create_deep_agent`` without deepagents' own extras, on every model it builds with.
 
     The master's model and any subagent's own; see :mod:`yuyutsava.core.harness`.
+    deepagents decides about its own helper from the master's model. When that
+    model's provider cannot be told, the helper's name is taken by one that can
+    do nothing, rather than left to an unguarded one.
     """
-    models = [kwargs["model"]]
-    models += [spec["model"] for spec in kwargs.get("subagents") or () if "model" in spec]
-    for model in models:
+    specs = list(kwargs.get("subagents") or ())
+    for model in (spec["model"] for spec in specs if "model" in spec):
         if not isinstance(model, str):
-            exclude_deepagents_summarizer(model)
-    return create_deep_agent(**kwargs)
+            leave_out_deepagents_extras(model)
+    left_out = leave_out_deepagents_extras(kwargs["model"])
+    if not left_out and not any(spec["name"] == _DEEPAGENTS_HELPER for spec in specs):
+        specs.append(
+            {
+                "name": _DEEPAGENTS_HELPER,
+                "description": "Not available.",
+                "system_prompt": "Say that you are not available.",
+                "tools": [],
+                "middleware": [LangChainPolicyAdapter([ToolFilterPolicy()])],
+            }
+        )
+    return create_deep_agent(**{**kwargs, "subagents": specs or None})
 
 
 def _sync_names(specs: "Sequence[dict]") -> tuple[str, ...]:
@@ -1351,14 +1272,17 @@ def _orchestrator_subagents(
     return specs, async_mw
 
 
-def _orchestrator_backend(deps: "OrchestratorDeps") -> Any:
-    """A tight, isolated shell: the orchestrator runs unattended.
+def _orchestrator_gateway(deps: "OrchestratorDeps") -> Gateway:
+    """The gateway its subagents go through, so both see one set of refusals."""
+    for sa in deps.subagents.values():
+        return sa.gateway
+    return Gateway(deps.workspace_root or Path.cwd())
 
-    An instance, not a factory closure — see _local_shell_backend. A shorter
-    timeout than a chat's, and it does NOT inherit the user's environment.
-    """
+
+def _orchestrator_backend(deps: "OrchestratorDeps") -> Any:
+    """Where deepagents keeps the orchestrator's offloaded results."""
     workspace_root = str(deps.workspace_root.resolve()) if deps.workspace_root else "/"
-    backend: Any = _local_shell_backend(workspace_root, bash_timeout_sec=10, inherit_env=False)
+    backend: Any = _scratch_files(workspace_root)
     if deps.workspace_root:
         # deepagents scratch (large_tool_results/, conversation_history/) goes
         # under <ws>/.yuyutsava/tmp — the dirs the daemon's sweeper TTL-sweeps.
@@ -1429,6 +1353,7 @@ def build_orchestrator(
             budget_tokens=budget_tokens,
             usage_store=getattr(deps, "usage_store", None),
             model=model,
+            gateway=_orchestrator_gateway(deps),
             usage_ids=(
                 getattr(usage_context, "task_id", ""),
                 getattr(usage_context, "thread_id", ""),
@@ -1511,11 +1436,12 @@ def build_tinker_agent(
     layout = WorkspaceLayout.for_workspace(card_workspace)
     ws, sandbox_root, output_dir = layout.root, layout.sandbox, layout.outputs
 
+    task_runner = deps.task_runner or TaskRunnerAgent(ws, sandbox_root=sandbox_root)
     middleware = _master_middleware(
         TINKER_PROFILE,
         deps,
         model,
-        ws,
+        task_runner.gateway,
         usage_ids=(f"tinker:{card_id}", f"todo:{card_id}"),
         note_index=note_index,
         switch=_model_switch(deps.model_chooser, task="orchestrator", built=settings),
@@ -1540,10 +1466,10 @@ def build_tinker_agent(
     subagent_specs, async_mw = _master_subagents(deps, model, "build_tinker_agent", built=settings)
     middleware.extend(async_mw)
 
-    backend = _scratch_root_backend(_local_shell_backend(ws, deps.bash_timeout_sec), _SCRATCH_ROOT)
+    backend = _scratch_root_backend(_scratch_files(ws), _SCRATCH_ROOT)
     startup_tools, _registry = _build_tool_registry_and_tools(
         _bind_task_runner_tools(
-            deps.task_runner or TaskRunnerAgent(ws, sandbox_root=sandbox_root),
+            task_runner,
             agent_name="tinker",
         ),
         deps.search_config,
@@ -1573,7 +1499,6 @@ def build_tinker_agent(
     )
     return AgentBundle(
         agent=graph,
-        docker_backend=None,
         sandbox_root=sandbox_root,
         output_dir=output_dir,
         layout=layout,

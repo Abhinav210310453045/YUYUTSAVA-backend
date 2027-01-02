@@ -10,6 +10,7 @@ export const COMMANDS = Object.freeze([
   { name: '/think', usage: '<level>', about: 'Change how hard this chat thinks' },
   { name: '/context', about: 'See how much this chat can still hold' },
   { name: '/usage', about: 'See what your agents have used' },
+  { name: '/permissions', about: 'See what your agents may do, and take it back' },
   { name: '/tasks', about: 'See this chat’s background tasks' },
   { name: '/todos', about: 'Open your TODOs' },
   { name: '/artifacts', about: 'Open what your agents have made' },

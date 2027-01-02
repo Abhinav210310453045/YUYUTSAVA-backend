@@ -38,9 +38,6 @@ class MasterDeps:
     """
 
     # -- execution ---------------------------------------------------------
-    bash_timeout_sec: int = 120
-    #: Attach ``PermissionPolicy``, which asks before dangerous shell commands.
-    permission_check: bool = True
     #: Adds the ws_* web search tools to the discoverable catalog.
     search_config: SearchConfig | None = None
     #: Persists the graph; ``None`` falls back to an in-process ``MemorySaver``.
@@ -61,6 +58,10 @@ class MasterDeps:
     #: the concurrency cap (``async_max_concurrent``).
     async_task_mirror: Any | None = None
     async_max_concurrent: int = 8
+    #: What reaches a conversation between two steps of its agent
+    #: (:class:`~yuyutsava.policy.builtin.inbox.Inbox`). With one, a subagent that can
+    #: work in the background only works there: the agent stays free to talk.
+    inbox: Any | None = None
     #: Recorded on the bundle so closing it tears the host down.
     async_host: Any | None = None
     async_host_attachment: Any | None = None
@@ -101,9 +102,9 @@ class MasterDeps:
     mcp_connectors: str = ""
     extra_tools: list[Any] | None = None
     runtime_settings: Any | None = None
-    #: The TaskRunnerAgent every tr_* tool of this master goes through (zones,
-    #: policy, consent). A stack passes the one its subagents share; absent,
-    #: the builder makes one for the workspace with neither policy nor consent.
+    #: The TaskRunnerAgent every tr_* tool of this master goes through, and with
+    #: it the permission gateway of all its tools. A stack passes the one its
+    #: subagents share; absent, the builder makes one for the workspace.
     task_runner: Any | None = None
     #: The TODO board (``TodoExchange``) behind the todo_* tools; required by a
     #: profile that declares that family.
@@ -111,9 +112,6 @@ class MasterDeps:
     #: The visual store behind the vis_* tools; required by a profile that
     #: declares that family.
     visual_store: Any | None = None
-    #: A previous build's sandbox (``AgentBundle.sandbox``): a rebuild — new MCP
-    #: tools joining a chat — reuses it rather than starting a second one.
-    sandbox: Any | None = None
 
     def replace(self, **changes: Any) -> "MasterDeps":
         """A copy with some fields changed — the frozen equivalent of a setter."""
@@ -143,12 +141,6 @@ class StackWiring:
     cap_enforcer: Any | None = None
     extra_subagents: list[Any] | None = None
     extra_tools: list[Any] | None = None
-    #: The daemon's permissions policy and consent registry. Every gateway a
-    #: stack builds uses these, so a grant made in a chat is the daemon's grant
-    #: (persisted, visible to every surface). Absent: no policy, and the stack
-    #: starts its own in-memory registry.
-    policy: Any | None = None
-    consent: Any | None = None
     #: The daemon's board (``TodoExchange``: its routed store and note index),
     #: so a chat or tinker writes the same board the app shows. Absent: the
     #: stack builds its own (``core.stores.standalone_board``).
@@ -170,6 +162,15 @@ class StackWiring:
     #: The daemon's background-task mirror, the one its watcher keeps current. Set
     #: only inside the daemon, which is also how the stack knows it is there.
     task_mirror: Any | None = None
+    #: A chat someone stays in, and the inbox its messages and results go through.
+    #: Absent (a one-off command, a pipe): nobody is there to come back to, so
+    #: subagents work inside the turn and nothing runs in the background.
+    inbox: Any | None = None
+    #: With *inbox*: which background task belongs to which conversation.
+    launches: Any | None = None
+    #: The daemon's background commands (``Commands``), which its watcher follows. A
+    #: terminal chat's stack makes its own.
+    commands: Any | None = None
     #: Told, in plain words, what the build is doing now — for a status line.
     progress: Callable[[str], None] | None = None
 

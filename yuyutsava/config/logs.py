@@ -48,6 +48,8 @@ _PLUMBING_ERROR_LOGGERS = (
     # Vertex re-converts every tool schema on each bind and warns once per
     # `additionalProperties` key Pydantic emitted — pure noise, N× per turn.
     "langchain_google_vertexai.functions_utils",
+    # Advises another way to let the SDK call functions, on a call that has none.
+    "google_genai.models",
 )
 
 

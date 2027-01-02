@@ -29,6 +29,8 @@ class TaskRunnerSummaries(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_every_entry_is_a_real_tool(self) -> None:
+        # Bound only for a chat that can have commands in the background.
+        self.params.setdefault("tr_command_input", {"text"})
         unknown = sorted(n for n in CALL_KEYS if n.startswith("tr_") and n not in self.params)
         self.assertEqual(unknown, [])
 

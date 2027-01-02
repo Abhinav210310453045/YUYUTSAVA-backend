@@ -16,7 +16,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import re
 from dataclasses import dataclass
 from dataclasses import replace as _dc_replace
 from pathlib import Path
@@ -30,12 +29,14 @@ from yuyutsava.agents.general_purpose.agent import GeneralPurposeAgent
 from yuyutsava.agents.orchestrator.agent import OrchestratorDeps
 from yuyutsava.agents.orchestrator.capabilities import render_capabilities_block
 from yuyutsava.agents.task_runner.agent import TaskRunnerAgent
+from yuyutsava.agents.task_runner.commands import Command, Commands
 from yuyutsava.agents.tinker.subagent import make_tinker_subagent
 from yuyutsava.agents.triage.agent import TriageAgent
 from yuyutsava.async_subagents.host import AsyncSubagentHost, resolve_allow_blocking
 from yuyutsava.async_subagents.host_lock import acquire_or_attach_host, register_host_cleanup
 from yuyutsava.async_subagents.launch_index import LaunchIndex
 from yuyutsava.async_subagents.mirror import AsyncTaskMirror, MirroredTask
+from yuyutsava.async_subagents.results import BackgroundResults
 from yuyutsava.async_subagents.session_origin import SessionOriginMap
 from yuyutsava.async_subagents.watcher import AsyncTaskHealthWatcher
 from yuyutsava.attachments.store import attachment_store
@@ -43,7 +44,6 @@ from yuyutsava.channels.config import ChannelsConfig
 from yuyutsava.channels.plugin import InboundSink
 from yuyutsava.channels.registry import ChannelPluginRegistry
 from yuyutsava.config.search import SearchConfig
-from yuyutsava.consent import ConsentRegistry
 from yuyutsava.context.config import ContextSettings
 from yuyutsava.conversation.starters import StarterService
 from yuyutsava.core.async_host import (
@@ -96,7 +96,8 @@ from yuyutsava.mcp.loader import MCPClientManager
 from yuyutsava.memory.config import MemorySettings
 from yuyutsava.memory.embedder import Embedder
 from yuyutsava.memory.store import MemoryStore
-from yuyutsava.policy.builtin.tool_permissions import PermissionsPolicy, StorePolicyCapEnforcer
+from yuyutsava.policy.builtin.inbox import Inbox
+from yuyutsava.policy.builtin.tool_permissions import StorePolicyCapEnforcer, load_daily_caps
 from yuyutsava.ports import CapEnforcer
 from yuyutsava.ports.channels import ChannelEvent, TimelinePayload
 from yuyutsava.ports.models import TaskModelSource
@@ -127,28 +128,6 @@ from yuyutsava.storage.usage import UsageStore
 from yuyutsava.todoboard.exchange import TodoExchange
 
 logger = logging.getLogger("yuyutsava.daemon.bootstrap")
-
-# Trailer a background subagent appends to its summary listing showable
-# artifact ids (see the tinker subagent prompt): "ARTIFACTS: id1, id2".
-_ARTIFACTS_TRAILER = re.compile(r"(?im)^\s*ARTIFACTS:\s*(.+?)\s*$")
-
-
-def _parse_artifact_ids(summary: str) -> list[str]:
-    """Extract artifact ids from a subagent summary's ARTIFACTS trailer.
-
-    Returns them in order, de-duplicated; empty when the trailer is absent.
-    Tolerant of comma/space separators and surrounding punctuation.
-    """
-    if not summary:
-        return []
-    ids: list[str] = []
-    for m in _ARTIFACTS_TRAILER.finditer(summary):
-        for tok in re.split(r"[,\s]+", m.group(1)):
-            tok = tok.strip().strip(".,;")
-            if tok and tok not in ids:
-                ids.append(tok)
-    return ids
-
 
 # ---------------------------------------------------------------------------
 # Inputs
@@ -507,30 +486,20 @@ async def build_storage(opts: DaemonOptions) -> StorageSubsystem:
 
 @dataclass(frozen=True)
 class PolicySubsystem:
-    """User preferences, permission rules and consent grants.
+    """User preferences, the runtime switches and the daily search limits.
 
-    Cohesive because all three read from the
-    same events store and all three answer one question: *what is this agent
-    allowed to do?* Extracted together rather than split, because separating
-    them would produce three builders that each take ``store`` and are never
-    used apart.
+    All three read from the same events store, and none is used without it. What
+    an agent may *touch* is not here: that is :mod:`yuyutsava.permissions`.
     """
 
     prefs_store: PrefsStore
     prefs_injector: PrefsInjector
     runtime_settings: RuntimeSettings
-    policy: PermissionsPolicy
     cap_enforcer: CapEnforcer
-    consent_registry: ConsentRegistry
 
 
 async def build_policy(store: Store) -> PolicySubsystem:
-    """Load preferences, permission rules and consent grants.
-
-    The policy and the consent registry are handed to every TaskRunner gateway
-    the daemon builds — the orchestrator's subagents directly, the chat and
-    tinker stacks through their wiring — so there is one of each per daemon.
-    """
+    """Load preferences, the runtime switches and the daily search limits."""
     # ── user prefs store --------------------------------------------------
     prefs_store = PrefsStore(store)
     prefs_injector = PrefsInjector(prefs_store)
@@ -546,25 +515,17 @@ async def build_policy(store: Store) -> PolicySubsystem:
             _voice_toggles.tts_enabled,
         )
 
-    # ── permissions policy (Tier-1.5: auto_approve, ws_* daily caps) ------
-    policy = PermissionsPolicy.from_file()
-    cap_enforcer = StorePolicyCapEnforcer(policy=policy, store=store)
-    if policy.entries:
-        logger.info("  policy    : %d rule(s) from permissions.json", len(policy.entries))
-
-    # ── consent / allowlist registry (Tier-2: "allow for session/project") -
-    # One per daemon, shared by every gateway (see the docstring). Persisted
-    # PROJECT grants are loaded from state.db; SESSION grants live in memory
-    # for the process.
-    consent_registry = ConsentRegistry(store=store)
+    # ── daily limits for ws_* searches ------------------------------------
+    caps = load_daily_caps()
+    cap_enforcer = StorePolicyCapEnforcer(caps, store)
+    if caps:
+        logger.info("  limits    : %d daily limit(s) from permissions.json", len(caps))
 
     return PolicySubsystem(
         prefs_store=prefs_store,
         prefs_injector=prefs_injector,
         runtime_settings=runtime_settings,
-        policy=policy,
         cap_enforcer=cap_enforcer,
-        consent_registry=consent_registry,
     )
 
 
@@ -628,12 +589,14 @@ async def build_retention(
                 directory=layout.large_tool_results,
                 ttl_sec=24 * 3600,
                 glob="*",
+                within=layout.root,
             ),
             BlobSweepTarget(
                 name="conversation_history",
                 directory=layout.conversation_history,
                 ttl_sec=24 * 3600,
                 glob="*",
+                within=layout.root,
             ),
         ],
         config=SweeperConfig(),
@@ -1035,6 +998,8 @@ class AsyncSubagentSubsystem:
     mirror: object | None
     watcher: object | None
     attachment: object | None
+    #: The background commands of the chats, which the watcher shows and stops too.
+    commands: Commands | None = None
 
     @property
     def available(self) -> bool:
@@ -1049,55 +1014,57 @@ class AsyncSubagentSubsystem:
 def _completion_sink(
     task_queue: "asyncio.Queue[OrchestratorTask]",
     launch_index: LaunchIndex,
-    mirror: AsyncTaskMirror,
+    results: BackgroundResults,
+    inbox: Inbox,
 ) -> Callable[["MirroredTask", bool, str], Awaitable[None]]:
     """What the watcher calls when a background subagent finishes."""
 
-    async def _wake_master_on_completion(task: "MirroredTask", ok: bool, summary: str) -> None:
-        """Re-enter the orchestrator queue when a bg subagent finishes.
+    wake = _wake_when_due(task_queue, launch_index, inbox)
 
-        Resolves the launching conversation (so the master continues that
-        thread and the reply routes to the right surface) and enqueues a
-        ``subagent_completed`` wake-up. When no parent is known we leave the
-        task un-notified so ``mirror.render_block`` surfaces it on the next
-        organic turn instead.
+    async def _bring_back(task: "MirroredTask", ok: bool, summary: str) -> None:
+        await results(task, ok, summary)
+        await wake(task, ok)
+
+    return _bring_back
+
+
+def _wake_when_due(
+    task_queue: "asyncio.Queue[OrchestratorTask]", launch_index: LaunchIndex, inbox: Inbox
+) -> Callable[["MirroredTask", bool], Awaitable[None]]:
+    """Wakes the conversation of a finished task, once its group is done."""
+
+    async def _wake(task: "MirroredTask", ok: bool) -> None:
+        """The result is in its conversation's inbox: wake that conversation when the
+        last task of the group is in.
+
+        The wake-up carries nothing: what it finds in the inbox is its message. If the
+        user wrote first, their turn took it, and there is nothing left to wake for. When
+        no conversation is known the task stays un-notified, so ``mirror.render_block``
+        surfaces it on the next organic turn instead.
         """
         rec = launch_index.get(task.task_id)
-        parent = task.parent_thread_id or (rec.parent_thread_id if rec else None)
-        origin = task.origin or (rec.origin if rec else None) or ""
-        if not parent:
+        if rec is None or not any(a.wakes for a in inbox.waiting(rec.parent_thread_id)):
             return
-        # A subagent that produced showable artifacts ends its summary with an
-        # "ARTIFACTS: id, id" trailer (see the tinker subagent prompt). Lift the
-        # ids so the master can re-show them inline via artifact_show.
-        artifact_ids = _parse_artifact_ids(summary)
         await task_queue.put(
             OrchestratorTask(
                 proposal_id="",
                 event_id="",
                 topic="subagent_completion",
-                summary=f"{task.agent_name} {'ok' if ok else 'failed'}",
+                summary="Background work is back",
                 instruction="",
                 subagent_hint="",
                 urgency=2,
                 kind="subagent_completed",
-                origin=origin,
-                parent_thread_id=parent,
-                completion={
-                    "task_id": task.task_id,
-                    "agent_name": task.agent_name,
-                    "ok": ok,
-                    "summary": summary,
-                    "artifacts": artifact_ids,
-                },
+                origin=task.origin or rec.origin or "",
+                parent_thread_id=rec.parent_thread_id,
+                completion={"task_id": task.task_id, "agent_name": task.agent_name, "ok": ok},
             )
         )
-        await mirror.mark_notified(task.task_id)
 
-    return _wake_master_on_completion
+    return _wake
 
 
-async def build_async_subagents(
+async def build_async_subagents(  # noqa: PLR0913 — what the daemon shares with its background tasks
     *,
     bg_subagent_list: list,
     models: TaskModelSource,
@@ -1106,6 +1073,7 @@ async def build_async_subagents(
     channels: ChannelRouter,
     task_queue: "asyncio.Queue[OrchestratorTask]",
     launch_index: LaunchIndex,
+    inbox: Inbox,
 ) -> AsyncSubagentSubsystem:
     """Start (or attach to) the background-subagent host.
 
@@ -1174,6 +1142,25 @@ async def build_async_subagents(
         logger.info("  async host: %s (attached to running owner)", attachment.url)
 
     mirror = AsyncTaskMirror()
+    results = BackgroundResults(mirror, launch_index, inbox, store=stores.artifact_store)
+    commands = await Commands.open(mirror, launch_index)
+    wake = _wake_when_due(task_queue, launch_index, inbox)
+
+    async def tell(task: MirroredTask, payload: Any) -> None:
+        await channels.post_event(
+            ChannelEvent(payload=payload, task_id=task.task_id, session_id=task.parent_thread_id)
+        )
+
+    async def command_ended(command: Command, task: MirroredTask) -> None:
+        await results.command_ended(task, command.exit_code, command.tail())
+        await wake(task, command.exit_code == 0)
+
+    async def stopped(task: MirroredTask) -> None:
+        if (record := launch_index.get(task.task_id)) is not None:
+            results.stopped(record, task)
+            await wake(task, False)
+
+    commands.emit, commands.on_end = tell, command_ended
     watcher = AsyncTaskHealthWatcher(
         mirror=mirror,
         host_url=attachment.url,
@@ -1185,8 +1172,10 @@ async def build_async_subagents(
         ask_handler=channels.post_ask,
         event_sink=channels.post_event,
         agent_path_root="orchestrator",
-        completion_sink=_completion_sink(task_queue, launch_index, mirror),
+        completion_sink=_completion_sink(task_queue, launch_index, results, inbox),
+        commands=commands,
         launch_index=launch_index,
+        on_stopped=stopped,
     )
     await watcher.start()
     logger.info("  async watcher: running")
@@ -1197,6 +1186,7 @@ async def build_async_subagents(
         mirror=mirror,
         watcher=watcher,
         attachment=attachment,
+        commands=commands,
     )
 
 
@@ -1232,8 +1222,6 @@ class SubagentSubsystem:
 def build_subagents(
     *,
     workspace: Path,
-    policy: Any,
-    consent: Any,
     store: Store,
     skill_registry: SkillRegistry,
     search_config: SearchConfig,
@@ -1251,12 +1239,7 @@ def build_subagents(
     capability difference between siblings. They share one ``**common`` dict
     now, so a new shared dependency is added once and cannot reach two of three.
     """
-    task_runner = TaskRunnerAgent(
-        workspace_root=workspace,
-        sandbox_root=WorkspaceLayout.for_workspace(workspace).sandbox,
-        policy=policy,
-        consent=consent,
-    )
+    task_runner = TaskRunnerAgent(workspace)
     common: dict[str, Any] = {
         "skill_registry": skill_registry,
         "can_write_skills": True,
@@ -1287,8 +1270,6 @@ def build_subagents(
         cap_enforcer=cap_enforcer,
         memory_store=memory_store,
         skill_store=skill_store,
-        policy=policy,
-        consent=consent,
         board=board,
         visual_store=visual_store,
     )
@@ -1377,6 +1358,8 @@ class BootState:
     #: block so the watcher's completion sink can enqueue master wake-ups.
     task_queue: asyncio.Queue[OrchestratorTask]
     launch_index: LaunchIndex
+    #: What each conversation has yet to hear, from the user or from a background task.
+    inbox: Inbox
     async_subagents: AsyncSubagentSubsystem
 
 
@@ -1436,8 +1419,6 @@ async def build_boot_state(opts: DaemonOptions) -> BootState:
 
     subs = build_subagents(
         workspace=workspace,
-        policy=pol.policy,
-        consent=pol.consent_registry,
         store=st.events,
         skill_registry=rtv.skill_registry,
         search_config=search_config,
@@ -1450,6 +1431,7 @@ async def build_boot_state(opts: DaemonOptions) -> BootState:
     )
     task_queue: asyncio.Queue[OrchestratorTask] = asyncio.Queue()
     launch_index = LaunchIndex()
+    inbox = Inbox()
     # Opt-in via YUYUTSAVA_ASYNC_SUBAGENTS=1; see build_async_subagents.
     async_subs = await build_async_subagents(
         bg_subagent_list=subs.background,
@@ -1464,6 +1446,7 @@ async def build_boot_state(opts: DaemonOptions) -> BootState:
         channels=chans.router,
         task_queue=task_queue,
         launch_index=launch_index,
+        inbox=inbox,
     )
     return BootState(
         workspace=workspace,
@@ -1482,6 +1465,7 @@ async def build_boot_state(opts: DaemonOptions) -> BootState:
         subagents=subs,
         task_queue=task_queue,
         launch_index=launch_index,
+        inbox=inbox,
         async_subagents=async_subs,
     )
 
@@ -1597,6 +1581,7 @@ def build_loops(boot: BootState) -> LoopSubsystem:
             model_router=model_router,
             admission=boot.resources.admission,
             launch_index=boot.launch_index,
+            inbox=boot.inbox,
             turns=turns,
         ),
     )
@@ -1697,11 +1682,12 @@ async def build_web(
             runtime_settings=pol.runtime_settings,
             cap_enforcer=pol.cap_enforcer,
             extra_subagents=boot.subagents.make_peers(),
-            policy=pol.policy,
-            consent=pol.consent_registry,
             board=st.board,
             visual_store=st.visual_store,
             task_mirror=async_subs.mirror,
+            inbox=boot.inbox,
+            launches=boot.launch_index,
+            commands=async_subs.commands,
         ),
     )
 
@@ -1730,6 +1716,7 @@ async def build_web(
         web_hub,
         host=cfg.web_host,
         deps=AppDeps(
+            workspace=boot.workspace,
             todo_exchange=st.board,
             session_store=st.session_store,
             visual_store=st.visual_store,

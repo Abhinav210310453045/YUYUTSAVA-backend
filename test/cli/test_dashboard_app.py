@@ -223,9 +223,9 @@ class Keys(_DashboardCase):
 
 
 class MidTurnMessages(_DashboardCase):
-    """Typing during a turn queues; it never kills the running tool call."""
+    """Typing during a turn reaches the chat's loop; it never kills the running tool call."""
 
-    async def test_a_mid_turn_submit_is_queued_and_announced(self):
+    async def test_a_mid_turn_submit_is_there_to_read(self):
         async def _long():
             await asyncio.sleep(30)
 
@@ -237,7 +237,6 @@ class MidTurnMessages(_DashboardCase):
             self.assertEqual(
                 await asyncio.wait_for(self.dash.read_input(), 2), "and also check the logs"
             )
-            self.assertTrue(any("queued" in n for n in self.dash.notices()))
             self.assertFalse(task.done(), "the running turn must survive")
         finally:
             task.cancel()
@@ -259,7 +258,7 @@ class MidTurnMessages(_DashboardCase):
         self.dash.send_now()
         await asyncio.sleep(0)
         self.assertTrue(task.cancelling() or task.cancelled() or task.done())
-        self.assertTrue(any("interrupting" in n for n in self.dash.notices()))
+        self.assertTrue(any("Stopping this step" in n for n in self.dash.notices()))
         with contextlib.suppress(asyncio.CancelledError):
             await task
 

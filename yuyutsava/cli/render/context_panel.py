@@ -36,7 +36,9 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from yuyutsava.cli.render import glyphs as gl
 from yuyutsava.cli.render import pulse
+from yuyutsava.text import humanize_duration
 
 if TYPE_CHECKING:  # pragma: no cover — typing only
     from rich.console import RenderableType
@@ -277,6 +279,51 @@ def _footer_rows(col: _Column, snap: Any) -> None:
         col.row(_P_FOOTER, line, "class:ctx.dim")
 
 
+#: How a background task's state is marked; one that runs gets the moving mark.
+_TASK_MARKS = {"done": gl.OK, "failed": gl.FAIL, "stopped": "–", "asking": "?"}
+
+
+def _background_rows(col: _Column, tasks: Sequence[Any]) -> None:
+    """What works in the background: each task's number, words, time and last step."""
+    if not tasks:
+        return
+    running = sum(task.is_running for task in tasks)
+    col.row(_P_STATUS)
+    title = f"{running} of {len(tasks)} running" if running else f"{len(tasks)} done"
+    col.raw(
+        _P_STATUS,
+        [
+            ("class:ctx.title", " BACKGROUND"),
+            ("class:ctx.dim", title.rjust(max(0, col.width - 12)) + " "),
+        ],
+    )
+    now = time.monotonic()
+    for task in tasks:
+        moving = task.state == "running"
+        mark = pulse.frame_at(now) if moving else _TASK_MARKS.get(task.state, " ")
+        style = f"class:pulse.{pulse.hue_at(now)}" if moving else "class:ctx.dim"
+        if task.state in ("failed", "asking"):
+            style = "class:ctx.warn"
+        took = humanize_duration(task.seconds)
+        room = max(4, col.width - len(took) - 7 - len(str(task.number)))
+        what = task.what if len(task.what) <= room else task.what[: room - 1] + "…"
+        col.raw(
+            _P_STATUS,
+            [
+                (style, f" {mark} "),
+                ("class:ctx.value", f"{task.number} {what.ljust(room)}"),
+                ("class:ctx.dim", f"  {took} "),
+            ],
+        )
+        if task.doing:
+            doing = (
+                task.doing
+                if len(task.doing) <= col.width - 6
+                else task.doing[: col.width - 7] + "…"
+            )
+            col.row(_P_DETAIL, f"     {doing}", "class:ctx.dim")
+
+
 def _notice_rows(col: _Column, notices: Sequence[str]) -> None:
     """Transient notices, newest last.
 
@@ -290,7 +337,7 @@ def _notice_rows(col: _Column, notices: Sequence[str]) -> None:
             col.row(_P_NOTICE, line, "class:ctx.warn")
 
 
-def panel_fragments(
+def panel_fragments(  # noqa: PLR0913 — the rows of the panel, each its own
     snap: Any | None,
     *,
     width: int,
@@ -299,6 +346,7 @@ def panel_fragments(
     tool: str = "",
     state: str = "",
     notices: Sequence[str] = (),
+    background: Sequence[Any] = (),
 ) -> list[tuple[str, str]]:
     """The live context column, as ``(style, text)`` fragments with newlines.
 
@@ -325,6 +373,7 @@ def panel_fragments(
         col.row(_P_ESSENTIAL, " no model call yet", "class:ctx.dim")
         col.row(_P_DETAIL, " numbers appear once", "class:ctx.dim")
         col.row(_P_DETAIL, " the agent runs", "class:ctx.dim")
+        _background_rows(col, background)
         # Before the first message too: tools still starting say so here.
         _notice_rows(col, notices)
         return _fit(col.rows, height)
@@ -346,6 +395,7 @@ def panel_fragments(
             ],
         )
 
+    _background_rows(col, background)
     _notice_rows(col, notices)
     _footer_rows(col, snap)
     return _fit(col.rows, height)

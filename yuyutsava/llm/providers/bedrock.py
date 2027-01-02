@@ -35,7 +35,7 @@ from yuyutsava.llm.quirks.retrying import retrying
 from yuyutsava.llm.target import ModelTarget, ProviderAccess
 from yuyutsava.llm.thinking import NO_THINKING, Style, claude_style
 
-_INSTALL = "'yuyutsava[bedrock]'"
+_EXTRA = "bedrock"
 
 #: Availability lookups made at once while listing: one per model, so they run in parallel.
 _AVAILABILITY_WORKERS = 8
@@ -66,14 +66,14 @@ class _StaticToken:
         return self
 
     def get_frozen_token(self) -> Any:
-        tokens = require("botocore.tokens", provider="Bedrock", install=_INSTALL)
+        tokens = require("botocore.tokens", provider="Bedrock", extra=_EXTRA)
         return tokens.FrozenAuthToken(self._token)
 
 
 def _isolated_session() -> Any:
     """A botocore session with no credentials and no config of its own."""
-    botocore_session = require("botocore.session", provider="Bedrock", install=_INSTALL)
-    credentials = require("botocore.credentials", provider="Bedrock", install=_INSTALL)
+    botocore_session = require("botocore.session", provider="Bedrock", extra=_EXTRA)
+    credentials = require("botocore.credentials", provider="Bedrock", extra=_EXTRA)
     session = botocore_session.Session()
     for variable in ("config_file", "credentials_file"):
         session.set_config_variable(variable, os.devnull)
@@ -83,8 +83,8 @@ def _isolated_session() -> Any:
 
 def aws_clients(target: ProviderAccess) -> tuple[Any, Any]:
     """``(bedrock-runtime, bedrock)`` clients logged in as the provider's login says."""
-    boto3 = require("boto3", provider="Bedrock", install=_INSTALL)
-    botocore_config = require("botocore.config", provider="Bedrock", install=_INSTALL)
+    boto3 = require("boto3", provider="Bedrock", extra=_EXTRA)
+    botocore_config = require("botocore.config", provider="Bedrock", extra=_EXTRA)
     auth = target.connection.auth
     region = region_of(target)
     config = botocore_config.Config(
@@ -104,7 +104,7 @@ def aws_clients(target: ProviderAccess) -> tuple[Any, Any]:
             region_name=region,
         )
     else:  # bedrock_api_key
-        tokens = require("botocore.tokens", provider="Bedrock", install=_INSTALL)
+        tokens = require("botocore.tokens", provider="Bedrock", extra=_EXTRA)
         isolated = _isolated_session()
         isolated.register_component(
             "token_provider",
@@ -119,6 +119,7 @@ def aws_clients(target: ProviderAccess) -> tuple[Any, Any]:
 
 class BedrockProvider(Provider):
     types: ClassVar[tuple[str, ...]] = ("bedrock",)
+    needs: ClassVar[tuple[str, str] | None] = ("langchain_aws", _EXTRA)
 
     def capabilities_for(self, target: ModelTarget) -> frozenset[Capability]:
         """Claude takes Anthropic's prompt-caching setting as Bedrock cache points.
@@ -144,7 +145,7 @@ class BedrockProvider(Provider):
         return None
 
     def build(self, target: ModelTarget, options: BuildOptions) -> BaseChatModel:
-        mod = require("langchain_aws", provider="Bedrock", install=_INSTALL)
+        mod = require("langchain_aws", provider="Bedrock", extra=_EXTRA)
         runtime, control = aws_clients(target)
         base_model = target.entry.base_model if target.entry is not None else None
         return retrying(mod.ChatBedrockConverse)(
@@ -158,7 +159,7 @@ class BedrockProvider(Provider):
 
     def discover(self, access: ProviderAccess) -> Discovery:
         """Bedrock's text models and inference profiles, each with this account's access to it."""
-        exceptions = require("botocore.exceptions", provider="Bedrock", install=_INSTALL)
+        exceptions = require("botocore.exceptions", provider="Bedrock", extra=_EXTRA)
         region = region_of(access)
         try:
             _runtime, control = aws_clients(access)

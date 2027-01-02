@@ -1,7 +1,7 @@
 """What the REPL prints before the first prompt.
 
 The banner, the one-line status standing in for the silenced start-up logs,
-and the langgraph-api version notice. Separated from the REPL because none of it is
+and the notice that a newer version is out. Separated from the REPL because none of it is
 the REPL: it is output with no state, which makes it testable without standing
 up a session.
 """
@@ -26,6 +26,7 @@ from typing import Iterable
 from packaging.version import InvalidVersion, Version
 
 from yuyutsava.ansi import AGENT, BOLD, CHROME, KEY, RESET, VALUE, WARN
+from yuyutsava.config.installation import DIST, installation
 from yuyutsava.llm import tracing as _tracing
 from yuyutsava.storage.backend import StorageSettings
 from yuyutsava.storage.paths import state_dir
@@ -68,8 +69,17 @@ _GUTTER = 2
 REPL_HINT = "/help for commands  ·  Ctrl+D to exit"
 
 
+def _watched() -> str:
+    """The package whose releases matter here.
+
+    YUYUTSAVA itself for someone who installed it. In a checkout, langgraph-api:
+    git says when YUYUTSAVA is behind, and only a checkout can move that library.
+    """
+    return LANGGRAPH_API if installation().is_checkout else DIST
+
+
 def version_notice(*, full: bool = False) -> str:
-    """One line when langgraph-api has a newer release, or ``""``.
+    """One line when there is a newer release to move to, or ``""``.
 
     langgraph_api has its own check, but it logs from a background thread that
     lands mid-chat (``AsyncSubagentHost.start`` turns it off with
@@ -87,12 +97,13 @@ def version_notice(*, full: bool = False) -> str:
     ``full=True`` (debug plumbing) also shows the installed version.
     """
     try:
-        current = Version(importlib.metadata.version(LANGGRAPH_API))
-        latest, releases = _latest_release(timeout=0.5)
+        package = _watched()
+        current = Version(importlib.metadata.version(package))
+        latest, releases = _latest_release(package, timeout=0.5)
     except Exception:  # noqa: BLE001 — not installed, offline, or an odd reply: no notice
         logger.debug("version check skipped", exc_info=True)
         return ""
-    return _notice(current, latest, releases, full=full)
+    return _notice(package, current, latest, releases, full=full)
 
 
 #: How long a version check's answer is used before it is asked again.
@@ -107,7 +118,8 @@ def cached_version_notice(*, full: bool = False, path: Path | None = None) -> st
     the banner never waits on PyPI, and a first start after a day shows the
     notice one start later. Best-effort, like the check itself.
     """
-    path = path or state_dir() / ".langgraph_api_release.json"
+    package = _watched()
+    path = path or state_dir() / f".{package.replace('-', '_')}_release.json"
     try:
         cached = json.loads(path.read_text(encoding="utf-8"))
         checked_at = float(cached["checked_at"])
@@ -115,29 +127,29 @@ def cached_version_notice(*, full: bool = False, path: Path | None = None) -> st
         cached, checked_at = None, 0.0
     if time.time() - checked_at > _VERSION_CHECK_EVERY_SECONDS:
         threading.Thread(
-            target=_remember_latest_release, args=(path,), name="version-check", daemon=True
+            target=_remember_latest_release, args=(package, path), name="version-check", daemon=True
         ).start()
     if cached is None:
         return ""
     try:
-        current = Version(importlib.metadata.version(LANGGRAPH_API))
+        current = Version(importlib.metadata.version(package))
         latest = Version(cached["latest"])
     except Exception:  # noqa: BLE001 — not installed, or an odd file: no notice
         return ""
-    return _notice(current, latest, cached.get("releases") or [], full=full)
+    return _notice(package, current, latest, cached.get("releases") or [], full=full)
 
 
-def _latest_release(*, timeout: float) -> tuple[Version, list[str]]:
-    """langgraph-api's newest release on PyPI, and every release it has published."""
-    url = f"https://pypi.org/pypi/{LANGGRAPH_API}/json"
+def _latest_release(package: str, *, timeout: float) -> tuple[Version, list[str]]:
+    """*package*'s newest release on PyPI, and every release it has published."""
+    url = f"https://pypi.org/pypi/{package}/json"
     with urllib.request.urlopen(url, timeout=timeout) as resp:
         payload = json.load(resp)
     return Version(payload["info"]["version"]), list(payload.get("releases") or {})
 
 
-def _remember_latest_release(path: Path) -> None:
+def _remember_latest_release(package: str, path: Path) -> None:
     try:
-        latest, releases = _latest_release(timeout=5)
+        latest, releases = _latest_release(package, timeout=5)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
             json.dumps({"checked_at": time.time(), "latest": str(latest), "releases": releases}),
@@ -147,7 +159,14 @@ def _remember_latest_release(path: Path) -> None:
         logger.debug("version check skipped", exc_info=True)
 
 
-def _notice(current: Version, latest: Version, releases: Iterable[str], *, full: bool) -> str:
+def _notice(
+    package: str, current: Version, latest: Version, releases: Iterable[str], *, full: bool
+) -> str:
+    if package == DIST:
+        # A test release is told of the final one; nobody is told of a test release.
+        if latest <= current or latest.is_prerelease:
+            return ""
+        return f"YUYUTSAVA {latest} is available · {installation().update_command()}"
     if current.is_prerelease or latest <= current:
         return ""
     parts = [f"{LANGGRAPH_API} {latest} available"]

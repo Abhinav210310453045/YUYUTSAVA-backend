@@ -22,10 +22,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from dotenv import find_dotenv
 from dotenv.parser import parse_stream
 
+from yuyutsava.config.installation import checkout_root
 from yuyutsava.platform.files import replace_private_text
 from yuyutsava.storage.paths import state_dir
+
+#: ``PYTHON_DOTENV_DISABLED`` values that turn ``.env`` loading off (python-dotenv's own set).
+_DISABLED = frozenset({"1", "true", "t", "yes", "y"})
 
 #: The heading new variables are appended under, so a person can see where
 #: they came from when they open the file later.
@@ -47,19 +52,41 @@ def home_env_path() -> Path:
     return state_dir() / ".env"
 
 
-def project_env_path(start: Path | None = None) -> Path:
-    """The checkout's ``.env``, whether or not it is there yet."""
-    root = start or Path(__file__).resolve().parents[2]
-    return root / ".env"
+def project_env_path() -> Path | None:
+    """The checkout's ``.env``, there yet or not; ``None`` for an installed copy.
+
+    An installed copy has no project: the same folder there is the package's own,
+    and an upgrade would delete a file kept in it.
+    """
+    root = checkout_root()
+    return root / ".env" if root else None
+
+
+def env_files(home: Path) -> tuple[Path, ...]:
+    """The ``.env`` files YUYUTSAVA loads, weakest first: the checkout's, then ``<home>/.env``.
+
+    Only files that exist; none when ``PYTHON_DOTENV_DISABLED`` turns loading off.
+    An installed copy reads only its own: searching upwards from the package, as
+    python-dotenv does, could pick up a ``.env`` that has nothing to do with it.
+    """
+    if os.environ.get("PYTHON_DOTENV_DISABLED", "").casefold() in _DISABLED:
+        return ()
+    found = find_dotenv(usecwd=False) if checkout_root() else ""
+    candidates = [Path(found)] if found else []
+    candidates.append(home / ".env")
+    seen: list[Path] = []
+    for path in candidates:
+        if path.is_file() and path.resolve() not in {p.resolve() for p in seen}:
+            seen.append(path)
+    return tuple(seen)
 
 
 def choices() -> list[EnvFile]:
     """The ``.env`` files a person may pick, each named in full."""
     home, project = home_env_path(), project_env_path()
-    found = [
-        EnvFile(home, "shared by every YUYUTSAVA on this computer", home.is_file()),
-        EnvFile(project, "only this checkout", project.is_file()),
-    ]
+    found = [EnvFile(home, "shared by every YUYUTSAVA on this computer", home.is_file())]
+    if project is not None:
+        found.append(EnvFile(project, "only this checkout", project.is_file()))
     return [
         file for index, file in enumerate(found) if file.path not in {f.path for f in found[:index]}
     ]
@@ -78,18 +105,16 @@ def read_env_file(path: Path) -> dict[str, str]:
     return values
 
 
-def write_env_values(
-    path: Path,
-    changes: Mapping[str, str],
-    *,
-    environ: dict[str, str] | None = None,
-) -> list[str]:
+def write_env_values(path: Path, changes: Mapping[str, str]) -> list[str]:
     """Set *changes* in *path*; the names written. An empty value removes one.
 
     Every line the change does not touch — comments, blank lines, other
     variables — is kept byte for byte. A variable already in the file is
     changed where it stands, so a person's ordering survives; the rest are
     appended under :data:`ADDED_HEADING`.
+
+    The running process is left alone: a value put there would pass for the
+    shell's own. :func:`~yuyutsava.config.settings_file.load_settings` picks it up.
     """
     target = path.resolve() if path.exists() else path  # a symlinked .env stays a symlink
     try:
@@ -118,14 +143,7 @@ def write_env_values(
     target.parent.mkdir(parents=True, exist_ok=True)
     if body != text:
         replace_private_text(target, body)
-    written = [key for key, value in changes.items() if value != ""]
-    live = os.environ if environ is None else environ
-    for key, value in changes.items():
-        if value == "":
-            live.pop(key, None)
-        else:
-            live[key] = value
-    return written
+    return [key for key, value in changes.items() if value != ""]
 
 
 def _quoted(value: str) -> str:

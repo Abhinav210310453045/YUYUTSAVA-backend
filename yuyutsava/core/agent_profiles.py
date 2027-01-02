@@ -44,10 +44,9 @@ class PolicyKind(str, Enum):
     SUBAGENT_GATE = "SubagentGatePolicy"
     BUDGET = "BudgetPolicy"
     USAGE = "UsagePolicy"
-    # A plain policy behind LangChainPolicyAdapter. The value is the name the
-    # assembled stack reports, which is the policy's rather than a middleware
-    # class's — see ADR-004 and PROGRESS finding AX.
-    PERMISSION = "PermissionPolicy"
+    #: The permission gateway (ADR-007). Every master has it, and so does every
+    #: subagent; an agent without one could run a tool nobody decided about.
+    GATEWAY = "GatewayPolicy"
 
 
 class Injector(str, Enum):
@@ -93,7 +92,7 @@ class AgentProfile:
     single system-wide rule enforced at assembly time:
 
         tool filter -> filesystem prompt -> voice/gate -> context (offload ->
-        compaction -> transcript) -> budget -> usage -> permission -> retrieval
+        compaction -> transcript) -> budget -> usage -> gateway -> retrieval
 
     Offload must precede compaction (it runs on the tool path, before the
     compactor counts tokens); budget must follow compaction so it sees
@@ -114,14 +113,9 @@ class AgentProfile:
     #: ``None`` means unscoped — every agent's skills are candidates.
     skill_injector_scope: str | None = None
 
-    permission: Requirement = Requirement.CONDITIONAL
     budget: Requirement = Requirement.CONDITIONAL
-    #: Docker execution mode in addition to local.
-    supports_docker: bool = False
     #: Async subagents hosted on a *different* Agent Protocol server.
     supports_remote_async: bool = False
-    #: Shell backend inherits the user's environment (False = unattended).
-    inherit_env: bool = True
 
     notes: tuple[str, ...] = field(default_factory=tuple)
 
@@ -140,7 +134,7 @@ CLI_PROFILE = AgentProfile(
             PolicyKind.SUBAGENT_GATE,
             PolicyKind.BUDGET,
             PolicyKind.USAGE,
-            PolicyKind.PERMISSION,
+            PolicyKind.GATEWAY,
         }
     ),
     injectors=frozenset(
@@ -169,11 +163,8 @@ CLI_PROFILE = AgentProfile(
     todo_scope="capture",
     agent_memory_namespace="cli",
     skill_injector_scope="cli",
-    permission=Requirement.CONDITIONAL,  # permission_check=True by default
     budget=Requirement.CONDITIONAL,  # only when the daemon passes budget_tokens
-    supports_docker=True,  # the ONLY master with a Docker mode
     supports_remote_async=True,
-    inherit_env=True,
 )
 
 ORCHESTRATOR_PROFILE = AgentProfile(
@@ -186,6 +177,7 @@ ORCHESTRATOR_PROFILE = AgentProfile(
             PolicyKind.SUBAGENT_GATE,
             PolicyKind.BUDGET,
             PolicyKind.USAGE,
+            PolicyKind.GATEWAY,
         }
     ),
     injectors=frozenset(
@@ -210,15 +202,9 @@ ORCHESTRATOR_PROFILE = AgentProfile(
     todo_scope="capture",
     agent_memory_namespace="orchestrator",
     skill_injector_scope="orchestrator",
-    permission=Requirement.NEVER,
     budget=Requirement.ALWAYS,
-    supports_docker=False,
     supports_remote_async=True,
-    inherit_env=False,  # unattended: does NOT inherit user env
     notes=(
-        "No PermissionPolicy: the orchestrator runs unattended, so a HITL "
-        "pause has no one to answer it. Consent is enforced at the tr_* tool "
-        "layer instead.",
         "No tr_* family on the master itself — it delegates execution to "
         "subagents rather than running tools directly.",
     ),
@@ -234,7 +220,7 @@ TINKER_PROFILE = AgentProfile(
             PolicyKind.SUBAGENT_GATE,
             PolicyKind.BUDGET,
             PolicyKind.USAGE,
-            PolicyKind.PERMISSION,
+            PolicyKind.GATEWAY,
         }
     ),
     injectors=frozenset(
@@ -264,11 +250,8 @@ TINKER_PROFILE = AgentProfile(
     todo_scope="full",  # the whole point: it edits the board
     agent_memory_namespace="tinker",
     skill_injector_scope="tinker",
-    permission=Requirement.CONDITIONAL,
     budget=Requirement.ALWAYS,  # default 60_000
-    supports_docker=False,
     supports_remote_async=True,
-    inherit_env=True,
 )
 
 ALL_PROFILES: tuple[AgentProfile, ...] = (
@@ -317,23 +300,9 @@ REVIEWED_DIVERGENCES: dict[str, DivergenceNote] = {
         "Same routing boundary. Visual artefacts are produced by the agent doing "
         "the work, not by the router dispatching it."
     ),
-    "PermissionPolicy": DivergenceNote(
-        "The orchestrator runs unattended, so a HITL interrupt would have no one "
-        "to answer it and would park the task forever. Consent is enforced one "
-        "level down, at the tr_* tool layer inside subagents."
-    ),
-    "inherit_env": DivergenceNote(
-        "The orchestrator executes unattended and must not inherit the user's "
-        "shell environment; the CLI and tinker masters run on the user's behalf "
-        "and do."
-    ),
     "TodoNoteInjector": DivergenceNote(
         "Board-note recall only makes sense for a master pinned to a card. The "
         "CLI and orchestrator have no board context to recall against."
-    ),
-    "supports_docker": DivergenceNote(
-        "Docker execution is a CLI affordance for sandboxing the user's own "
-        "work. The daemon masters run against the host workspace."
     ),
     "PrefsInjector": DivergenceNote(
         "The orchestrator receives preferences as a build-time prefs_block "
@@ -399,7 +368,7 @@ def divergences() -> dict[str, dict[str, bool]]:
             if len(set(row.values())) > 1:
                 out[member.value] = row
 
-    for flag in ("supports_docker", "supports_remote_async", "inherit_env"):
+    for flag in ("supports_remote_async",):
         row = {p.role: bool(getattr(p, flag)) for p in ALL_PROFILES}
         if len(set(row.values())) > 1:
             out[flag] = row
@@ -427,7 +396,7 @@ def format_matrix() -> str:
                     {p.role: ("yes" if member in getattr(p, attr) else "-") for p in ALL_PROFILES},
                 )
             )
-    for flag in ("supports_docker", "supports_remote_async", "inherit_env"):
+    for flag in ("supports_remote_async",):
         rows.append((flag, {p.role: ("yes" if getattr(p, flag) else "-") for p in ALL_PROFILES}))
     for flag in ("permission", "budget"):
         rows.append((flag, {p.role: getattr(p, flag).value for p in ALL_PROFILES}))

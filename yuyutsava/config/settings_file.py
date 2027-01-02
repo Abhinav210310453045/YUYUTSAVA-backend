@@ -7,10 +7,9 @@ Two places can hold a setting, and a person chooses which:
   :mod:`yuyutsava.config.catalog`, written whole or not at all, and keepable in
   named versions so more than one setup can live side by side.
 
-Nothing reads this file directly. :func:`apply_settings` puts its values into
-the environment at start-up, beside the ``load_dotenv()`` call that was already
-there, so every reader goes on calling :func:`yuyutsava.config.env.env` and not
-one of them had to change. That also fixes the order of precedence:
+Nothing reads this file directly. :func:`load_settings` puts its values, and the
+``.env`` files', into the environment at start-up, so every reader goes on calling
+:func:`yuyutsava.config.env.env`. That also fixes the order of precedence:
 
     a variable set in the real shell  >  settings.toml  >  .env  >  the default
 
@@ -38,17 +37,22 @@ survive, and an atomic owner-only replace because the file holds keys.
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Iterable, Mapping, MutableMapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import tomlkit
+from dotenv import dotenv_values
 
 from yuyutsava.config.catalog import group_of, known_keys
+from yuyutsava.config.env_file import env_files
 from yuyutsava.platform import FileLock
 from yuyutsava.platform.files import replace_private_text
 from yuyutsava.storage.paths import state_dir
+
+logger = logging.getLogger("yuyutsava.config.settings_file")
 
 #: The digest of a file that is not there yet.
 ABSENT = "absent"
@@ -141,49 +145,62 @@ def read_settings(path: Path | None = None) -> Settings:
     return parse(text, source=str(target))
 
 
-def shell_keys(environ: Mapping[str, str] | None = None) -> frozenset[str]:
-    """The variable names set right now — the real shell's, if read first thing.
+#: Names the variables :func:`load_settings` put into the environment, each with a
+#: digest of its value. A child process and a daemon that restarts itself inherit
+#: those variables, and without this could not tell them from the shell's own.
+LOADED = "YUYUTSAVA_LOADED_SETTINGS"
 
-    Snapshot this *before* ``load_dotenv()`` and hand it to
-    :func:`apply_settings` as ``protect``: that is what keeps the order
-    *shell > settings.toml > .env* true even where a ``.env`` is loaded with
-    ``override=True``, as the daemon loads ``~/.yuyutsava/.env``.
+
+def _mark(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()[:12]
+
+
+def loaded_names(environ: Mapping[str, str] | None = None) -> frozenset[str]:
+    """The variables that came from a file, not from the shell.
+
+    One that was changed since counts as the shell's: somebody set it on purpose.
+    """
+    source = environ if environ is not None else os.environ
+    marks = (entry.partition(":") for entry in source.get(LOADED, "").split(",") if entry)
+    return frozenset(name for name, _, mark in marks if _mark(source.get(name, "")) == mark)
+
+
+def without_loaded(environ: Mapping[str, str]) -> dict[str, str]:
+    """*environ* as the user's own shell has it: none of the settings and keys we loaded."""
+    ours = loaded_names(environ) | {LOADED}
+    return {name: value for name, value in environ.items() if name not in ours}
+
+
+def load_settings(environ: MutableMapping[str, str] | None = None) -> None:
+    """Put every setting into the environment, the same way for every program.
+
+    The order is *shell > settings.toml > ~/.yuyutsava/.env > the checkout's .env >
+    the default*. Every entry point calls this first and nothing else loads a file,
+    because two loaders are how the terminal came to miss what setup had saved.
+
+    Call it again to pick up a change: what it loaded before is taken out first. A
+    ``settings.toml`` that does not load is not a reason to refuse to start;
+    ``yuyutsava config check`` says what is wrong with it.
     """
     target = environ if environ is not None else os.environ
-    return frozenset(key for key, value in target.items() if value.strip())
+    for name in loaded_names(target):
+        del target[name]
+    target.pop(LOADED, None)
 
-
-def apply_settings(
-    environ: dict[str, str] | None = None,
-    *,
-    path: Path | None = None,
-    protect: Collection[str] | None = None,
-) -> list[str]:
-    """Put ``settings.toml``'s values into the environment; the names set.
-
-    *protect* names the variables to leave alone whatever they now say — the
-    shell's own, from :func:`shell_keys`. Without it, anything already set is
-    left alone, which is right when this is called before any ``.env`` is
-    loaded and wrong after one.
-
-    Called at start-up beside the ``load_dotenv()`` that was already there,
-    which is why no reader in the codebase had to change. A file that does not
-    load is not a reason to refuse to start: ``yuyutsava config check`` says
-    what is wrong with it.
-    """
-    target = environ if environ is not None else os.environ
+    found: dict[str, str] = {}
+    for path in env_files(state_dir()):
+        found.update({k: v for k, v in dotenv_values(path).items() if v is not None})
     try:
-        settings = read_settings(path)
+        found.update(read_settings().values)
     except SettingsError:
-        return []
-    keep = frozenset(protect) if protect is not None else shell_keys(target)
-    applied = []
-    for key, value in settings.values.items():
-        if key in keep:
-            continue
-        target[key] = value
-        applied.append(key)
-    return applied
+        logger.warning("%s does not load; run `yuyutsava config check`", settings_path())
+
+    # Set at all, even to nothing, is the shell's say: `TAVILY_API_KEY= yuyutsava`
+    # is how to go without a key once.
+    loaded = {name: value for name, value in found.items() if name not in target}
+    target.update(loaded)
+    if loaded:
+        target[LOADED] = ",".join(f"{name}:{_mark(value)}" for name, value in loaded.items())
 
 
 def _document(values: Mapping[str, str]) -> tomlkit.TOMLDocument:

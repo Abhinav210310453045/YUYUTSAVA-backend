@@ -19,38 +19,26 @@ class DockerSettings:
     flag overrides on top using ``dataclasses.replace()``.
     """
 
-    image: str = "deepagent-sandbox:local"
-    network: Literal["bridge", "none"] = "bridge"
+    image: str = "yuyutsava-sandbox:local"
     memory: str = "512m"
     cpus: str = "1.0"
     pids_limit: int = 100
-    export_dir: Path | None = None
 
     @classmethod
     def from_env(cls) -> DockerSettings:
         """Build a ``DockerSettings`` instance from environment variables."""
-        image = os.environ.get("YUYUTSAVA_DOCKER_IMAGE", "").strip() or "deepagent-sandbox:local"
-
-        network_raw = os.environ.get("YUYUTSAVA_DOCKER_NETWORK", "bridge").strip().lower()
-        network: Literal["bridge", "none"] = (
-            network_raw if network_raw in ("bridge", "none") else "bridge"
-        )  # type: ignore[assignment]
+        image = os.environ.get("YUYUTSAVA_DOCKER_IMAGE", "").strip() or "yuyutsava-sandbox:local"
 
         memory = os.environ.get("YUYUTSAVA_DOCKER_MEMORY", "").strip() or "512m"
         cpus = os.environ.get("YUYUTSAVA_DOCKER_CPUS", "").strip() or "1.0"
 
         pids_limit = env_int("YUYUTSAVA_DOCKER_PIDS_LIMIT", default=100)
 
-        raw_export = os.environ.get("YUYUTSAVA_DOCKER_EXPORT_DIR", "").strip()
-        export_dir = Path(raw_export) if raw_export else None
-
         return cls(
             image=image,
-            network=network,
             memory=memory,
             cpus=cpus,
             pids_limit=pids_limit,
-            export_dir=export_dir,
         )
 
 
@@ -73,8 +61,17 @@ class LocalSettings:
 
 @dataclass(frozen=True)
 class ExecutionSettings:
-    """Where an agent's tools run: the host, or a Docker sandbox with its limits."""
+    """Which sandbox an agent's commands run in: this computer's own, or Docker."""
 
     mode: Literal["local", "docker"] = "local"
     docker: DockerSettings = field(default_factory=DockerSettings)
     local: LocalSettings = field(default_factory=LocalSettings)
+
+    @classmethod
+    def from_env(cls) -> ExecutionSettings:
+        mode = os.environ.get("YUYUTSAVA_EXECUTION", "").strip().lower()
+        return cls(
+            mode="docker" if mode == "docker" else "local",
+            docker=DockerSettings.from_env(),
+            local=LocalSettings.from_env(),
+        )

@@ -111,7 +111,7 @@ through it: `agents/task_runner/executor.py` (`execute_run`/`execute_python`),
 **Known limitation:** *streaming*, long-lived subprocesses still need the Proactor
 loop and are therefore unavailable on native Windows for now — the voice
 (`events/sources/voice.py`) and webcam (`webcam.py`) event sources (both disabled
-in `events_config.json`) and Docker-sandbox mode (`core/docker_sandbox_backend.py`).
+in `events_config.json`) and Docker-sandbox mode (`sandbox/docker.py`).
 Enabling them on Windows is future work (thread + blocking readline, or a dedicated
 Proactor helper loop for streaming children).
 
@@ -297,7 +297,6 @@ Collected during the code audit. Use as an implementation checklist.
 | `yuyutsava/voice/backends/tts.py` | 54 | `piper` binary (cross-platform if installed) |
 | `yuyutsava/voice/backends/tts.py` | 150, 165–166 | macOS `say` (darwin-gated) |
 | `yuyutsava/visuals/diagrams.py` | 65 | Graphviz `dot` (has Kroki fallback) |
-| `yuyutsava/docker_sandbox/backend.py` | 166, 206, 252, 338, 412, 424, 464 | `docker` CLI + `sh -s` (Linux container — safe) |
 
 ### Hardcoded POSIX paths
 | File | Lines | Path(s) |
